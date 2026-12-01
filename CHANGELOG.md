@@ -16,6 +16,7 @@
 - 技术架构和 Git 工作流。
 - 建立公开 GitHub 仓库并完成首次推送。
 - Sprint 1 前后端骨架、健康检查接口和文字问答预览流程。
+- SQLAlchemy 会话数据模型、Alembic 迁移、MockLLM 问题提取和问题组详情页。
 
 ### Security
 

@@ -1,14 +1,13 @@
 import Link from "next/link";
 import {
-  ArrowRight,
   BookOpenCheck,
   FileText,
-  Mic2,
   Plus,
   RotateCcw,
 } from "lucide-react";
 
 import { SystemHealth } from "@/components/system-health";
+import { RecentSessions } from "@/components/recent-sessions";
 
 const metrics = [
   { label: "待复习问题", value: "0", detail: "还没有复盘记录" },
@@ -76,22 +75,7 @@ export default function Home() {
               </div>
               <FileText className="size-5 text-slate-400" aria-hidden="true" />
             </div>
-            <div className="flex min-h-56 flex-col items-center justify-center px-6 py-10 text-center">
-              <div className="flex size-11 items-center justify-center rounded-md bg-teal-50 text-teal-700">
-                <Mic2 className="size-5" aria-hidden="true" />
-              </div>
-              <h4 className="mt-4 font-medium text-slate-900">从一次真实问答开始</h4>
-              <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
-                粘贴转写文本，先验证发言识别和问题提取，再逐步接入录音和语音反思。
-              </p>
-              <Link
-                href="/sessions/new"
-                className="mt-5 inline-flex items-center gap-2 text-sm font-medium text-teal-700 hover:text-teal-800"
-              >
-                创建第一场复盘
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
-            </div>
+            <RecentSessions />
           </div>
 
           <div className="flex flex-col gap-4">

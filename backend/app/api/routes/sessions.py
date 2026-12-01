@@ -1,5 +1,15 @@
-from fastapi import APIRouter, HTTPException
+from typing import Annotated
+from uuid import UUID
 
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.db.session import get_db_session
+from app.models.session import Answer, DefenseSession, Question, QuestionGroup, TranscriptTurn
+from app.providers.mock import MockQuestionExtractor
+from app.schemas.session import SessionImportRequest, SessionListItem, SessionResponse
 from app.schemas.transcript import (
     TranscriptPreviewRequest,
     TranscriptPreviewResponse,
@@ -7,6 +17,14 @@ from app.schemas.transcript import (
 from app.services.transcript_parser import count_question_turns, parse_speaker_blocks
 
 router = APIRouter(prefix="/sessions")
+DbSession = Annotated[AsyncSession, Depends(get_db_session)]
+
+
+def _session_load_options() -> tuple:
+    return (
+        selectinload(DefenseSession.question_groups).selectinload(QuestionGroup.questions)
+        .selectinload(Question.answer),
+    )
 
 
 @router.post("/preview-text", response_model=TranscriptPreviewResponse)
@@ -28,3 +46,98 @@ async def preview_text(payload: TranscriptPreviewRequest) -> TranscriptPreviewRe
         speaker_labels=speaker_labels,
         preview=turns[:8],
     )
+
+
+@router.post("/import", response_model=SessionResponse, status_code=201)
+async def import_session(
+    payload: SessionImportRequest,
+    db: DbSession,
+) -> DefenseSession:
+    turns = parse_speaker_blocks(payload.raw_text)
+    if not turns:
+        raise HTTPException(status_code=422, detail="没有识别到有效发言。")
+
+    drafts = MockQuestionExtractor().extract_groups(turns)
+    if not drafts:
+        raise HTTPException(status_code=422, detail="没有识别到可复盘的问题。")
+
+    session = DefenseSession(
+        title=payload.title,
+        session_type=payload.session_type,
+        status="ready",
+        raw_text=payload.raw_text,
+    )
+    session.turns = [
+        TranscriptTurn(
+            sequence_no=turn.sequence_no,
+            speaker_role=turn.speaker_role,
+            speaker_label=turn.speaker_label,
+            text=turn.text,
+            turn_type="question"
+            if turn.speaker_role in {"reviewer", "professor", "expert"}
+            and ("?" in turn.text or "？" in turn.text)
+            else "answer"
+            if turn.speaker_role == "user"
+            else "statement",
+        )
+        for turn in turns
+    ]
+
+    for group_no, draft in enumerate(drafts, start=1):
+        group = QuestionGroup(
+            group_no=group_no,
+            title=draft.title,
+            severity=draft.severity,
+            status="open",
+        )
+        for question_draft in draft.questions:
+            question = Question(
+                source_turn_no=question_draft.source_turn_no,
+                depth=question_draft.depth,
+                question_text=question_draft.question_text,
+                asker_role=question_draft.asker_role,
+                question_type=question_draft.question_type,
+                intent_codes=question_draft.intent_codes,
+                severity=question_draft.severity,
+            )
+            if question_draft.answer_text:
+                question.answer = Answer(
+                    source_turn_no=question_draft.answer_turn_no,
+                    answer_text=question_draft.answer_text,
+                )
+            group.questions.append(question)
+        session.question_groups.append(group)
+
+    db.add(session)
+    await db.commit()
+
+    result = await db.execute(
+        select(DefenseSession)
+        .where(DefenseSession.id == session.id)
+        .options(*_session_load_options())
+    )
+    return result.scalar_one()
+
+
+@router.get("", response_model=list[SessionListItem])
+async def list_sessions(
+    db: DbSession,
+) -> list[DefenseSession]:
+    result = await db.execute(select(DefenseSession).order_by(DefenseSession.created_at.desc()))
+    return list(result.scalars().all())
+
+
+@router.get("/{session_id}", response_model=SessionResponse)
+async def get_session(
+    session_id: UUID,
+    db: DbSession,
+) -> DefenseSession:
+    result = await db.execute(
+        select(DefenseSession)
+        .where(DefenseSession.id == session_id)
+        .options(*_session_load_options())
+    )
+    session = result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(status_code=404, detail="复盘场次不存在。")
+    return session

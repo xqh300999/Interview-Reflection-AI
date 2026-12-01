@@ -23,6 +23,45 @@ export type TranscriptPreviewResponse = {
   preview: TranscriptTurnPreview[];
 };
 
+export type AnswerResponse = {
+  id: string;
+  source_turn_no: number | null;
+  answer_text: string | null;
+  summary: string | null;
+};
+
+export type QuestionResponse = {
+  id: string;
+  source_turn_no: number;
+  depth: number;
+  question_text: string;
+  asker_role: string;
+  question_type: string;
+  intent_codes: string[];
+  severity: number;
+  answer: AnswerResponse | null;
+};
+
+export type QuestionGroupResponse = {
+  id: string;
+  group_no: number;
+  title: string;
+  severity: number;
+  status: string;
+  questions: QuestionResponse[];
+};
+
+export type SessionResponse = {
+  id: string;
+  title: string;
+  session_type: string;
+  status: string;
+  created_at: string;
+  question_groups: QuestionGroupResponse[];
+};
+
+export type SessionListItem = Omit<SessionResponse, "question_groups">;
+
 export async function getHealth(): Promise<HealthResponse> {
   const response = await fetch(`${apiBaseUrl}/health`, {
     cache: "no-store",
@@ -63,4 +102,53 @@ export async function previewTranscript(
   }
 
   return response.json() as Promise<TranscriptPreviewResponse>;
+}
+
+export async function importSession(
+  title: string,
+  rawText: string,
+): Promise<SessionResponse> {
+  const response = await fetch(`${apiBaseUrl}/sessions/import`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      title,
+      session_type: "defense",
+      raw_text: rawText,
+      language: "zh-CN",
+    }),
+  });
+
+  if (!response.ok) {
+    const error = (await response.json()) as { detail?: string };
+    throw new Error(error.detail ?? "创建复盘失败");
+  }
+
+  return response.json() as Promise<SessionResponse>;
+}
+
+export async function getSessions(): Promise<SessionListItem[]> {
+  const response = await fetch(`${apiBaseUrl}/sessions`, {
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new Error("获取复盘列表失败");
+  }
+
+  return response.json() as Promise<SessionListItem[]>;
+}
+
+export async function getSession(sessionId: string): Promise<SessionResponse> {
+  const response = await fetch(`${apiBaseUrl}/sessions/${sessionId}`, {
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new Error("获取复盘详情失败");
+  }
+
+  return response.json() as Promise<SessionResponse>;
 }

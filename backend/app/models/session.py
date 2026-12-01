@@ -1,0 +1,124 @@
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import JSON, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+class DefenseSession(Base):
+    __tablename__ = "defense_sessions"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    title: Mapped[str] = mapped_column(String(200))
+    session_type: Mapped[str] = mapped_column(String(50), default="defense")
+    status: Mapped[str] = mapped_column(String(30), default="ready")
+    raw_text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)
+
+    turns: Mapped[list["TranscriptTurn"]] = relationship(
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="TranscriptTurn.sequence_no",
+    )
+    question_groups: Mapped[list["QuestionGroup"]] = relationship(
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="QuestionGroup.group_no",
+    )
+
+
+class TranscriptTurn(Base):
+    __tablename__ = "transcript_turns"
+    __table_args__ = (
+        UniqueConstraint("session_id", "sequence_no", name="uq_turn_session_sequence"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    session_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("defense_sessions.id", ondelete="CASCADE"),
+        index=True,
+    )
+    sequence_no: Mapped[int] = mapped_column(Integer)
+    speaker_role: Mapped[str] = mapped_column(String(50))
+    speaker_label: Mapped[str] = mapped_column(String(100))
+    text: Mapped[str] = mapped_column(Text)
+    turn_type: Mapped[str] = mapped_column(String(30), default="statement")
+
+    session: Mapped[DefenseSession] = relationship(back_populates="turns")
+
+
+class QuestionGroup(Base):
+    __tablename__ = "question_groups"
+    __table_args__ = (
+        UniqueConstraint("session_id", "group_no", name="uq_group_session_number"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    session_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("defense_sessions.id", ondelete="CASCADE"),
+        index=True,
+    )
+    group_no: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(300))
+    severity: Mapped[int] = mapped_column(Integer, default=3)
+    status: Mapped[str] = mapped_column(String(30), default="open")
+
+    session: Mapped[DefenseSession] = relationship(back_populates="question_groups")
+    questions: Mapped[list["Question"]] = relationship(
+        back_populates="group",
+        cascade="all, delete-orphan",
+        order_by="Question.depth",
+    )
+
+
+class Question(Base):
+    __tablename__ = "questions"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    group_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("question_groups.id", ondelete="CASCADE"),
+        index=True,
+    )
+    source_turn_no: Mapped[int] = mapped_column(Integer)
+    depth: Mapped[int] = mapped_column(Integer, default=0)
+    question_text: Mapped[str] = mapped_column(Text)
+    asker_role: Mapped[str] = mapped_column(String(50))
+    question_type: Mapped[str] = mapped_column(String(30), default="main")
+    intent_codes: Mapped[list[str]] = mapped_column(JSON, default=list)
+    severity: Mapped[int] = mapped_column(Integer, default=3)
+
+    group: Mapped[QuestionGroup] = relationship(back_populates="questions")
+    answer: Mapped["Answer | None"] = relationship(
+        back_populates="question",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
+
+
+class Answer(Base):
+    __tablename__ = "answers"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    question_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("questions.id", ondelete="CASCADE"),
+        unique=True,
+        index=True,
+    )
+    source_turn_no: Mapped[int | None] = mapped_column(Integer)
+    answer_text: Mapped[str | None] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+    question: Mapped[Question] = relationship(back_populates="answer")

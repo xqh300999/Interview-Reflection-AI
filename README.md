@@ -107,6 +107,9 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 - FastAPI 后端。
 - 健康检查接口。
 - 文字问答角色识别和预览接口。
+- 复盘场次、发言、问题组、问题和回答的数据库持久化。
+- MockLLM 问题组提取。
+- 复盘列表和问题组详情页。
 - PostgreSQL 配置和 Docker Compose。
 
 ## 本地运行
@@ -117,7 +120,14 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 cd backend
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
+.\.venv\Scripts\alembic upgrade head
 .\.venv\Scripts\python -m uvicorn app.main:app --reload
+```
+
+没有 PostgreSQL 时，可以在本地 `backend/.env` 使用：
+
+```text
+DATABASE_URL=sqlite+aiosqlite:///./runtime/dev.db
 ```
 
 前端：
