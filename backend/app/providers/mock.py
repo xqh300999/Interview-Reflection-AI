@@ -22,6 +22,72 @@ class MockQuestionExtractor:
         self,
         turns: list[TranscriptTurnPreview],
     ) -> list[QuestionGroupDraft]:
+        if any(turn.group_no is not None for turn in turns):
+            return self._extract_structured_groups(turns)
+        return self._extract_flat_groups(turns)
+
+    def _extract_structured_groups(
+        self,
+        turns: list[TranscriptTurnPreview],
+    ) -> list[QuestionGroupDraft]:
+        grouped: dict[int, list[TranscriptTurnPreview]] = {}
+        for turn in turns:
+            if turn.group_no is not None:
+                grouped.setdefault(turn.group_no, []).append(turn)
+
+        groups: list[QuestionGroupDraft] = []
+        for group_no in sorted(grouped):
+            group_turns = grouped[group_no]
+            questions: list[QuestionDraft] = []
+            for index, turn in enumerate(group_turns):
+                if turn.speaker_role not in QUESTION_ROLES:
+                    continue
+                if "?" not in turn.text and "？" not in turn.text:
+                    continue
+
+                intents, severity = _analyze_question(turn.text)
+                answer_text = None
+                answer_turn_no = None
+                if (
+                    index + 1 < len(group_turns)
+                    and group_turns[index + 1].speaker_role == "user"
+                ):
+                    answer_text = group_turns[index + 1].text
+                    answer_turn_no = group_turns[index + 1].sequence_no
+
+                depth = len(questions)
+                questions.append(
+                    QuestionDraft(
+                        source_turn_no=turn.sequence_no,
+                        question_text=turn.text.strip(),
+                        asker_role=turn.speaker_role,
+                        depth=depth,
+                        question_type="main" if depth == 0 else "follow_up",
+                        intent_codes=intents,
+                        severity=severity,
+                        answer_text=answer_text,
+                        answer_turn_no=answer_turn_no,
+                    )
+                )
+
+            if questions:
+                main = questions[0]
+                title = _title_from_question(main.question_text)
+                groups.append(
+                    QuestionGroupDraft(
+                        source_group_no=group_no,
+                        title=title,
+                        severity=max(question.severity for question in questions),
+                        questions=questions,
+                    )
+                )
+
+        return groups
+
+    def _extract_flat_groups(
+        self,
+        turns: list[TranscriptTurnPreview],
+    ) -> list[QuestionGroupDraft]:
         groups: list[QuestionGroupDraft] = []
 
         for index, turn in enumerate(turns):
@@ -30,15 +96,7 @@ class MockQuestionExtractor:
             if "?" not in turn.text and "？" not in turn.text:
                 continue
 
-            intents = [
-                code for code, pattern in INTENT_RULES if pattern.search(turn.text)
-            ] or ["general"]
-            severity = 5 if any(
-                code in intents
-                for code in ("operations", "failure_boundary", "evidence")
-            ) else 4 if any(
-                code in intents for code in ("decision_basis", "theory")
-            ) else 3
+            intents, severity = _analyze_question(turn.text)
 
             answer_text: str | None = None
             answer_turn_no: int | None = None
@@ -46,13 +104,9 @@ class MockQuestionExtractor:
                 answer_text = turns[index + 1].text
                 answer_turn_no = turns[index + 1].sequence_no
 
-            title = turn.text.strip().replace("\n", " ")[:80]
-            if len(turn.text.strip()) > 80:
-                title += "..."
-
             groups.append(
                 QuestionGroupDraft(
-                    title=title,
+                    title=_title_from_question(turn.text),
                     severity=severity,
                     questions=[
                         QuestionDraft(
@@ -69,3 +123,22 @@ class MockQuestionExtractor:
             )
 
         return groups
+
+
+def _analyze_question(text: str) -> tuple[list[str], int]:
+    intents = [
+        code for code, pattern in INTENT_RULES if pattern.search(text)
+    ] or ["general"]
+    severity = 5 if any(
+        code in intents for code in ("operations", "failure_boundary", "evidence")
+    ) else 4 if any(
+        code in intents for code in ("decision_basis", "theory")
+    ) else 3
+    return intents, severity
+
+
+def _title_from_question(text: str) -> str:
+    title = text.strip().replace("\n", " ")[:80]
+    if len(text.strip()) > 80:
+        title += "..."
+    return title

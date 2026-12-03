@@ -14,6 +14,7 @@ class QuestionDraft(BaseModel):
 
 
 class QuestionGroupDraft(BaseModel):
+    source_group_no: int | None = None
     title: str
     severity: int
     questions: list[QuestionDraft]

@@ -14,7 +14,7 @@ from app.schemas.transcript import (
     TranscriptPreviewRequest,
     TranscriptPreviewResponse,
 )
-from app.services.transcript_parser import count_question_turns, parse_speaker_blocks
+from app.services.transcript_parser import count_question_turns, parse_transcript
 
 router = APIRouter(prefix="/sessions")
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
@@ -29,7 +29,7 @@ def _session_load_options() -> tuple:
 
 @router.post("/preview-text", response_model=TranscriptPreviewResponse)
 async def preview_text(payload: TranscriptPreviewRequest) -> TranscriptPreviewResponse:
-    turns = parse_speaker_blocks(payload.raw_text)
+    turns = parse_transcript(payload.raw_text)
     if not turns:
         raise HTTPException(
             status_code=422,
@@ -53,7 +53,7 @@ async def import_session(
     payload: SessionImportRequest,
     db: DbSession,
 ) -> DefenseSession:
-    turns = parse_speaker_blocks(payload.raw_text)
+    turns = parse_transcript(payload.raw_text)
     if not turns:
         raise HTTPException(status_code=422, detail="没有识别到有效发言。")
 
@@ -83,9 +83,9 @@ async def import_session(
         for turn in turns
     ]
 
-    for group_no, draft in enumerate(drafts, start=1):
+    for fallback_group_no, draft in enumerate(drafts, start=1):
         group = QuestionGroup(
-            group_no=group_no,
+            group_no=draft.source_group_no or fallback_group_no,
             title=draft.title,
             severity=draft.severity,
             status="open",

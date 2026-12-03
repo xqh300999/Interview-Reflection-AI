@@ -11,6 +11,7 @@ class TranscriptTurnPreview(BaseModel):
     speaker_label: str
     speaker_role: str
     text: str
+    group_no: int | None = None
 
 
 class TranscriptPreviewResponse(BaseModel):

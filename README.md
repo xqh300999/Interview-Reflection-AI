@@ -109,6 +109,8 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 - 文字问答角色识别和预览接口。
 - 复盘场次、发言、问题组、问题和回答的数据库持久化。
 - MockLLM 问题组提取。
+- 结构化问答记录解析和同题追问链合并。
+- 无结构发言的相似去重。
 - 复盘列表和问题组详情页。
 - PostgreSQL 配置和 Docker Compose。
 
@@ -143,3 +145,7 @@ npm run dev
 - Web: http://127.0.0.1:3000
 - API: http://127.0.0.1:8000
 - API 文档: http://127.0.0.1:8000/docs
+
+项目完成度和剩余工作见：
+
+- [docs/13-project-status-and-roadmap.md](docs/13-project-status-and-roadmap.md)
