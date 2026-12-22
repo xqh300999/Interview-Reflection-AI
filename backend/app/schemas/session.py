@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class SessionImportRequest(BaseModel):
@@ -18,6 +18,8 @@ class AnswerResponse(BaseModel):
     source_turn_no: int | None
     answer_text: str | None
     summary: str | None
+    is_user_edited: bool
+    updated_at: datetime
 
 
 class QuestionResponse(BaseModel):
@@ -31,6 +33,8 @@ class QuestionResponse(BaseModel):
     question_type: str
     intent_codes: list[str]
     severity: int
+    is_user_edited: bool
+    updated_at: datetime
     answer: AnswerResponse | None
 
 
@@ -42,7 +46,62 @@ class QuestionGroupResponse(BaseModel):
     title: str
     severity: int
     status: str
+    is_user_edited: bool
+    updated_at: datetime
     questions: list[QuestionResponse]
+
+
+class QuestionCardUpdate(BaseModel):
+    id: UUID
+    question_text: str | None = Field(default=None, min_length=1, max_length=50_000)
+    answer_text: str | None = Field(default=None, max_length=50_000)
+
+    @field_validator("question_text")
+    @classmethod
+    def _trim_question_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("问题文本不能为空。")
+        return cleaned
+
+    @field_validator("answer_text")
+    @classmethod
+    def _trim_answer_text(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
+
+
+class QuestionGroupUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    questions: list[QuestionCardUpdate] | None = None
+
+    @field_validator("title")
+    @classmethod
+    def _trim_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("问题组标题不能为空。")
+        return cleaned
+
+    @model_validator(mode="after")
+    def _validate_changes(self) -> "QuestionGroupUpdateRequest":
+        if self.title is None and self.questions is None:
+            raise ValueError("至少提供问题组标题或问题修改。")
+        if self.questions is not None:
+            if not self.questions:
+                raise ValueError("问题列表不能为空。")
+            question_ids = [question.id for question in self.questions]
+            if len(question_ids) != len(set(question_ids)):
+                raise ValueError("同一问题不能重复提交。")
+            if any(
+                question.question_text is None and question.answer_text is None
+                for question in self.questions
+            ):
+                raise ValueError("每个问题修改至少包含问题文本或回答文本。")
+        return self
 
 
 class SessionResponse(BaseModel):

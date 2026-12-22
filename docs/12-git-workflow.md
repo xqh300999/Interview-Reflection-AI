@@ -1,24 +1,27 @@
 # Git 工作流与账户说明
 
-- 日期：2026-11-18
-- 项目目录：`X:\软件工程-ai面试`
-- 当前分支：`main`
+- 日期：2026-12-22（接手环境说明；首次发布过程为 2026-11-18 的历史记录）
+- 项目目录：`E:\软件工程-ai面试`
+- 当前分支：`feat/project-scaffold`
 - 远程仓库：`https://github.com/xqh300999/Interview-Reflection-AI.git`
-- 当前状态：本地 `main` 已推送到 GitHub，远程分支为 `origin/main`
+- 接手基线：`HEAD 51f00f3`，曾领先 `origin/feat/project-scaffold` 1 个提交；新增提交后以 `git log` / `git status` 为准。
+
+> 本机 `git` 不在 PATH。本项目操作统一使用 `E:\Git\cmd\git.exe`；如果遇到仓库所有权提示，按单条命令传入 `-c safe.directory='E:/软件工程-ai面试'`。当前 Node 与 Python 的绝对路径及环境修复情况见 `docs/03-context-handoff.md`。
 
 ## 1. 当前提交身份
 
-本机全局 Git 配置位于：
-
-```text
-C:\Users\zhong\.gitconfig
-```
-
-全局配置中的历史提交身份：
+历史初始提交曾使用以下 Gitee noreply 身份（不改写历史）：
 
 ```text
 user.name  = 300999
 user.email = 14987046+xu-qihui300999@user.noreply.gitee.com
+```
+
+当前仓库本地配置已经核实为：
+
+```text
+user.name  = xqh300999
+user.email = 294081472+xqh300999@users.noreply.github.com
 ```
 
 这说明：
@@ -33,7 +36,7 @@ user.name  = xqh300999
 user.email = 294081472+xqh300999@users.noreply.github.com
 ```
 
-- 本地配置只影响当前仓库之后的提交。
+- 本地配置保存在 `.git/config`，只影响当前仓库之后的提交。
 - 历史提交不会重写，仍保留原来的 Gitee 邮箱。
 
 ## 2. Commit 和 Push 的区别
@@ -48,12 +51,12 @@ user.email = 294081472+xqh300999@users.noreply.github.com
 
 `git push` 才会把本地提交上传到远程仓库，例如 GitHub 或 Gitee。
 
-当前情况：
+接手时的历史情况：
 
 - 已执行多次 `git commit`。
 - 已配置 `origin`。
 - 已完成首次 `git push -u origin main`。
-- 本地 `main` 与 `origin/main` 指向同一个提交。
+- 当前开发分支为 `feat/project-scaffold`，本地与远程的领先/落后数量请用 `git rev-list --left-right --count @{upstream}...HEAD` 核实。
 
 ## 3. 你自己应该去哪里操作
 
@@ -62,20 +65,20 @@ user.email = 294081472+xqh300999@users.noreply.github.com
 打开 PowerShell，执行：
 
 ```powershell
-cd X:\软件工程-ai面试
+cd E:\软件工程-ai面试
 git status
 git log --oneline --decorate
 git remote -v
 ```
 
-`git remote -v` 没有输出，说明还没有远程仓库。
+如果 `git remote -v` 没有输出，说明还没有远程仓库；当前仓库已经配置 `origin`，以实际输出为准。
 
 ### 方式二：VS Code
 
 用 VS Code 打开：
 
 ```text
-X:\软件工程-ai面试
+E:\软件工程-ai面试
 ```
 
 左侧源代码管理面板可以：
@@ -84,14 +87,14 @@ X:\软件工程-ai面试
 - 暂存文件。
 - 填写提交信息。
 - 提交。
-- 后续配置远程后执行同步或推送。
+- 当前远程已配置；同步或推送前先查看变更和差异，得到授权后再执行。
 
 ### 方式三：Codex 新聊天
 
 新开聊天时，将工作目录设置为：
 
 ```text
-X:\软件工程-ai面试
+E:\软件工程-ai面试
 ```
 
 Codex 会读取 `AGENTS.md` 和项目文档，不需要重新解释历史。
@@ -99,7 +102,7 @@ Codex 会读取 `AGENTS.md` 和项目文档，不需要重新解释历史。
 ## 4. 每次提交的推荐流程
 
 ```powershell
-cd X:\软件工程-ai面试
+cd E:\软件工程-ai面试
 git status
 git diff
 git add <相关文件>

@@ -28,6 +28,8 @@ export type AnswerResponse = {
   source_turn_no: number | null;
   answer_text: string | null;
   summary: string | null;
+  is_user_edited: boolean;
+  updated_at: string;
 };
 
 export type QuestionResponse = {
@@ -39,6 +41,8 @@ export type QuestionResponse = {
   question_type: string;
   intent_codes: string[];
   severity: number;
+  is_user_edited: boolean;
+  updated_at: string;
   answer: AnswerResponse | null;
 };
 
@@ -48,7 +52,20 @@ export type QuestionGroupResponse = {
   title: string;
   severity: number;
   status: string;
+  is_user_edited: boolean;
+  updated_at: string;
   questions: QuestionResponse[];
+};
+
+export type QuestionCardUpdate = {
+  id: string;
+  question_text?: string;
+  answer_text?: string;
+};
+
+export type QuestionGroupUpdateRequest = {
+  title?: string;
+  questions?: QuestionCardUpdate[];
 };
 
 export type SessionResponse = {
@@ -151,4 +168,41 @@ export async function getSession(sessionId: string): Promise<SessionResponse> {
   }
 
   return response.json() as Promise<SessionResponse>;
+}
+
+export async function updateQuestionGroup(
+  groupId: string,
+  payload: QuestionGroupUpdateRequest,
+): Promise<QuestionGroupResponse> {
+  const response = await fetch(`${apiBaseUrl}/question-groups/${groupId}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    let message = `保存问题卡失败，服务返回 ${response.status}`;
+
+    try {
+      const error = (await response.json()) as { detail?: string | Array<{ msg?: string }> };
+      if (typeof error.detail === "string") {
+        message = error.detail;
+      } else if (Array.isArray(error.detail)) {
+        const details = error.detail
+          .map((item) => item.msg)
+          .filter((item): item is string => Boolean(item));
+        if (details.length > 0) {
+          message = details.join("；");
+        }
+      }
+    } catch {
+      // Keep the status-based fallback when the server does not return JSON.
+    }
+
+    throw new Error(message);
+  }
+
+  return response.json() as Promise<QuestionGroupResponse>;
 }

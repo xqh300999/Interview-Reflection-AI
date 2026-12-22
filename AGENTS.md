@@ -4,28 +4,31 @@
 
 - 项目名：软件工程 AI 面试复盘助手
 - 暂定产品名：答辩错题本
-- 项目根目录：`X:\软件工程-ai面试`
-- 当前阶段：Sprint 0，立项与需求基线
+- 项目根目录：`E:\软件工程-ai面试`
+- 当前阶段：Sprint 1 收尾，推进课程两周 MVP；权威状态见 `docs/13-project-status-and-roadmap.md`
 - 执行方式：单人开发
 - 计划周期：两周 MVP
 
 ## 每轮工作开始前必须阅读
 
 1. `README.md`
-2. `docs/00-project-charter.md`
+2. `docs/13-project-status-and-roadmap.md`
 3. `docs/02-decision-log.md`
 4. `docs/03-context-handoff.md`
-5. `docs/05-seed-sample-analysis.md`
-6. `docs/06-question-bank-v0.1.md`
-7. `docs/07-requirements-baseline.md`
-8. `docs/08-data-model.md`
-9. `docs/09-api-and-ai-flow.md`
-10. `docs/10-low-fidelity-prototype.md`
-11. `docs/11-technical-architecture.md`
-12. `docs/12-git-workflow.md`
-13. 与当前任务直接相关的文档
+5. `docs/00-project-charter.md`
+6. `docs/05-seed-sample-analysis.md`
+7. `docs/06-question-bank-v0.1.md`
+8. `docs/07-requirements-baseline.md`
+9. `docs/08-data-model.md`
+10. `docs/09-api-and-ai-flow.md`
+11. `docs/10-low-fidelity-prototype.md`
+12. `docs/11-technical-architecture.md`
+13. `docs/12-git-workflow.md`
+14. 与当前任务直接相关的文档
 
 不要主动读取项目根目录之外的其他项目文件，除非用户明确要求。
+
+文档与现状冲突时，以当前代码、Git、测试和 `docs/13-project-status-and-roadmap.md` 为准；发现旧路径或旧阶段说明时应当核实并修正，不能静默忽略。不得用旧阶段说明阻止已经授权的产品开发。
 
 ## 当前核心决策
 
@@ -59,15 +62,13 @@
 - `docs/`：过程、需求、架构、测试、评估和决策文档。
 - `assets/`：图片、示意图和演示素材。
 - `assets/references/private/`：用户提供的竞品截图等私有参考材料。
-- 后续代码放在明确的前后端目录中，当前阶段不创建无意义的空代码结构。
+- 代码位于 `backend/`（FastAPI、模型、迁移、测试）和 `frontend/`（Next.js）；新代码沿用现有结构，不创建平行的根级 `src/`、`tests/` 或 `scripts/` 脚手架。
 
 ## 当前下一步
 
-1. 评审并确认 `docs/07-requirements-baseline.md`。
-2. 建立最小前后端、Docker 和数据库骨架。
-3. 创建数据库迁移和 MockLLMProvider。
-4. 完成文字导入到问题卡生成的纵向切片。
-5. 增加模型调用记录和种子样本评估。
+1. 保持代码、测试、Git 与 `docs/13-project-status-and-roadmap.md` 一致；每个可验证闭环更新 `docs/03-context-handoff.md`、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`。
+2. 问题卡文本编辑纵向切片已经完成；按 `docs/13-project-status-and-roadmap.md` 的阶段 B 继续删除/恢复等 P0 小切片，重大技术分叉先询问用户。
+3. 真实 LLM、ASR 和付费调用在用户确认供应商、预算和密钥前不接；不要将任何密钥写入仓库或日志。
 
 ## 样本和隐私
 
@@ -78,4 +79,4 @@
 
 ## 交接要求
 
-新开聊天时，把工作目录设置为 `X:\软件工程-ai面试`，并要求先读取本文件、`README.md` 和 `docs/03-context-handoff.md`。如果当前任务影响范围、成本或关键决策，先更新决策日志再继续。
+新开聊天时，把工作目录设置为 `E:\软件工程-ai面试`，并要求先读取本文件、`README.md`、`docs/13-project-status-and-roadmap.md` 和 `docs/03-context-handoff.md`。如果当前任务影响范围、成本或关键决策，先更新决策日志再继续。

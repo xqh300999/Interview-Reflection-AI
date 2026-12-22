@@ -136,6 +136,7 @@ erDiagram
 | chain_summary | text | 追问链摘要 |
 | severity | smallint | 1 到 5，表示复盘优先级 |
 | status | varchar(30) | open、reviewed、mastered |
+| is_user_edited | boolean | 问题组标题是否经过人工修改（当前实现采用组级标记） |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
 
@@ -153,7 +154,7 @@ erDiagram
 | question_text | text | 结构化问题文本 |
 | asker_role | varchar(50) | 提问者角色 |
 | question_type | varchar(50) | main、follow_up、clarification |
-| is_user_edited | boolean | 用户是否修改 |
+| is_user_edited | boolean | 问题文本是否经过人工修改 |
 | extraction_confidence | numeric(4,3) | 提取置信度 |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
@@ -179,7 +180,7 @@ erDiagram
 | has_data | boolean | 是否有数据 |
 | has_boundary | boolean | 是否说明边界 |
 | has_ownership | boolean | 是否说明个人贡献 |
-| is_user_edited | boolean | 用户是否修改 |
+| is_user_edited | boolean | 回答文本是否经过人工修改 |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
 

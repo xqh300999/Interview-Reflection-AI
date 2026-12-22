@@ -1,7 +1,8 @@
 # 软件工程 AI 面试复盘助手
 
-> 暂定产品名：答辩错题本  
-> 当前阶段：Sprint 0，立项与需求基线  
+> 暂定产品名：答辩错题本
+> 当前阶段：Sprint 1 收尾，课程两周 MVP 进行中
+> 当前工作区：`E:\软件工程-ai面试`
 > 执行方式：单人开发、两周 MVP
 
 GitHub：https://github.com/xqh300999/Interview-Reflection-AI
@@ -58,34 +59,34 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 - [CHANGELOG.md](CHANGELOG.md)：版本变更记录。
 - [.gitattributes](.gitattributes)：换行和二进制文件规则。
 
-## 计划目录
+## 当前目录（节选）
 
 ```text
 软件工程-ai面试/
 ├─ AGENTS.md
 ├─ README.md
 ├─ docs/
-│  ├─ 00-project-charter.md
-│  ├─ 01-project-vision-and-competition.md
 │  ├─ 02-decision-log.md
 │  ├─ 03-context-handoff.md
-│  ├─ 04-initial-backlog.md
-│  ├─ 05-seed-sample-analysis.md
-│  ├─ 06-question-bank-v0.1.md
-│  ├─ 07-requirements-baseline.md
 │  ├─ 08-data-model.md
 │  ├─ 09-api-and-ai-flow.md
-│  ├─ 10-low-fidelity-prototype.md
-│  ├─ 11-technical-architecture.md
-│  └─ 12-git-workflow.md
+│  ├─ 12-git-workflow.md
+│  └─ 13-project-status-and-roadmap.md
 ├─ assets/
 │  └─ references/
 │     ├─ README.md
-│     └─ private/
-├─ src/              # 后续实现时创建
-├─ tests/            # 后续实现时创建
-└─ scripts/          # 后续实现时创建
+│     └─ private/     # 本地私有参考材料，不读取、不提交
+├─ backend/           # FastAPI、SQLAlchemy 模型、Alembic、pytest
+│  ├─ app/
+│  ├─ alembic/
+│  ├─ tests/
+│  └─ runtime/        # 本地 SQLite，开发库 dev.db 不入库
+├─ frontend/          # Next.js App Router
+│  └─ src/
+└─ infra/             # PostgreSQL、API、Web 的容器配置
 ```
+
+代码已经在 `backend/` 和 `frontend/` 中实现；根目录没有另外的 `src/`、`tests/` 或 `scripts/` 计划目录。
 
 ## 软件过程
 
@@ -112,18 +113,20 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 - 结构化问答记录解析和同题追问链合并。
 - 无结构发言的相似去重。
 - 复盘列表和问题组详情页。
+- 问题组标题、问题文本和回答文本的人工编辑，显示人工修改标记。
 - PostgreSQL 配置和 Docker Compose。
 
 ## 本地运行
+
+本机 Python、Git、Node 不在 PATH；已修复的 `backend/.venv` 可直接使用，精确解释器路径、Git/Node 命令和修复记录见 [docs/03-context-handoff.md](docs/03-context-handoff.md)。重建虚拟环境前先备份 `backend/runtime/dev.db`，不要删除或覆盖现有数据库。以下命令中的 `npm` 需在 Node 已加入 PATH 的终端执行；本机可直接调用绝对路径的 Node（见交接文档）。
 
 后端：
 
 ```powershell
 cd backend
-python -m venv .venv
-.\.venv\Scripts\python -m pip install -e ".[dev]"
-.\.venv\Scripts\alembic upgrade head
-.\.venv\Scripts\python -m uvicorn app.main:app --reload
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
 没有 PostgreSQL 时，可以在本地 `backend/.env` 使用：

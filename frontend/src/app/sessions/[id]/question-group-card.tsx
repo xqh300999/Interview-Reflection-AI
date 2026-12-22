@@ -1,0 +1,383 @@
+"use client";
+
+import { useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  AlertCircle,
+  BookOpenCheck,
+  CheckCircle2,
+  LoaderCircle,
+  Pencil,
+  Save,
+  X,
+} from "lucide-react";
+
+import {
+  updateQuestionGroup,
+  type QuestionCardUpdate,
+  type QuestionGroupResponse,
+  type QuestionGroupUpdateRequest,
+} from "@/lib/api";
+
+const intentNames: Record<string, string> = {
+  decision_basis: "决策依据",
+  evidence: "证据核验",
+  ownership: "个人贡献",
+  operations: "运维责任",
+  failure_boundary: "容灾边界",
+  theory: "架构理论",
+  general: "综合追问",
+};
+
+const inputClass =
+  "mt-2 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-100 disabled:bg-slate-100";
+
+type DraftQuestion = {
+  id: string;
+  questionText: string;
+  answerText: string;
+};
+
+type GroupDraft = {
+  title: string;
+  questions: DraftQuestion[];
+};
+
+function toDraft(group: QuestionGroupResponse): GroupDraft {
+  return {
+    title: group.title,
+    questions: group.questions.map((question) => ({
+      id: question.id,
+      questionText: question.question_text,
+      answerText: question.answer?.answer_text ?? "",
+    })),
+  };
+}
+
+function buildQuestionGroupUpdate(
+  group: QuestionGroupResponse,
+  draft: GroupDraft,
+): QuestionGroupUpdateRequest | null {
+  const payload: QuestionGroupUpdateRequest = {};
+  const title = draft.title.trim();
+
+  if (title !== group.title) {
+    payload.title = title;
+  }
+
+  const questionUpdates: QuestionCardUpdate[] = [];
+  for (const draftQuestion of draft.questions) {
+    const original = group.questions.find((question) => question.id === draftQuestion.id);
+    if (!original) {
+      continue;
+    }
+
+    const update: QuestionCardUpdate = { id: original.id };
+    const questionText = draftQuestion.questionText.trim();
+    const answerText = draftQuestion.answerText.trim();
+
+    if (questionText !== original.question_text) {
+      update.question_text = questionText;
+    }
+    if (answerText !== (original.answer?.answer_text ?? "")) {
+      update.answer_text = answerText;
+    }
+    if (update.question_text !== undefined || update.answer_text !== undefined) {
+      questionUpdates.push(update);
+    }
+  }
+
+  if (questionUpdates.length > 0) {
+    payload.questions = questionUpdates;
+  }
+  return Object.keys(payload).length > 0 ? payload : null;
+}
+
+export function QuestionGroupCard({
+  group,
+  onSaved,
+}: {
+  group: QuestionGroupResponse;
+  onSaved: (group: QuestionGroupResponse) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<GroupDraft>(() => toDraft(group));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  const mainQuestion = group.questions[0];
+  const headingId = `question-group-${group.id}-heading`;
+
+  function beginEditing() {
+    setDraft(toDraft(group));
+    setError("");
+    setSaved(false);
+    setEditing(true);
+  }
+
+  function cancelEditing() {
+    setError("");
+    setEditing(false);
+  }
+
+  function updateDraftQuestion(
+    questionId: string,
+    field: "questionText" | "answerText",
+    value: string,
+  ) {
+    setDraft((current) => ({
+      ...current,
+      questions: current.questions.map((question) =>
+        question.id === questionId ? { ...question, [field]: value } : question,
+      ),
+    }));
+    setError("");
+    setSaved(false);
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setSaved(false);
+
+    if (!draft.title.trim()) {
+      setError("问题组标题不能为空。");
+      return;
+    }
+    if (draft.questions.some((question) => !question.questionText.trim())) {
+      setError("问题文本不能为空，请检查所有主问题和追问。");
+      return;
+    }
+
+    const payload = buildQuestionGroupUpdate(group, draft);
+    if (!payload) {
+      setError("没有需要保存的修改。");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const updated = await updateQuestionGroup(group.id, payload);
+      onSaved(updated);
+      setEditing(false);
+      setSaved(true);
+    } catch (requestError: unknown) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "保存问题卡失败，请检查后端服务后重试。",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <article
+      className="rounded-lg border border-slate-200 bg-white"
+      aria-labelledby={headingId}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-slate-400">
+              Q{group.group_no.toString().padStart(2, "0")}
+            </span>
+            {group.is_user_edited && (
+              <span className="rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-700">
+                标题已人工修改
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs leading-5 text-slate-500">{group.title}</p>
+          <h2
+            id={headingId}
+            className="mt-2 text-base font-semibold leading-6 text-slate-900"
+          >
+            {mainQuestion?.question_text ?? group.title}
+          </h2>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">
+            优先级 {group.severity}
+          </span>
+          {!editing && (
+            <button
+              type="button"
+              onClick={beginEditing}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+            >
+              <Pencil className="size-3.5" aria-hidden="true" />
+              编辑问题卡
+            </button>
+          )}
+        </div>
+      </div>
+
+      {saved && !editing && (
+        <p
+          role="status"
+          className="flex items-center gap-2 border-b border-emerald-100 bg-emerald-50 px-5 py-3 text-sm text-emerald-700"
+        >
+          <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+          问题卡已保存，修改标记已更新。
+        </p>
+      )}
+
+      {editing ? (
+        <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4" noValidate>
+          <p className="text-sm leading-6 text-slate-600">
+            可修改本组的问题组标题、问题文本和回答文本。回答可留空或补录，原始转写不会被改写。
+          </p>
+
+          <div>
+            <label
+              htmlFor={`group-title-${group.id}`}
+              className="block text-sm font-medium text-slate-700"
+            >
+              问题组标题
+            </label>
+            <input
+              id={`group-title-${group.id}`}
+              type="text"
+              value={draft.title}
+              onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                setDraft((current) => ({ ...current, title: event.target.value }));
+                setError("");
+                setSaved(false);
+              }}
+              maxLength={300}
+              disabled={saving}
+              className={inputClass}
+            />
+          </div>
+
+          {draft.questions.map((question, questionIndex) => {
+            const label = questionIndex === 0 ? "主问题" : `追问 ${questionIndex}`;
+            return (
+              <fieldset
+                key={question.id}
+                className="rounded-lg border border-slate-200 p-4"
+              >
+                <legend className="px-1 text-xs font-semibold text-slate-500">
+                  {label}
+                </legend>
+                <label
+                  htmlFor={`question-text-${question.id}`}
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  问题文本
+                </label>
+                <textarea
+                  id={`question-text-${question.id}`}
+                  value={question.questionText}
+                  onChange={(event) =>
+                    updateDraftQuestion(question.id, "questionText", event.target.value)
+                  }
+                  rows={2}
+                  maxLength={50000}
+                  disabled={saving}
+                  className={inputClass}
+                />
+
+                <label
+                  htmlFor={`answer-text-${question.id}`}
+                  className="mt-3 block text-sm font-medium text-slate-700"
+                >
+                  回答文本
+                </label>
+                <textarea
+                  id={`answer-text-${question.id}`}
+                  value={question.answerText}
+                  onChange={(event) =>
+                    updateDraftQuestion(question.id, "answerText", event.target.value)
+                  }
+                  rows={3}
+                  maxLength={50000}
+                  disabled={saving}
+                  placeholder="没有识别到回答时，可在这里补录。留空表示未填写回答。"
+                  className={inputClass}
+                />
+              </fieldset>
+            );
+          })}
+
+          {error && (
+            <p
+              role="alert"
+              className="flex items-start gap-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
+            >
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              {error}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-md bg-teal-700 px-3 py-2 text-sm font-medium text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {saving ? (
+                <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Save className="size-4" aria-hidden="true" />
+              )}
+              {saving ? "正在保存…" : "保存修改"}
+            </button>
+            <button
+              type="button"
+              onClick={cancelEditing}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <X className="size-4" aria-hidden="true" />
+              取消
+            </button>
+            <p className="text-xs leading-5 text-slate-500">
+              只更新本组文本，其他问题卡和原始记录保持不变。
+            </p>
+          </div>
+        </form>
+      ) : (
+        <div className="divide-y divide-slate-100">
+          {group.questions.map((question, questionIndex) => (
+            <div key={question.id} className="px-5 py-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-slate-400">
+                  {questionIndex === 0 ? "主问题" : `追问 ${questionIndex}`}
+                </span>
+                {question.is_user_edited && (
+                  <span className="rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-700">
+                    已人工修改
+                  </span>
+                )}
+                {question.intent_codes.map((code) => (
+                  <span
+                    key={code}
+                    className="rounded-md bg-teal-50 px-2 py-1 text-xs font-medium text-teal-700"
+                  >
+                    {intentNames[code] ?? code}
+                  </span>
+                ))}
+              </div>
+              {questionIndex > 0 && (
+                <p className="mt-3 text-sm font-medium leading-6 text-slate-800">
+                  {question.question_text}
+                </p>
+              )}
+              <p className="mt-3 flex items-center gap-2 text-xs text-slate-500">
+                <BookOpenCheck className="size-3.5" aria-hidden="true" />
+                {question.answer?.is_user_edited ? "回答（已人工修改）" : "原始回答"}
+              </p>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                {question.answer?.answer_text ??
+                  (question.answer ? "未填写回答" : "没有识别到对应回答")}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+    </article>
+  );
+}

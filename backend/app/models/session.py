@@ -2,7 +2,18 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    false,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -72,6 +83,12 @@ class QuestionGroup(Base):
     title: Mapped[str] = mapped_column(String(300))
     severity: Mapped[int] = mapped_column(Integer, default=3)
     status: Mapped[str] = mapped_column(String(30), default="open")
+    is_user_edited: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        default=utc_now, onupdate=utc_now, server_default=func.now()
+    )
 
     session: Mapped[DefenseSession] = relationship(back_populates="question_groups")
     questions: Mapped[list["Question"]] = relationship(
@@ -97,6 +114,12 @@ class Question(Base):
     question_type: Mapped[str] = mapped_column(String(30), default="main")
     intent_codes: Mapped[list[str]] = mapped_column(JSON, default=list)
     severity: Mapped[int] = mapped_column(Integer, default=3)
+    is_user_edited: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        default=utc_now, onupdate=utc_now, server_default=func.now()
+    )
 
     group: Mapped[QuestionGroup] = relationship(back_populates="questions")
     answer: Mapped["Answer | None"] = relationship(
@@ -120,5 +143,11 @@ class Answer(Base):
     answer_text: Mapped[str | None] = mapped_column(Text)
     summary: Mapped[str | None] = mapped_column(Text)
     metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    is_user_edited: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        default=utc_now, onupdate=utc_now, server_default=func.now()
+    )
 
     question: Mapped[Question] = relationship(back_populates="answer")
