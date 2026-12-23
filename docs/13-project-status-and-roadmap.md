@@ -18,6 +18,7 @@
 - 已执行验证：后端 `pytest -q` 为 **24 passed**（2 条既有警告），`ruff check app tests alembic` 通过；前端 `eslint .` 通过，`next build` 成功；隔离库上的真实 HTTP 验收完成“DELETE 隐藏 → include_deleted 可见 → PATCH 已删组 404 → 重复 DELETE 不变 → 恢复 → 重复恢复不变 → 列出且内容/顺序保留”，并确认数据库业务条数不变。实际预览的 `/api/v1/health`、场次列表、首页和场次详情页返回 200，DELETE 跨域预检通过。
 - 未验证项：真实浏览器点击删除/恢复仍未完成（桌面 CUA 的 `getApp('MSEdge')` 再次超时）；Docker、PostgreSQL 仍未验证。前端证据是 lint、build、HTTP 200 与 API 验收，不等同于浏览器 E2E。
 - 本轮边界：没有实现单题级删除、整场删除、永久删除、编辑历史、真实 LLM、ASR 或付费调用。
+- Git：提交 `7c04dd2`（`feat: add question group soft delete and restore`），分支 `feat/project-scaffold` 领先 `origin/feat/project-scaffold` 3 个提交；未推送。
 
 ### 2026-12-22 问题卡可编辑
 

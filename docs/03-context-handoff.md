@@ -16,7 +16,7 @@
 
 ## 2. 接手基线（已核实）
 
-- 接手分支：`feat/project-scaffold`，HEAD `51f00f3`，相对 `origin/feat/project-scaffold` 领先 1 个提交，开始时工作区干净。本轮完成后新增提交以 `git log` 为准；尚未推送。
+- 接手分支：`feat/project-scaffold`，接手 HEAD `51f00f3`（当时领先 `origin/feat/project-scaffold` 1 个提交，工作区干净）；完成问题卡编辑与问题组软删除/恢复后，HEAD 为 `7c04dd2`，领先远端 3 个提交，工作区干净，尚未推送。
 - 代码实际位于 `backend/` 和 `frontend/`，根目录没有平行的 `src/`、`tests/`、`scripts/`。`infra/` 存放容器配置。
 - 工作区为 `E:\软件工程-ai面试`，本轮写入、迁移和测试均在此目录内完成。
 - Python：`E:\anaconda3\python.exe` 是 3.13.5；`backend/.venv/pyvenv.cfg` 的手工修复已使其指向该解释器，`backend\.venv\Scripts\python.exe` 现在可用。此前它指向不存在的 `X:\anaconda3`。修复 venv 前不得删除或覆盖 `backend/runtime/dev.db`。
