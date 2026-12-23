@@ -432,6 +432,18 @@ queued
 
 ### 4.16 删除和导出
 
+已实现（D022）：整场复盘软删除与恢复
+
+`DELETE /api/v1/sessions/{session_id}`
+
+`POST /api/v1/sessions/{session_id}/restore`
+
+- 删除只写入场次自身的 `deleted_at` 和 `updated_at`，恢复只清除 `deleted_at` 并更新 `updated_at`；两个操作都幂等，成功返回场次响应（包含当前活动问题组）。未知场次返回 404，消息为“复盘场次不存在。”。
+- `GET /api/v1/sessions` 默认只返回活动场次；`include_deleted=true` 时返回活动与已删除场次，并提供 `deleted_at` 供恢复入口使用。
+- 已删除场次的详情、Markdown 导出和全部子资源接口（问题组、问题、重答、复习任务）都按场次不存在处理并返回 404；详情接口自身的 `include_deleted` 仍只控制是否包含已删除的子项，不能打开已删除场次。
+- 删除/恢复不级联改写问题组、问题、回答、原始转写、重答或复习任务，也不移动数据；恢复场次后，此前单独软删除的问题组/问题仍保持删除。
+- 前端在场次详情页提供“删除本场”二次确认，成功后返回首页；首页“已删除的场次”区读取 `include_deleted=true` 的列表并提供恢复按钮。
+
 已实现（D019）：
 
 `GET /api/v1/sessions/{session_id}/export?format=markdown`
@@ -444,9 +456,7 @@ queued
 
 尚未实现：
 
-`DELETE /api/v1/sessions/{session_id}`
-
-整场删除以及 JSON/原始转写导出、彻底擦除和保留期策略尚未实现。删除时应清理：
+整场永久擦除以及 JSON/原始转写导出、彻底擦除和保留期策略尚未实现。真正擦除时应清理：
 
 - 原始文本。
 - 录音和视频。

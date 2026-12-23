@@ -94,11 +94,14 @@ erDiagram
 | processing_error | text | 失败信息 |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
+| deleted_at | timestamptz | 整场软删除时间，可空（D022） |
 
 索引：
 
 - `(user_id, occurred_at desc)`
 - `(status)`
+
+`deleted_at` 只标记整场软删除，不批量改写问题组、问题、回答、重答或复习任务；默认场次列表和所有子资源接口把已删除场次视为不存在，`include_deleted=true` 的列表用于恢复入口。恢复场次只清除自身的 `deleted_at`，此前单独软删除的问题组/问题不会自动复活（D022）。
 
 ### 3.4 TranscriptTurn
 

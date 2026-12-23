@@ -119,11 +119,12 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 - 当前活动问题卡的 Markdown 导出：场次详情页可下载复习报告，不包含已删除内容、原始转写或内部标识。
 - 待复习队列：导入即入队，可按状态与问题类型筛选、随机抽题，并标记已掌握、先跳过或重新待复习；首页显示真实待复习数量和本周已掌握数。
 - 文字重答与用户自评对比：可从复习任务进入重答工作区，保留原回答、保存多次重答，并按结论、证据、边界三维度填写自评和标记“更有帮助”；页面明确不是自动 AI 评分。
+- 整场复盘软删除与恢复：首页“已删除的场次”可恢复，场次详情页可二次确认删除；只隐藏场次，不删除原始问答、转写、重答或复习状态。
 - PostgreSQL 配置和 Docker Compose。
 
 ## 本地运行
 
-本机 Python、Git、Node 不在 PATH；已修复的 `backend/.venv` 可直接使用，精确解释器路径、Git/Node 命令和修复记录见 [docs/03-context-handoff.md](docs/03-context-handoff.md)。重建虚拟环境前先备份 `backend/runtime/dev.db`，不要删除或覆盖现有数据库。以下命令中的 `npm` 需在 Node 已加入 PATH 的终端执行；本机可直接调用绝对路径的 Node（见交接文档）。
+本机 Node v26.15.1 与 `npm` 已在 PATH；Git 仍不在 PATH，使用 `E:\Git\cmd\git.exe`。已修复的 `backend/.venv` 可直接使用；精确解释器路径、命令和修复记录见 [docs/03-context-handoff.md](docs/03-context-handoff.md)。重建虚拟环境前先备份 `backend/runtime/dev.db`，不要删除或覆盖现有数据库。
 
 后端：
 
