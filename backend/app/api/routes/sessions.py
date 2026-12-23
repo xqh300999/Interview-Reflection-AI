@@ -81,6 +81,12 @@ def _session_full_export_load_options() -> tuple:
         selectinload(DefenseSession.question_groups)
         .selectinload(QuestionGroup.questions)
         .selectinload(Question.retry_answers),
+        selectinload(DefenseSession.question_groups)
+        .selectinload(QuestionGroup.questions)
+        .selectinload(Question.reflection),
+        selectinload(DefenseSession.question_groups)
+        .selectinload(QuestionGroup.questions)
+        .selectinload(Question.review_events),
     )
 
 

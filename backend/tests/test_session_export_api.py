@@ -144,6 +144,29 @@ def test_json_export_is_a_complete_snapshot_with_deleted_records(
         json={"result": "completed", "self_rating": 4},
     )
     assert reviewed.status_code == 200
+    reflection = client.put(
+        f"/api/v1/questions/{question['id']}/reflection",
+        json={
+            "transcript": "我补充了取舍和验证证据。",
+            "self_rating": 4,
+            "key_reason": "没有先给结论。",
+            "next_action": "先讲结论，再给指标。",
+        },
+    )
+    assert reflection.status_code == 200
+    for result in ("skipped", "pending"):
+        response = client.post(
+            f"/api/v1/questions/{question['id']}/review",
+            json={"result": result},
+        )
+        assert response.status_code == 200
+    assert (
+        client.post(
+            f"/api/v1/questions/{question['id']}/review",
+            json={"result": "completed", "self_rating": 4},
+        ).status_code
+        == 200
+    )
 
     remaining_question = remaining_group["questions"][0]
     deleted_question = client.delete(
@@ -168,7 +191,7 @@ def test_json_export_is_a_complete_snapshot_with_deleted_records(
         == f'attachment; filename="session-{session["id"]}.json"'
     )
     payload = response.json()
-    assert payload["export_version"] == 1
+    assert payload["export_version"] == 2
     assert payload["includes_deleted"] is True
     assert payload["exported_at"].endswith("Z")
     assert set(payload) == {
@@ -210,6 +233,43 @@ def test_json_export_is_a_complete_snapshot_with_deleted_records(
         "note": "先给结论。",
         "helpful": True,
     }
+    exported_reflection = exported_question["reflection"]
+    assert exported_reflection["question_id"] == question["id"]
+    assert exported_reflection["transcript"] == "我补充了取舍和验证证据。"
+    assert exported_reflection["self_rating"] == 4
+    assert exported_reflection["key_reason"] == "没有先给结论。"
+    assert exported_reflection["next_action"] == "先讲结论，再给指标。"
+    assert exported_reflection["audio_reference"] is None
+    assert exported_reflection["created_at"].endswith("Z")
+    assert exported_reflection["updated_at"].endswith("Z")
+    exported_events = exported_question["review_events"]
+    assert sorted(event["result"] for event in exported_events) == [
+        "completed",
+        "completed",
+        "pending",
+        "skipped",
+    ]
+    assert [
+        event["self_rating"]
+        for event in exported_events
+        if event["result"] == "completed"
+    ] == [4, 4]
+    assert all(
+        event["self_rating"] is None
+        for event in exported_events
+        if event["result"] != "completed"
+    )
+    assert all(event["due_at"].endswith("Z") for event in exported_events)
+    assert all(event["reviewed_at"].endswith("Z") for event in exported_events)
+    assert all(
+        event["question_id"] == question["id"]
+        for event in exported_question["review_events"]
+    )
+    review_order = [
+        (event["reviewed_at"], event["id"])
+        for event in exported_question["review_events"]
+    ]
+    assert review_order == sorted(review_order)
 
     exported_deleted_question = next(
         item
@@ -217,6 +277,8 @@ def test_json_export_is_a_complete_snapshot_with_deleted_records(
         if item["id"] == remaining_question["id"]
     )
     assert exported_deleted_question["deleted_at"] is not None
+    assert exported_deleted_question["reflection"] is None
+    assert exported_deleted_question["review_events"] == []
     assert len(payload["model_usages"]) >= 1
     assert {usage["session_id"] for usage in payload["model_usages"]} == {
         session["id"]

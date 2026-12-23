@@ -9,7 +9,9 @@ from app.models.session import (
     ModelUsage,
     Question,
     QuestionGroup,
+    Reflection,
     RetryAnswer,
+    ReviewEvent,
     ReviewTask,
     TranscriptTurn,
 )
@@ -137,6 +139,32 @@ def _render_retry_answer(retry: RetryAnswer) -> dict[str, Any]:
     }
 
 
+def _render_reflection(reflection: Reflection) -> dict[str, Any]:
+    return {
+        "id": str(reflection.id),
+        "question_id": str(reflection.question_id),
+        "audio_reference": reflection.audio_reference,
+        "transcript": reflection.transcript,
+        "self_rating": reflection.self_rating,
+        "key_reason": reflection.key_reason,
+        "next_action": reflection.next_action,
+        "created_at": _iso_datetime(reflection.created_at),
+        "updated_at": _iso_datetime(reflection.updated_at),
+    }
+
+
+def _render_review_event(event: ReviewEvent) -> dict[str, Any]:
+    return {
+        "id": str(event.id),
+        "question_id": str(event.question_id),
+        "result": event.result,
+        "self_rating": event.self_rating,
+        "due_at": _iso_datetime(event.due_at),
+        "interval_days": event.interval_days,
+        "reviewed_at": _iso_datetime(event.reviewed_at),
+    }
+
+
 def _render_question_json(question: Question) -> dict[str, Any]:
     return {
         "id": str(question.id),
@@ -164,6 +192,18 @@ def _render_question_json(question: Question) -> dict[str, Any]:
         ),
         "retry_answers": [
             _render_retry_answer(retry) for retry in question.retry_answers
+        ],
+        "reflection": (
+            _render_reflection(question.reflection)
+            if question.reflection is not None
+            else None
+        ),
+        "review_events": [
+            _render_review_event(event)
+            for event in sorted(
+                question.review_events,
+                key=lambda event: (event.reviewed_at, str(event.id)),
+            )
         ],
     }
 
@@ -246,7 +286,7 @@ def _render_session_record(session: DefenseSession) -> dict[str, Any]:
 def render_session_json(session: DefenseSession) -> str:
     """Render every record of one session as a versioned, read-only backup."""
     payload = {
-        "export_version": 1,
+        "export_version": 2,
         "exported_at": _iso_datetime(datetime.now(UTC)),
         "includes_deleted": True,
         **_render_session_record(session),
@@ -263,7 +303,7 @@ def render_library_json(
     """Render every supplied session as one versioned, read-only backup."""
     records = [_render_session_record(session) for session in sessions]
     payload = {
-        "export_version": 1,
+        "export_version": 2,
         "exported_at": _iso_datetime(exported_at or datetime.now(UTC)),
         "includes_deleted_sessions": includes_deleted_sessions,
         "session_count": len(records),

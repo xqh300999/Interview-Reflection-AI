@@ -37,7 +37,7 @@ def test_library_export_without_sessions_is_an_empty_backup(
         response.headers["content-disposition"],
     )
     payload = response.json()
-    assert payload["export_version"] == 1
+    assert payload["export_version"] == 2
     assert payload["exported_at"].endswith("Z")
     assert payload["includes_deleted_sessions"] is True
     assert payload["session_count"] == 0
@@ -57,6 +57,21 @@ def test_library_export_includes_deleted_sessions_and_matches_single_export(
     active_session = _import_session(client, "全库导出活动场次")
     deleted_session = _import_session(client, "全库导出已删除场次")
     deleted_group, _ = active_session["question_groups"]
+    active_question = deleted_group["questions"][0]
+    assert (
+        client.put(
+            f"/api/v1/questions/{active_question['id']}/reflection",
+            json={"transcript": "全库备份应带上的反思。"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/v1/questions/{active_question['id']}/review",
+            json={"result": "completed", "self_rating": 5},
+        ).status_code
+        == 200
+    )
     assert (
         client.delete(
             f"/api/v1/question-groups/{deleted_group['id']}"
@@ -74,7 +89,7 @@ def test_library_export_includes_deleted_sessions_and_matches_single_export(
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["export_version"] == 1
+    assert payload["export_version"] == 2
     assert payload["exported_at"].endswith("Z")
     assert payload["includes_deleted_sessions"] is True
     assert payload["session_count"] == 2
@@ -103,6 +118,9 @@ def test_library_export_includes_deleted_sessions_and_matches_single_export(
     assert len(active_record["transcript_turns"]) == 5
     assert active_record["question_groups"][0]["id"] == deleted_group["id"]
     assert active_record["question_groups"][0]["deleted_at"] is not None
+    exported_question = active_record["question_groups"][0]["questions"][0]
+    assert exported_question["reflection"]["transcript"] == "全库备份应带上的反思。"
+    assert exported_question["review_events"][0]["result"] == "completed"
     single_export = client.get(
         f"/api/v1/sessions/{active_session['id']}/export",
         params={"format": "json"},
