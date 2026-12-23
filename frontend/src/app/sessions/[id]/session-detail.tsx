@@ -39,15 +39,16 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
 
   const activeGroups = session.question_groups.filter((group) => !group.deleted_at);
   const deletedGroups = session.question_groups.filter((group) => group.deleted_at);
-  const questionCount = activeGroups.reduce(
-    (total, group) => total + group.questions.length,
-    0,
+  const activeQuestions = activeGroups.flatMap((group) =>
+    group.questions.filter((question) => !question.deleted_at),
   );
-  const followUpCount = activeGroups.reduce(
-    (total, group) =>
-      total + group.questions.filter((question) => question.depth > 0).length,
-    0,
+  const hasDeletedQuestions = activeGroups.some((group) =>
+    group.questions.some((question) => question.deleted_at),
   );
+  const questionCount = activeQuestions.length;
+  const followUpCount = activeQuestions.filter(
+    (question) => question.depth > 0,
+  ).length;
 
   function replaceGroup(updatedGroup: QuestionGroupResponse) {
     setSession((current) =>
@@ -99,9 +100,9 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
             <p className="mt-2 text-sm font-medium text-teal-700">{session.status}</p>
           </div>
         </section>
-        {deletedGroups.length > 0 && (
+        {(deletedGroups.length > 0 || hasDeletedQuestions) && (
           <p className="mb-4 text-xs text-slate-500">
-            上方统计只计算当前问题组，不包含已删除的问题组。
+            上方统计只计算当前活动问题组和活动问题，不包含已删除的问题组或单题。
           </p>
         )}
 

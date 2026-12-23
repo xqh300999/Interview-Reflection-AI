@@ -32,6 +32,11 @@ def _session_load_options(include_deleted: bool = False) -> tuple:
             QuestionGroup.deleted_at.is_(None),
             include_aliases=True,
         ),
+        with_loader_criteria(
+            Question,
+            Question.deleted_at.is_(None),
+            include_aliases=True,
+        ),
         group_loader,
     )
 
@@ -99,6 +104,7 @@ async def import_session(
             severity=draft.severity,
             status="open",
         )
+        previous_question: Question | None = None
         for question_draft in draft.questions:
             question = Question(
                 source_turn_no=question_draft.source_turn_no,
@@ -108,6 +114,7 @@ async def import_session(
                 question_type=question_draft.question_type,
                 intent_codes=question_draft.intent_codes,
                 severity=question_draft.severity,
+                parent=previous_question,
             )
             if question_draft.answer_text:
                 question.answer = Answer(
@@ -115,6 +122,7 @@ async def import_session(
                     answer_text=question_draft.answer_text,
                 )
             group.questions.append(question)
+            previous_question = question
         session.question_groups.append(group)
 
     db.add(session)

@@ -108,6 +108,12 @@ class Question(Base):
         ForeignKey("question_groups.id", ondelete="CASCADE"),
         index=True,
     )
+    parent_question_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("questions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     source_turn_no: Mapped[int] = mapped_column(Integer)
     depth: Mapped[int] = mapped_column(Integer, default=0)
     question_text: Mapped[str] = mapped_column(Text)
@@ -121,8 +127,14 @@ class Question(Base):
     updated_at: Mapped[datetime] = mapped_column(
         default=utc_now, onupdate=utc_now, server_default=func.now()
     )
+    deleted_at: Mapped[datetime | None] = mapped_column(nullable=True)
 
     group: Mapped[QuestionGroup] = relationship(back_populates="questions")
+    parent: Mapped["Question | None"] = relationship(
+        remote_side=[id],
+        back_populates="children",
+    )
+    children: Mapped[list["Question"]] = relationship(back_populates="parent")
     answer: Mapped["Answer | None"] = relationship(
         back_populates="question",
         cascade="all, delete-orphan",

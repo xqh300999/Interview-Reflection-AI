@@ -10,7 +10,8 @@ from app.core.config import get_settings
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "44f77705f015"
 EDIT_METADATA_REVISION = "8d3f6a2b7c10"
-HEAD_REVISION = "b7e2c4d9a1f3"
+GROUP_SOFT_DELETE_REVISION = "b7e2c4d9a1f3"
+HEAD_REVISION = "c9f4b7a2d6e1"
 TABLES = [
     "defense_sessions",
     "question_groups",
@@ -25,6 +26,10 @@ GROUP_ID = "00000000000000000000000000000002"
 QUESTION_ID = "00000000000000000000000000000003"
 ANSWER_ID = "00000000000000000000000000000004"
 TURN_ID = "00000000000000000000000000000005"
+CHILD_QUESTION_IDS = (
+    "00000000000000000000000000000006",
+    "00000000000000000000000000000007",
+)
 
 
 def _alembic_config(database_path: Path, monkeypatch: pytest.MonkeyPatch) -> Config:
@@ -145,6 +150,11 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
             column["name"] for column in inspector.get_columns("question_groups")
         }
         assert "deleted_at" in group_columns
+        question_columns = {
+            column["name"] for column in inspector.get_columns("questions")
+        }
+        assert "parent_question_id" in question_columns
+        assert "deleted_at" in question_columns
 
         with sync_engine.connect() as connection:
             revision = connection.execute(
@@ -164,6 +174,13 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
                 text("SELECT deleted_at FROM question_groups")
             ).scalar_one()
             assert deleted_at is None
+            parent_question_id = connection.execute(
+                text(
+                    "SELECT parent_question_id FROM questions WHERE id = :id"
+                ),
+                {"id": QUESTION_ID},
+            ).scalar_one()
+            assert parent_question_id is None
 
         group_constraints = inspector.get_unique_constraints("question_groups")
         assert any(
@@ -176,6 +193,28 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
         )
         assert inspector.get_foreign_keys("questions")
         assert inspector.get_foreign_keys("answers")
+        assert any(
+            foreign_key["constrained_columns"] == ["parent_question_id"]
+            and foreign_key["referred_table"] == "questions"
+            for foreign_key in inspector.get_foreign_keys("questions")
+        )
+        assert any(
+            index["column_names"] == ["parent_question_id"]
+            for index in inspector.get_indexes("questions")
+        )
+
+        command.downgrade(config, GROUP_SOFT_DELETE_REVISION)
+        _assert_rows_preserved(sync_engine)
+        inspector.clear_cache()
+        question_columns = {
+            column["name"] for column in inspector.get_columns("questions")
+        }
+        assert "parent_question_id" not in question_columns
+        assert "deleted_at" not in question_columns
+        group_columns = {
+            column["name"] for column in inspector.get_columns("question_groups")
+        }
+        assert "deleted_at" in group_columns
 
         command.downgrade(config, EDIT_METADATA_REVISION)
         _assert_rows_preserved(sync_engine)
@@ -201,6 +240,78 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
 
         command.upgrade(config, "head")
         _assert_rows_preserved(sync_engine)
+    finally:
+        sync_engine.dispose()
+        get_settings.cache_clear()
+
+
+def test_question_thread_migration_backfills_existing_linear_chains(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database_path = tmp_path / "question-thread-migration.db"
+    config = _alembic_config(database_path, monkeypatch)
+    sync_engine = create_engine(f"sqlite+pysqlite:///{database_path.as_posix()}")
+
+    try:
+        command.upgrade(config, PREVIOUS_REVISION)
+        _seed_previous_schema_rows(sync_engine)
+        with sync_engine.begin() as connection:
+            for depth, (question_id, turn_no) in enumerate(
+                zip(CHILD_QUESTION_IDS, (4, 6), strict=True),
+                start=1,
+            ):
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO questions
+                            (id, group_id, source_turn_no, depth, question_text, asker_role,
+                             question_type, intent_codes, severity)
+                        VALUES
+                            (:id, :group_id, :turn_no, :depth, :question_text, 'reviewer',
+                             'follow_up', '["general"]', 4)
+                        """
+                    ),
+                    {
+                        "id": question_id,
+                        "group_id": GROUP_ID,
+                        "turn_no": turn_no,
+                        "depth": depth,
+                        "question_text": f"原有追问 {depth}",
+                    },
+                )
+
+        command.upgrade(config, "head")
+        with sync_engine.connect() as connection:
+            rows = connection.execute(
+                text("SELECT id, parent_question_id FROM questions ORDER BY depth")
+            ).mappings().all()
+            assert [row["id"] for row in rows] == [
+                QUESTION_ID,
+                CHILD_QUESTION_IDS[0],
+                CHILD_QUESTION_IDS[1],
+            ]
+            assert [row["parent_question_id"] for row in rows] == [
+                None,
+                QUESTION_ID,
+                CHILD_QUESTION_IDS[0],
+            ]
+
+        command.downgrade(config, GROUP_SOFT_DELETE_REVISION)
+        with sync_engine.connect() as connection:
+            count = connection.execute(text("SELECT COUNT(*) FROM questions")).scalar_one()
+            assert count == 3
+
+        command.upgrade(config, "head")
+        with sync_engine.connect() as connection:
+            rows = connection.execute(
+                text("SELECT id, parent_question_id FROM questions ORDER BY depth")
+            ).mappings().all()
+            assert [row["parent_question_id"] for row in rows] == [
+                None,
+                QUESTION_ID,
+                CHILD_QUESTION_IDS[0],
+            ]
     finally:
         sync_engine.dispose()
         get_settings.cache_clear()

@@ -8,13 +8,16 @@ import {
   CheckCircle2,
   LoaderCircle,
   Pencil,
+  RotateCcw,
   Save,
   Trash2,
   X,
 } from "lucide-react";
 
 import {
+  deleteQuestion,
   deleteQuestionGroup,
+  restoreQuestion,
   updateQuestionGroup,
   type QuestionCardUpdate,
   type QuestionGroupResponse,
@@ -48,11 +51,13 @@ type GroupDraft = {
 function toDraft(group: QuestionGroupResponse): GroupDraft {
   return {
     title: group.title,
-    questions: group.questions.map((question) => ({
-      id: question.id,
-      questionText: question.question_text,
-      answerText: question.answer?.answer_text ?? "",
-    })),
+    questions: group.questions
+      .filter((question) => !question.deleted_at)
+      .map((question) => ({
+        id: question.id,
+        questionText: question.question_text,
+        answerText: question.answer?.answer_text ?? "",
+      })),
   };
 }
 
@@ -69,7 +74,9 @@ function buildQuestionGroupUpdate(
 
   const questionUpdates: QuestionCardUpdate[] = [];
   for (const draftQuestion of draft.questions) {
-    const original = group.questions.find((question) => question.id === draftQuestion.id);
+    const original = group.questions.find(
+      (question) => question.id === draftQuestion.id && !question.deleted_at,
+    );
     if (!original) {
       continue;
     }
@@ -112,9 +119,25 @@ export function QuestionGroupCard({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [confirmingQuestionId, setConfirmingQuestionId] = useState<string | null>(null);
+  const [deletingQuestionId, setDeletingQuestionId] = useState<string | null>(null);
+  const [restoringQuestionId, setRestoringQuestionId] = useState<string | null>(null);
+  const [questionError, setQuestionError] = useState<{
+    questionId: string;
+    message: string;
+  } | null>(null);
 
-  const mainQuestion = group.questions[0];
+  const activeQuestions = group.questions.filter((question) => !question.deleted_at);
+  const deletedQuestions = group.questions.filter((question) => question.deleted_at);
+  const mainQuestion = activeQuestions[0];
+  const questionBusy = deletingQuestionId !== null || restoringQuestionId !== null;
   const headingId = `question-group-${group.id}-heading`;
+
+  function hasActiveChildren(questionId: string): boolean {
+    return activeQuestions.some(
+      (question) => question.parent_question_id === questionId,
+    );
+  }
 
   function beginEditing() {
     setDraft(toDraft(group));
@@ -122,6 +145,8 @@ export function QuestionGroupCard({
     setSaved(false);
     setConfirmingDelete(false);
     setDeleteError("");
+    setConfirmingQuestionId(null);
+    setQuestionError(null);
     setEditing(true);
   }
 
@@ -199,6 +224,46 @@ export function QuestionGroupCard({
     }
   }
 
+  async function handleQuestionDelete(questionId: string) {
+    setDeletingQuestionId(questionId);
+    setQuestionError(null);
+    try {
+      const updated = await deleteQuestion(group.id, questionId);
+      onSaved(updated);
+      setConfirmingQuestionId(null);
+    } catch (requestError: unknown) {
+      setQuestionError({
+        questionId,
+        message:
+          requestError instanceof Error
+            ? requestError.message
+            : "删除问题失败，请检查后端服务后重试。",
+      });
+    } finally {
+      setDeletingQuestionId(null);
+    }
+  }
+
+  async function handleQuestionRestore(questionId: string) {
+    setRestoringQuestionId(questionId);
+    setQuestionError(null);
+    setSaved(false);
+    try {
+      const updated = await restoreQuestion(group.id, questionId);
+      onSaved(updated);
+    } catch (requestError: unknown) {
+      setQuestionError({
+        questionId,
+        message:
+          requestError instanceof Error
+            ? requestError.message
+            : "恢复问题失败，请检查后端服务后重试。",
+      });
+    } finally {
+      setRestoringQuestionId(null);
+    }
+  }
+
   return (
     <article
       className="rounded-lg border border-slate-200 bg-white"
@@ -245,6 +310,8 @@ export function QuestionGroupCard({
                 setConfirmingDelete(true);
                 setDeleteError("");
                 setSaved(false);
+                setConfirmingQuestionId(null);
+                setQuestionError(null);
               }}
               className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-3 py-2 text-xs font-medium text-red-700 transition hover:bg-red-50"
             >
@@ -437,42 +504,233 @@ export function QuestionGroupCard({
           </div>
         </form>
       ) : (
-        <div className="divide-y divide-slate-100">
-          {group.questions.map((question, questionIndex) => (
-            <div key={question.id} className="px-5 py-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-medium text-slate-400">
-                  {questionIndex === 0 ? "主问题" : `追问 ${questionIndex}`}
-                </span>
-                {question.is_user_edited && (
-                  <span className="rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-700">
-                    已人工修改
-                  </span>
-                )}
-                {question.intent_codes.map((code) => (
-                  <span
-                    key={code}
-                    className="rounded-md bg-teal-50 px-2 py-1 text-xs font-medium text-teal-700"
-                  >
-                    {intentNames[code] ?? code}
-                  </span>
-                ))}
-              </div>
-              {questionIndex > 0 && (
-                <p className="mt-3 text-sm font-medium leading-6 text-slate-800">
-                  {question.question_text}
-                </p>
-              )}
-              <p className="mt-3 flex items-center gap-2 text-xs text-slate-500">
-                <BookOpenCheck className="size-3.5" aria-hidden="true" />
-                {question.answer?.is_user_edited ? "回答（已人工修改）" : "原始回答"}
-              </p>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
-                {question.answer?.answer_text ??
-                  (question.answer ? "未填写回答" : "没有识别到对应回答")}
-              </p>
+        <div>
+          {activeQuestions.length > 0 ? (
+            <div className="divide-y divide-slate-100">
+              {activeQuestions.map((question) => {
+                const questionLabel =
+                  question.depth === 0 ? "主问题" : `追问 ${question.depth}`;
+                const isMainQuestion = question.depth === 0;
+                const hasChildren = hasActiveChildren(question.id);
+                const isConfirmingQuestion = confirmingQuestionId === question.id;
+                const questionDeleting = deletingQuestionId === question.id;
+
+                return (
+                  <div key={question.id} className="px-5 py-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-medium text-slate-400">
+                            {questionLabel}
+                          </span>
+                          {question.is_user_edited && (
+                            <span className="rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-700">
+                              已人工修改
+                            </span>
+                          )}
+                          {question.intent_codes.map((code) => (
+                            <span
+                              key={code}
+                              className="rounded-md bg-teal-50 px-2 py-1 text-xs font-medium text-teal-700"
+                            >
+                              {intentNames[code] ?? code}
+                            </span>
+                          ))}
+                        </div>
+                        {!isMainQuestion && (
+                          <p className="mt-3 text-sm font-medium leading-6 text-slate-800">
+                            {question.question_text}
+                          </p>
+                        )}
+                      </div>
+                      {hasChildren ? (
+                        <span className="shrink-0 text-xs leading-5 text-slate-400">
+                          需先删除追问
+                        </span>
+                      ) : (
+                        !isConfirmingQuestion && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmingQuestionId(question.id);
+                              setQuestionError(null);
+                              setSaved(false);
+                            }}
+                            disabled={questionBusy}
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                            aria-label={`删除${questionLabel}`}
+                          >
+                            <Trash2 className="size-3.5" aria-hidden="true" />
+                            删除本题
+                          </button>
+                        )
+                      )}
+                    </div>
+
+                    {isConfirmingQuestion && (
+                      <div
+                        role="group"
+                        aria-label="确认删除问题"
+                        className="mt-3 space-y-3 rounded-md border border-red-100 bg-red-50 px-4 py-3"
+                      >
+                        <div className="flex items-start gap-2 text-sm leading-6 text-red-800">
+                          <AlertTriangle
+                            className="mt-0.5 size-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <div>
+                            <p className="font-medium">确认删除这道{questionLabel}？</p>
+                            <p className="mt-1 text-red-700">
+                              删除后本题只会从当前问题卡隐藏，可在本卡下方“已删除问题”中恢复；
+                              回答与原始转写仍会保留。
+                            </p>
+                          </div>
+                        </div>
+                        {questionError?.questionId === question.id && (
+                          <p
+                            role="alert"
+                            className="flex items-start gap-2 rounded-md bg-white px-3 py-2 text-sm text-red-700"
+                          >
+                            <AlertCircle
+                              className="mt-0.5 size-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                            {questionError.message}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => handleQuestionDelete(question.id)}
+                            disabled={questionDeleting}
+                            className="inline-flex items-center gap-1.5 rounded-md bg-red-700 px-3 py-2 text-sm font-medium text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {questionDeleting ? (
+                              <LoaderCircle
+                                className="size-4 animate-spin"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Trash2 className="size-4" aria-hidden="true" />
+                            )}
+                            {questionDeleting ? "正在删除…" : "确认删除"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmingQuestionId(null);
+                              setQuestionError(null);
+                            }}
+                            disabled={questionDeleting}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <X className="size-4" aria-hidden="true" />
+                            取消
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <p className="mt-3 flex items-center gap-2 text-xs text-slate-500">
+                      <BookOpenCheck className="size-3.5" aria-hidden="true" />
+                      {question.answer?.is_user_edited ? "回答（已人工修改）" : "原始回答"}
+                    </p>
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                      {question.answer?.answer_text ??
+                        (question.answer ? "未填写回答" : "没有识别到对应回答")}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
-          ))}
+          ) : (
+            <p className="px-5 py-6 text-sm leading-6 text-slate-500">
+              本组暂无活动问题。可编辑问题组标题，或从下方恢复已删除的问题；原始回答仍会保留。
+            </p>
+          )}
+
+          {deletedQuestions.length > 0 && (
+            <section
+              aria-label="已删除问题"
+              className="border-t border-slate-200 bg-slate-50/70 px-5 py-4"
+            >
+              <h3 className="text-sm font-semibold text-slate-800">
+                已删除问题（{deletedQuestions.length}）
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                这些题只会从当前问题卡隐藏。恢复后会回到原位，回答与原始转写不会丢失。
+              </p>
+              <ul className="mt-3 space-y-3">
+                {deletedQuestions.map((question) => {
+                  const questionLabel =
+                    question.depth === 0 ? "主问题" : `追问 ${question.depth}`;
+                  const parentDeleted =
+                    question.parent_question_id !== null &&
+                    deletedQuestions.some(
+                      (item) => item.id === question.parent_question_id,
+                    );
+                  const restoring = restoringQuestionId === question.id;
+
+                  return (
+                    <li
+                      key={question.id}
+                      className="rounded-md border border-slate-200 bg-white px-4 py-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium text-slate-400">
+                            {questionLabel}
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                            {question.question_text}
+                          </p>
+                          {parentDeleted && (
+                            <p className="mt-1 text-xs leading-5 text-amber-700">
+                              请先恢复上一级问题。
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleQuestionRestore(question.id)}
+                          disabled={
+                            restoring ||
+                            parentDeleted ||
+                            (restoringQuestionId !== null && !restoring)
+                          }
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-teal-200 bg-white px-2.5 py-1.5 text-xs font-medium text-teal-700 transition hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-60"
+                          aria-label={`恢复${questionLabel}`}
+                          title={parentDeleted ? "请先恢复上一级问题" : undefined}
+                        >
+                          {restoring ? (
+                            <LoaderCircle
+                              className="size-3.5 animate-spin"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <RotateCcw className="size-3.5" aria-hidden="true" />
+                          )}
+                          {restoring ? "正在恢复…" : "恢复问题"}
+                        </button>
+                      </div>
+                      {questionError?.questionId === question.id && (
+                        <p
+                          role="alert"
+                          className="mt-2 flex items-start gap-2 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700"
+                        >
+                          <AlertCircle
+                            className="mt-0.5 size-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          {questionError.message}
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
         </div>
       )}
     </article>

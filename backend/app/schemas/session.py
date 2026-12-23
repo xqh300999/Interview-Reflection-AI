@@ -26,6 +26,7 @@ class QuestionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    parent_question_id: UUID | None
     source_turn_no: int
     depth: int
     question_text: str
@@ -35,6 +36,7 @@ class QuestionResponse(BaseModel):
     severity: int
     is_user_edited: bool
     updated_at: datetime
+    deleted_at: datetime | None
     answer: AnswerResponse | None
 
 

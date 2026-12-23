@@ -34,6 +34,7 @@ export type AnswerResponse = {
 
 export type QuestionResponse = {
   id: string;
+  parent_question_id: string | null;
   source_turn_no: number;
   depth: number;
   question_text: string;
@@ -43,6 +44,7 @@ export type QuestionResponse = {
   severity: number;
   is_user_edited: boolean;
   updated_at: string;
+  deleted_at: string | null;
   answer: AnswerResponse | null;
 };
 
@@ -241,6 +243,42 @@ export async function restoreQuestionGroup(
 
   if (!response.ok) {
     throw new Error(await readErrorDetail(response, "恢复问题组失败"));
+  }
+
+  return response.json() as Promise<QuestionGroupResponse>;
+}
+
+export async function deleteQuestion(
+  groupId: string,
+  questionId: string,
+): Promise<QuestionGroupResponse> {
+  const response = await fetch(
+    `${apiBaseUrl}/question-groups/${groupId}/questions/${questionId}`,
+    {
+      method: "DELETE",
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "删除问题失败"));
+  }
+
+  return response.json() as Promise<QuestionGroupResponse>;
+}
+
+export async function restoreQuestion(
+  groupId: string,
+  questionId: string,
+): Promise<QuestionGroupResponse> {
+  const response = await fetch(
+    `${apiBaseUrl}/question-groups/${groupId}/questions/${questionId}/restore`,
+    {
+      method: "POST",
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "恢复问题失败"));
   }
 
   return response.json() as Promise<QuestionGroupResponse>;
