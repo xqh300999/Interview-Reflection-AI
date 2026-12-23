@@ -3,7 +3,7 @@
 - 更新时间：2026-12-23
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总和单场估算预算上限已闭环，课程两周 MVP 进行中
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限和真实 LLM 结构化提取已闭环，课程两周 MVP 进行中
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 1. 新聊天启动
@@ -213,7 +213,20 @@
 - 前端验证：ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。只做 HTTP 和首页 HTML 检查，没有做交互式浏览器点击下载 E2E；Docker 和 PostgreSQL 仍未验证。未读取私有参考样本、未调用真实付费服务、未 push 或创建 PR/Release。
 - Git：功能提交 `8e9887d`（`feat: add full library JSON backup export`）；文档同步后分支仍未推送，以 `git status` 为准。
 
-## 16. 本地运行与复核
+## 16. 2026-12-23 已完成的真实 LLM 结构化提取与用量
+
+范围选择依据 D029：用户已确认百炼、`deepseek-v4.1-flash-1214`、单价、预算和本地密钥。补齐真实 LLM 提取、严格校验和实际用量；不顺手接 ASR、失败调用落库、自动重试或硬预算拦截，不新增模型或迁移。
+
+- Provider：`backend/app/providers/bailian.py` 使用百炼 OpenAI 兼容 Chat Completions（`response_format=json_object`）请求 `deepseek-v4.1-flash-1214`；默认 `LLM_PROVIDER=mock`，只有显式设为 `bailian` 才使用密钥。系统提示把转写作为待分析数据而非指令，禁止补写未出现的信息。
+- 校验与失败：严格 Pydantic 字段、角色/意图码白名单、严重度、来源评审发言与紧邻回答校验；模型输出非法、超时或 HTTP 错误统一返回 502，不写入半成品场次或用量。一次成功导入至多调用一次模型。
+- 用量：成功时把实际 `prompt_tokens`/`completion_tokens`、provider、模型、延迟写入 `ModelUsage`，并按本地 `LLM_INPUT_PRICE_PER_MILLION` / `LLM_OUTPUT_PRICE_PER_MILLION` 折算估算成本（本轮为 2 / 8，单位元每百万 tokens）。失败调用暂不落库。
+- 配置：`LLM_PROVIDER`、`LLM_MODEL`、`LLM_BASE_URL`、`DASHSCOPE_API_KEY`、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_OUTPUT_TOKENS`、`LLM_INPUT_PRICE_PER_MILLION`、`LLM_OUTPUT_PRICE_PER_MILLION`。密钥只在本地 `backend/.env` 或进程环境中，不能写入文档、日志或仓库。用户给出的最大单场调用/费用、总演示预算、ASR 模型和音频保留策略留给后续切片。
+- 后端验证：在 `E:\软件工程-ai面试\backend` 执行 `.\.venv\Scripts\python.exe -m pytest -q`，结果 **68 passed, 2 warnings**；`ruff check app tests alembic` 通过。新增 `backend/tests/test_bailian_provider.py` 7 项，测试默认使用 Mock 且不访问真实服务。
+- 真实调用：对新写的 5 轮去标识化发言直调 Provider，返回 1 组 2 题，输入/输出 token 668/206，估算费用 0.002984，延迟 1434ms。隔离 SQLite 副本上的 `POST /api/v1/sessions/import` 走真实 Provider 成功：201，usage 200，成功调用 1、失败 0，668/206 tokens，费用 0.002984，provider/model 为 `bailian` / `deepseek-v4.1-flash-1214`；临时库已删除。包括开发前两次探针，本轮共 5 次成功调用，估算合计约 0.009472 元（不是供应商账单）。
+- 数据与边界：`backend/runtime/dev.db` 未迁移，Alembic `1d6e97460f73`；仍为 2 个场次、60 个问题组、79 个问题、78 个回答、218 条转写、79 条复习任务、0 条重答、0 条 `model_usages`、已删除场次 0，`integrity_check=ok`、外键违例 0。真实调用未写入开发库。前端未改动，ESLint 无错误输出，`next build` 成功（7 个页面）。未做交互式浏览器 E2E、Docker/PostgreSQL、真实语义质量对照或 ASR；未读取私有样本、未 push。
+- Git：功能提交 `d3e54f2`（`feat: add real LLM extraction provider`）；文档同步后分支仍只领先本地远端引用，未推送，具体数量以 `git status` 为准。
+
+## 17. 本地运行与复核
 
 后端（PowerShell，工作目录 `E:\软件工程-ai面试\backend`）：
 
@@ -226,6 +239,8 @@
 ```
 
 只有有意更新固定期望和审查差异时才运行 `.\.venv\Scripts\python.exe -m app.evaluation --write-baseline`；不要用它覆盖基线来让失败的验证通过。
+
+真实 LLM 默认关闭：在本地 `backend/.env` 设置 `LLM_PROVIDER=bailian`、`LLM_MODEL=deepseek-v4.1-flash-1214` 和 `DASHSCOPE_API_KEY` 才会付费调用网络；本地已有密钥时不要打印、复制或提交其值。`.env.example` 只保留空值。价格和预算变量见 `docs/02-decision-log.md` 的 D029。
 
 前端（工作目录 `E:\软件工程-ai面试\frontend`）：
 
@@ -240,15 +255,15 @@ node 'node_modules\next\dist\bin\next' start --hostname 127.0.0.1 --port 3000
 
 验证写入功能时优先复制 `backend/runtime/dev.db` 到临时文件并给新进程设置独立的 `DATABASE_URL`，不要用临时验收请求污染开发库；验收结束删除自己创建的副本。不要删除、覆盖或重置现有 `dev.db`。
 
-## 17. 下一步与需要决策的点
+## 18. 下一步与需要决策的点
 
-1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）、单场完整 JSON 导出（D024）、提取规则离线评估基线（D025）、跨场次高频主题汇总（D026）、单场估算预算上限（D027）和全库只读 JSON 备份（D028）均已闭环。后续可在“编辑历史/更多字段编辑”、复习闭环的下一片（复习历史/弱项诊断/自动对比）和转向其他 P0 之间选一个；整场永久擦除仍不得直接做成普通界面操作。
-2. 剩余 P0 仍包括真实 LLM Provider、真实供应商计费与硬性预算控制、结构化输出校验、语音反思与转写、自动语义对比（文字重答与用户自评基础版已完成）和 Docker 验证。模型调用记录与单场摘要已用 Mock 打通（D023），单场估算预算阈值已在 D027 完成；待复习队列已有持久化任务、筛选、随机抽题、状态/自评、重答入口及跨场次高频主题汇总（D026，只读意图标签频次）；复习历史、自适应间隔和更深弱项诊断未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复、单场完整 JSON 导出（D024）和全库只读 JSON 备份（D028）；整场永久擦除、导出导入恢复与保留期尚未实现。D025 只完成 Mock 提取在固定合成样本上的离线回归，不能替代真实模型、语义质量或“复制给通用 AI”的对照评估。
-3. 真实 LLM/ASR 需用户确认供应商、API Key、预算与单场调用上限；未确认前继续使用 Mock，不产生费用。
-4. 交互式浏览器点击 E2E 仍未完成（D026、D027 只做了 headless Edge DOM 渲染断言；D028 只做了 HTTP 和首页 HTML 检查），不能写成已验证。
+1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）、单场完整 JSON 导出（D024）、提取规则离线评估基线（D025）、跨场次高频主题汇总（D026）、单场估算预算上限（D027）、全库只读 JSON 备份（D028）和真实 LLM 结构化提取（D029）均已闭环。后续可在“编辑历史/更多字段编辑”、复习闭环的下一片（复习历史/弱项诊断/自动对比）和转向其他 P0 之间选一个；整场永久擦除仍不得直接做成普通界面操作。
+2. 剩余 P0 仍包括真实供应商调用前硬预算与失败调用落库、语音反思与转写、自动语义对比（文字重答与用户自评基础版已完成）和 Docker 验证。真实 LLM Provider 与结构化输出校验已在 D029 完成；模型调用记录与单场摘要已覆盖 Mock 与真实提取（D023、D029），单场估算预算阈值已在 D027 完成但不做硬拦截；待复习队列已有持久化任务、筛选、随机抽题、状态/自评、重答入口及跨场次高频主题汇总（D026，只读意图标签频次）；复习历史、自适应间隔和更深弱项诊断未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复、单场完整 JSON 导出（D024）和全库只读 JSON 备份（D028）；整场永久擦除、导出导入恢复与保留期尚未实现。D025 只完成 Mock 提取在固定合成样本上的离线回归，D029 只用合成文字验证了一次真实提取，仍不能替代真实答辩、语义质量或“复制给通用 AI”的对照评估。
+3. 用户已确认百炼 LLM、模型、单价与本地密钥，并允许安装 Docker 或使用其他部署验证方案；ASR 模型 `Qwen3-ASR-Flash` 与 `AUDIO_RETENTION=转写后删除` 已给定，但尚未接入或落地自动清理。`MAX_MODEL_CALLS_PER_SESSION=5`、`MAX_MODEL_COST_PER_SESSION=1`、`TOTAL_DEMO_BUDGET=20` 仍需实现为真正的调用前保护和汇总；不要写成已生效。
+4. 交互式浏览器点击 E2E 仍未完成（D026、D027 只做了 headless Edge DOM 渲染断言；D028 只做了 HTTP 和首页 HTML 检查；D029 只做测试和隔离库 HTTP），不能写成已验证。
 5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节，目前尚未达到；不能把问题卡编辑完成等同于整个 MVP 完成。
 
-## 18. 交接规则
+## 19. 交接规则
 
 - 每完成一个可验证小闭环，更新本文件、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`，并运行相关测试/构建。
 - 关键决策写 `docs/02-decision-log.md`；文档中的路径和阶段必须与当前磁盘、Git、测试一致，旧内容要核实、修正并保留决策来源，不能静默忽略。

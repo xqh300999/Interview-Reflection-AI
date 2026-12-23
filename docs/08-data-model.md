@@ -340,7 +340,7 @@ erDiagram
 - `(session_id, created_at)`
 - `(task_type, status)`
 
-实现说明（2026-12-23，D023）：`session_id` 随场次硬删除级联；SQLite 当前实现使用 `numeric(12,6)` 保存费用，默认 `0`，状态为 `success` 或 `failed`，失败信息可空。每次成功导入只写一条 Mock 提取记录（`provider="mock"`、`model_name="mock-rule-v1"`）；不保存输入正文、提示词、模型原始输出或密钥。真实 LLM 的价目表尚未接入；D027 的预算字段在 `DefenseSession.budget_limit`，它限制的是已记录调用估算费用合计的观测阈值，不改变估算规则。
+实现说明（2026-12-23，D023；D029 更新）：`session_id` 随场次硬删除级联；SQLite 当前实现使用 `numeric(12,6)` 保存费用，默认 `0`，状态为 `success` 或 `failed`，失败信息可空。每次成功导入只写一条提取记录：默认 `provider="mock"`、`model_name="mock-rule-v1"` 使用启发式 token；当 `LLM_PROVIDER=bailian` 时，D029 的真实 provider 按百炼返回的实际 prompt/completion tokens 和本地配置单价（本轮 2 / 8 元每百万）计算 `estimated_cost`，并记录 provider、模型和延迟。模型输出非法、超时或 HTTP 失败返回 502，不写场次或用量；本轮没有失败调用落库。不保存输入正文、提示词、模型原始输出或密钥。D027 的预算字段在 `DefenseSession.budget_limit`，它只是已记录调用估算费用合计的观测阈值，不是供应商账单，也不是调用前硬拦截。
 
 ### 3.16 MediaAsset
 

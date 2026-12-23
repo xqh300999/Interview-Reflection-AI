@@ -447,3 +447,4 @@
 - 真实调用：以一段新写且去标识化的 5 轮发言直调 Provider，得到 1 组 2 题（主问题 + 追问），`input_tokens=668`、`output_tokens=206`、估算费用 `0.002984`、`latency_ms=1434`。另在隔离 SQLite 副本上通过 `POST /api/v1/sessions/import` 走真实 Provider：导入 201，单场 usage 200，成功调用 1、失败 0，两个用量字段和费用与用量记录一致，provider/model 为 `bailian` / `deepseek-v4.1-flash-1214`；临时库已删除。加上开发前两次最小探针，本轮验证共 5 次成功的 Chat Completions，按配置单价估算合计约 `0.009472` 元（不是供应商账单）。
 - 数据与验证边界：`backend/runtime/dev.db` 未迁移，仍是 Alembic `1d6e97460f73`；仍为 2 个场次、60 个问题组、79 个问题、78 个回答、218 条转写、79 条复习任务、0 条重答、0 条 `model_usages`、已删除场次 0，`integrity_check=ok`、外键违例 0。真实调用没有写入开发库，临时验证库和脚本已清理；没有把密钥、输入正文、提示词或原始模型输出写入文档或日志。
 - 本轮边界：未实现 ASR、失败调用落库、自动重试、调用前硬预算拦截、真实账单对账和真实语义质量评估。配置和实测证明 Provider 可用，不等于完成真实答辩样本评估或整个课程 MVP。
+- Git：功能提交 `d3e54f2`（`feat: add real LLM extraction provider`）；未 push。

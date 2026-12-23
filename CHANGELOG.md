@@ -34,11 +34,12 @@
 - 跨场次高频主题汇总（D026）：新增只读 `GET /api/v1/review/topics`、响应 schema、聚合服务和 `/review` 页主题列表；只统计活动场次、问题组和问题下的 `intent_codes`，同题每个代码计一次，默认 `min_sessions=2`、`limit=6`，返回问题数、场次数并附非掌握度诊断说明。新增 2 项后端测试，全量后端 **55 passed**，`ruff`、前端 lint/build 通过，真实开发库只读查询和 headless Edge 渲染断言通过；不新增模型、迁移或依赖。
 - 单场估算预算上限（D027）：新增 `DefenseSession.budget_limit`、迁移 `1d6e97460f73` 和 `PUT /api/v1/sessions/{session_id}/usage/budget`，可设置或清除预算并返回严格大于阈值的 `budget_exceeded`；场次详情页新增预算表单。仍只使用 Mock 估算费用，不是供应商账单，不做调用前硬性拦截。全量后端 **57 passed**，`ruff`、前端 lint/build、隔离库 HTTP 和 headless Edge DOM 断言通过。
 - 全库只读 JSON 备份导出（D028）：新增 `GET /api/v1/export`，默认包含全部场次和已软删除场次，可传 `include_deleted=false` 只导活动场次；复用单场 JSON 的字段白名单，每个场次仍保留已软删除子项。首页“数据备份”区提供两个下载链接，并说明备份包含原始发言与已删除内容、仅用于本地存档。新增 4 项后端测试，全量后端 **61 passed**，`ruff`、前端 lint/build、开发库只读 HTTP 与首页 HTML 检查通过；不新增模型、迁移或依赖。
+- 真实 LLM 结构化提取与用量（D029）：新增百炼 Provider、`LLM_PROVIDER` 开关、严格输出/来源校验和 502 失败语义；默认 Mock。真实导入记录实际 tokens、provider、模型、延迟和按本地单价估算的费用，并新增 7 项 Provider/路由测试。真实合成文字与隔离 SQLite HTTP 验收通过，全量后端 **68 passed**，`ruff`、前端 lint/build 通过；本轮共 5 次成功调用，估算约 0.009472 元，未写开发库；不新增模型或迁移。
 
 ### Changed
 
 - 以 `E:\软件工程-ai面试` 和当前 `feat/project-scaffold` 分支为准，修正 README、AGENTS、上下文交接和 Git 工作流中的旧路径、Sprint 0 阶段描述与计划目录。
-- 同步数据模型、API 流程、项目状态路线图与交接文档；问题卡编辑、整组/单题/整场软删除与恢复、活动问题卡 Markdown/完整 JSON 导出、全库只读 JSON 备份、待复习队列最小版、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总和单场估算预算上限已闭环；整场永久擦除、保留期、导出导入恢复、自动语义对比、语音重答、复习历史、真实 LLM 计费、ASR、真实 AI 质量评估、Docker 验证仍待后续完成。
+- 同步数据模型、API 流程、项目状态路线图与交接文档；问题卡编辑、整组/单题/整场软删除与恢复、活动问题卡 Markdown/完整 JSON 导出、全库只读 JSON 备份、待复习队列最小版、文字重答与用户自评对比、Mock/真实 LLM 调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限和真实 LLM 结构化提取已闭环；整场永久擦除、保留期、导出导入恢复、自动语义对比、语音重答、复习历史、硬性预算拦截、ASR、真实 AI 质量评估、Docker 验证仍待后续完成。
 
 ### Security
 

@@ -124,6 +124,7 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 - 文字重答与用户自评对比：可从复习任务进入重答工作区，保留原回答、保存多次重答，并按结论、证据、边界三维度填写自评和标记“更有帮助”；页面明确不是自动 AI 评分。
 - 整场复盘软删除与恢复：首页“已删除的场次”可恢复，场次详情页可二次确认删除；只隐藏场次，不删除原始问答、转写、重答或复习状态。
 - 模型调用统计（Mock）：成功导入时记录一次 Mock 规则提取的 token 估算、耗时和 0 费用；场次详情展示调用记录，首页“最近场次模型调用”读取最新活动场次的真实汇总，不伪造供应商费用。
+- 真实 LLM 提取（可选）：默认 `LLM_PROVIDER=mock`；本地配置百炼密钥并显式设为 `bailian` 后，场次导入通过百炼调用 `deepseek-v4.1-flash-1214`，严格校验结构化输出并记录实际 tokens、延迟和估算费用。失败返回 502 且不保存半成品；未接 ASR，也没有调用前硬预算拦截。
 - 单场估算预算上限：场次详情页可设置或清除调用费用上限并查看是否超出；只比较已记录调用的估算费用，不是供应商账单或硬性拦截。
 - 提取规则离线评估基线：用 3 份合成样本比较从原文到 Mock 提取的问题、追问链、回答关联、意图和严重度；评估报告与固定基线可复现，不依赖真实 LLM、私有样本或数据库。
 - PostgreSQL 配置和 Docker Compose。
@@ -146,6 +147,21 @@ cd backend
 ```text
 DATABASE_URL=sqlite+aiosqlite:///./runtime/dev.db
 ```
+
+### 可选：启用真实 LLM 提取
+
+默认使用 Mock，不要求密钥也不产生费用。真实提取的开关和模型参数在本地 `backend/.env` 设置（可参考 `backend/.env.example`；`.env` 已被忽略）：
+
+```text
+LLM_PROVIDER=bailian
+LLM_MODEL=deepseek-v4.1-flash-1214
+LLM_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+DASHSCOPE_API_KEY=本地密钥
+LLM_INPUT_PRICE_PER_MILLION=2
+LLM_OUTPUT_PRICE_PER_MILLION=8
+```
+
+密钥只放在本地环境，不要写进仓库或日志。默认超时 60 秒、最大输出 4096 tokens。真实调用只覆盖文字导入的结构化提取；记录的是按配置单价估算的费用，不是供应商账单，也不做调用前硬性拦截。测试使用 Mock，不会因为本地有密钥而访问真实服务。
 
 前端：
 
