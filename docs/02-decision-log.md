@@ -425,7 +425,7 @@
 - 决策：补齐 FR-10 中“可导出自己的数据”的跨场次部分。新增一个只读的 `GET /api/v1/export`，把全部复盘场次打包为带版本号的 JSON 文件；它复用单场 JSON 的字段白名单与序列化结果，不新增模型、迁移或依赖。
 - 语义：
   - 查询参数 `include_deleted` 默认 `true`，因为全库备份默认应包含已软删除场次；传 `false` 只打包活动场次。每个被纳入的场次始终保留其已软删除的问题组/问题等子项，和 D024 的单场 JSON 一致。
-  - 顶层字段为 `export_version`（当前 `1`）、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`。`sessions` 的每一项包含 `session`、`transcript_turns`、`question_groups`、`model_usages`，字段与单场 JSON 相同；场次按 `created_at` 倒序、同时间按 `id` 倒序。
+  - 顶层字段为 `export_version`（D028 实施时为 `1`；D037 起为 `2`）、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`。`sessions` 的每一项包含 `session`、`transcript_turns`、`question_groups`、`model_usages`，字段与单场 JSON 相同；场次按 `created_at` 倒序、同时间按 `id` 倒序。
   - 响应为 `application/json; charset=utf-8` 附件，文件名包含 UTC 时间戳。响应包含原始发言和已删除内容，只用于用户自己的本地备份，不是公开分享格式。
   - 只读导出不改变数据；不包含系统密钥或本机路径。未实现导出导入恢复、永久擦除或保留期。
 - 原因：D024 只提供单场完整 JSON，用户仍需逐场下载；跨场次汇总之前也没有全库格式。只读备份切片不依赖付费 Provider、真实转写或新的产品决策，能先关闭一个明确的 P0 缺口。
@@ -531,3 +531,13 @@
 - 范围：这是 D035 PostgreSQL 部署验证发现的兼容性缺陷修复，不改查询/排序语义，不新增接口或业务字段，不引入第三方依赖。涉及 `backend/app/models/session.py`、一个新 Alembic 迁移和迁移/数据库回归测试，并同步 docs/08、docs/13、docs/03、CHANGELOG 与部署验证记录。
 - 验证（2026-12-23，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **94 passed, 3 warnings in 29.06s**，`ruff check app tests alembic` 通过；新增迁移元数据断言检查 19 个时间列均为带时区类型。在临时 PostgreSQL 16.6 上，从空库升级 13 个迁移到 `2f8937f32558 (head)` 后 19 个时间列全部为 `timestamp with time zone`；`LLM_PROVIDER=mock` 下健康检查 200、合成文字导入 201、重答以外的既有路径可读、复习 `POST` 200 且历史返回带 `Z` 的 UTC 时间。降级到 `f7dc23021300` 后写入 naive `2026-12-23 10:00:00`，再升级读出 `2026-12-23 18:00:00+08`，证明按 UTC 转换且数据不丢失。SQLite 全量测试与迁移升降级、旧数据保留测试继续通过。
 - 未验证与边界：本机仍无 Docker 引擎，未构建镜像或启动三服务容器；临时 PostgreSQL 单实例验证不等同于 Docker、并发或长时间运行验证。开发库 `backend/runtime/dev.db` 未改动；未调用真实 LLM/ASR（使用 mock），未读取私有样本，未 push。功能提交 `0f02ad8`。
+
+## D037：JSON 完整导出版本 2 纳入反思与复习历史
+
+- 日期：2026-12-23
+- 状态：接受
+- 问题：D030 的文字反思和 D034 的只追加复习历史已经入库，但单场 JSON 与全库 JSON 备份仍只输出回答、复习任务和重答，遗漏反思文字与复习事件；用户用备份恢复或迁移时无法带走这两类人工成果。
+- 决策：将单场与全库 JSON 的 `export_version` 都升为 `2`，在每道问题的 JSON 内新增 `reflection`（不存在时为 `null`）和 `review_events`（没有事件时为 `[]`）。反思输出 `id`、`question_id`、`audio_reference`、`transcript`、`self_rating`、`key_reason`、`next_action`、`created_at`、`updated_at`；复习事件输出 `id`、`question_id`、`result`、`self_rating`、`due_at`、`interval_days`、`reviewed_at`。时间沿用 `_iso_datetime` 的 UTC `Z` 格式。事件按 `reviewed_at`、`id` 升序稳定输出，便于阅读和比对；不改变历史 API 的倒序展示。
+- 范围与边界：只扩展现有只读 JSON 备份，不新增导入恢复接口、数据库迁移或前端页面。主动排除的录音本体、密钥和内部音频存储引用继续不输出；`audio_reference` 仍按既有字段输出（正常为 `null`）。软删除场次、问题组和问题中已随备份带出的反思与历史继续保留，查询加载选项补齐 `Question.reflection` 与 `Question.review_events`，避免异步渲染时触发懒加载。
+- 原因：只输出当前最新 `ReviewTask` 会丢失多次复习动作，反思也只存在于单独接口中；完整备份应涵盖持久化的用户人工内容。版本号同步递增，避免旧字段约定被静默改变。
+- 验证（2026-12-23，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **94 passed, 3 warnings in 20.32s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。扩充既有导出测试：单场完整快照包含反思的关键字段与 `audio_reference`、按 `reviewed_at`/`id` 排序的 4 条复习事件，已软删除问题的反思和事件仍保留，其他问题为 `reflection=null`、`review_events=[]`；全库备份的已删除场次同样包含两项并与单场一致；两个顶层 `export_version` 断言更新为 2。`_session_full_export_load_options` 通过 `selectinload` 加载两项关系，避免异步懒加载。未新增迁移、未改前端或开发库，未调用真实 LLM/ASR，未读取私有样本；未验证导出导入恢复。功能提交 `632a7d2`。

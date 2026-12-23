@@ -320,7 +320,7 @@ erDiagram
 
 - 每次成功的 `POST /api/v1/questions/{question_id}/review`（含自动补建首个任务）插入一条新事件，不覆盖旧事件；404/422 不写。
 - `GET /api/v1/review/history?limit=20` 默认 20、范围 1–50，按 `reviewed_at` 倒序、`id` 倒序，返回复用 question/group/session 摘要的条目。
-- 事件与问题/组/场次的可见性保持一致：父级软删除时隐藏，恢复后仍可见；没有历史回填，不包含重答事件。D034 未把历史纳入单场/全库 JSON 导出。
+- 事件与问题/组/场次的可见性保持一致：父级软删除时隐藏，恢复后仍可见；没有历史回填，不包含重答事件。D037 起单场/全库 JSON 导出也包含反思与这些复习事件（`export_version=2`），同问题事件按 `reviewed_at`、`id` 升序。
 
 ### 3.15 EvidenceItem
 
@@ -509,7 +509,7 @@ pending
 
 - `raw_text`、录音引用和项目材料默认属于私有数据。
 - 用户删除场次时，应同时删除转写、问题卡、录音引用和模型使用明细。
-- 导出时提供 Markdown 和 JSON。D024 的 Markdown 只包含当前活动问题卡，JSON 是单场完整备份，包含原始 `raw_text`、组织化转写、软删除组/题及 `deleted_at`、回答、复习任务、重答与自评、Mock 调用统计；JSON 顶层为 `export_version`、`exported_at`、`includes_deleted`、`session`、`transcript_turns`、`question_groups`、`model_usages`，不新增表和字段。D028 的全库 JSON 顶层为 `export_version`、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`；每个 `sessions` 项复用上述 `session`/`transcript_turns`/`question_groups`/`model_usages` 四字段，同样不新增表和字段。
+- 导出时提供 Markdown 和 JSON。D024 的 Markdown 只包含当前活动问题卡，JSON 是单场完整备份，包含原始 `raw_text`、组织化转写、软删除组/题及 `deleted_at`、回答、复习任务、重答与自评、Mock 调用统计；JSON 顶层为 `export_version`、`exported_at`、`includes_deleted`、`session`、`transcript_turns`、`question_groups`、`model_usages`，不新增表和字段。D037 起单场和全库 `export_version` 均为 2：每道题新增 `reflection`（对象或 `null`）与按 `reviewed_at`/`id` 升序的 `review_events`，并保留软删除问题中的反思与历史；仍不新增表、字段或导入接口。D028 的全库 JSON 顶层为 `export_version`、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`；每个 `sessions` 项复用上述 `session`/`transcript_turns`/`question_groups`/`model_usages` 四字段，同样不新增表和字段。
 - 公开演示数据必须人工替换为模拟项目。
 - `ModelUsage` 不应保存完整输入文本，只保存统计和任务类型。
 - AI 输出不得覆盖用户手工修改而不留痕迹。

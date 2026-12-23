@@ -495,7 +495,7 @@ queued
 - 只导出当前活动的问题组和问题（包含标题、活动计数、人工修订标记、标题层级、问题和回答文本，空回答有占位说明）；不包含已删除组/题、`raw_text`/原始转写、内部标识（下载文件名中的场次 UUID 除外）或密钥。
 - 没有任何活动组时仍返回 200 和“没有可导出的活动问题组。”说明。该接口输出的是当前复习页可见的问题卡报告，不是全量备份或隐私意义上的彻底删除。
 - 前端在 `/sessions/{session_id}` 标题右侧提供“导出 Markdown”链接，并在正文说明导出范围。
-- JSON 导出只允许活动场次：200 返回 `application/json; charset=utf-8` 和 `Content-Disposition: attachment; filename="session-<场次 UUID>.json"`。顶层为 `export_version`（当前 1）、`exported_at`、`includes_deleted`（true）、`session`、`transcript_turns`、`question_groups`、`model_usages`；包含原始 `raw_text`、组织化转写、问题组与问题（含软删除项的 `deleted_at`）、回答、人工修订标记、父链、复习任务、重答与三维度自评、Mock 调用统计。仅按显式字段白名单序列化，不含系统密钥或本机路径。它用于本地完整备份，不是公开分享格式。
+- JSON 导出只允许活动场次：200 返回 `application/json; charset=utf-8` 和 `Content-Disposition: attachment; filename="session-<场次 UUID>.json"`。顶层为 `export_version`（D024 时为 1；D037 起为 2）、`exported_at`、`includes_deleted`（true）、`session`、`transcript_turns`、`question_groups`、`model_usages`；包含原始 `raw_text`、组织化转写、问题组与问题（含软删除项的 `deleted_at`）、回答、人工修订标记、父链、复习任务、重答与三维度自评、Mock 调用统计。D037 起每道问题还含 `reflection`（对象或 `null`）与 `review_events`（按 `reviewed_at`、`id` 升序）。仅按显式字段白名单序列化，不含系统密钥或本机路径。它用于本地完整备份，不是公开分享格式。
 - 前端在 `/sessions/{session_id}` 同时提供“导出 Markdown”和“导出 JSON 备份”链接，并说明 Markdown 只含活动问题卡、JSON 包含原始转写和已删除内容。D024 的这一切片没有新增模型、迁移或依赖。
 
 尚未实现：
@@ -529,10 +529,11 @@ queued
 `GET /api/v1/export?include_deleted=true|false`
 
 - 只读接口。`include_deleted` 默认 `true`，因此默认包含已软删除场次；传 `false` 只打包活动场次。每个被纳入的场次仍保留其已软删除的问题组/问题等子项，与单场 JSON 一致。
-- 200 返回 `application/json; charset=utf-8` 和 `Content-Disposition: attachment; filename="interview-reflection-export-<UTC 时间戳>.json"`。顶层字段为 `export_version`（当前 1）、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`。
+- 200 返回 `application/json; charset=utf-8` 和 `Content-Disposition: attachment; filename="interview-reflection-export-<UTC 时间戳>.json"`。顶层字段为 `export_version`（D028 时为 1；D037 起为 2）、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`。
 - `sessions` 按 `created_at` 倒序、同时间按 `id` 倒序；每项包含 `session`、`transcript_turns`、`question_groups`、`model_usages`，字段与单场 JSON 的对应字段一致。它包含原始发言、转写、软删除内容和模型调用统计，仅用于本地备份，不是公开分享格式。
 - 不修改数据库，不新增模型、迁移或依赖；没有导出导入恢复、永久擦除、保留期或加密，也不包含系统密钥或本机路径。
 - 首页“数据备份”区提供“导出全库 JSON 备份”和“仅活动场次”两个下载链接，并明确包含软删除范围和隐私边界。单场 Markdown/JSON 的既有语义不变。
+- D037：单场和全库 JSON 的每道题同步包含 `reflection` 与 `review_events`，反思保留文本、自评、原因、下一步及时间，事件按 `reviewed_at`、`id` 升序；已软删除问题仍保留其反思与历史。软删除场次、问题组、问题的可见性仍按原有备份语义；不导出音频本体、密钥或本机路径。
 
 ### 4.19 真实 LLM 结构化提取（D029）
 

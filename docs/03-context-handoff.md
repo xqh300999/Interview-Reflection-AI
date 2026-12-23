@@ -3,7 +3,7 @@
 - 更新时间：2026-12-23
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固（D035，容器引擎仍缺）和 PostgreSQL 时间戳兼容修复（D036）已闭环，课程两周 MVP 进行中
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固（D035，容器引擎仍缺）、PostgreSQL 时间戳兼容修复（D036）和完整 JSON 导出补全（D037）已闭环，课程两周 MVP 进行中
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 1. 新聊天启动
@@ -156,7 +156,7 @@
 范围选择依据 D024：在已有场次导出端点上增加 `format=json`，让用户带走同一场次的完整机器可读数据；不改默认 Markdown 复习报告的“只含活动问题卡”语义，不做永久擦除、跨场次/全库导出或导入恢复。
 
 - API：`GET /api/v1/sessions/{session_id}/export?format=json`，只允许导出活动场次；未知或已软删除场次返回 404。200 返回 `application/json; charset=utf-8` 和 `Content-Disposition: attachment; filename="session-<场次 UUID>.json"`，接口只读。
-- 导出内容：顶层为 `export_version`（当前 1）、`exported_at`、`includes_deleted`（true）、`session`、`transcript_turns`、`question_groups`、`model_usages`。包含该场次的原始 `raw_text`、逐字保留的组织化转写、问题组与问题（包括软删除项的 `deleted_at`）、回答、人工修订标记、显式父链、复习任务、重答与用户自评、Mock 调用统计；按显式字段白名单序列化，不含系统密钥或本机路径。
+- 导出内容：顶层为 `export_version`（D024 时为 1；D037 起为 2）、`exported_at`、`includes_deleted`（true）、`session`、`transcript_turns`、`question_groups`、`model_usages`。包含该场次的原始 `raw_text`、逐字保留的组织化转写、问题组与问题（包括软删除项的 `deleted_at`）、回答、人工修订标记、显式父链、复习任务、重答与用户自评、Mock 调用统计；D037 起每道题还带 `reflection` 与 `review_events`。按显式字段白名单序列化，不含系统密钥或本机路径。
 - 前端：场次详情页保留“导出 Markdown”并新增“导出 JSON 备份”下载链接，正文说明 Markdown 只含当前活动问题卡，JSON 包含原始转写、已删除问题组/问题及学习记录，不应当作公开分享文本。
 - 数据模型与迁移：没有新增模型、迁移或依赖，最新 Alembic head 仍为 `a7c4e2f8b6d1`。
 - 后端验证：在 `E:\软件工程-ai面试\backend` 执行 `.\.venv\Scripts\python.exe -m pytest -q`，结果 **47 passed, 2 warnings**（既有 Starlette/httpx 弃用和 pytest 缓存访问警告）；执行 `.\.venv\Scripts\python.exe -m ruff check app tests`，结果 **All checks passed!**。`test_session_export_api.py` 的 5 项测试覆盖完整字段、原始文本/转写逐字保留、软删除组与问题、复习任务、重答与三维度自评、调用统计、未知/已删除场次、非法格式和 Markdown 回归。
@@ -207,7 +207,7 @@
 
 范围选择依据 D028：补齐数据导出中的跨场次部分；复用单场完整快照的字段白名单，直接覆盖全部复盘场次，不新增模型、迁移或依赖，不做导入恢复、永久擦除、保留期或加密。
 
-- API：新增只读 `GET /api/v1/export`，`include_deleted` 默认 `true`（全库备份包含已软删除场次）；传 `false` 只打包活动场次，但每个被纳入场次仍包含其已软删除的问题组/问题。顶层为 `export_version`（1）、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`；`sessions` 按 `created_at`、`id` 倒序，每项包含与单场 JSON 相同的 `session`、`transcript_turns`、`question_groups`、`model_usages` 四字段。200 返回 `application/json; charset=utf-8` 和带 UTC 时间戳的 `interview-reflection-export-*.json` 附件。
+- API：新增只读 `GET /api/v1/export`，`include_deleted` 默认 `true`（全库备份包含已软删除场次）；传 `false` 只打包活动场次，但每个被纳入场次仍包含其已软删除的问题组/问题。顶层为 `export_version`（D028 时为 1；D037 起为 2）、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`；`sessions` 按 `created_at`、`id` 倒序，每项包含与单场 JSON 相同的 `session`、`transcript_turns`、`question_groups`、`model_usages` 四字段。200 返回 `application/json; charset=utf-8` 和带 UTC 时间戳的 `interview-reflection-export-*.json` 附件。
 - 实现与前端：`backend/app/services/session_export.py` 抽出单场快照序列化并新增全库序列化；新增 `backend/app/api/routes/library_export.py` 并注册路由。首页“数据备份”区提供“导出全库 JSON 备份”和“仅活动场次”两个下载链接，并说明包含原始发言和已软删除内容；同时修正首页过时的“语音反思”文案。
 - 后端验证：在 `E:\软件工程-ai面试\backend` 执行 `.\.venv\Scripts\python.exe -m pytest -q`，结果 **61 passed, 2 warnings**（14.84 秒）；`ruff check app tests alembic` 通过。新增 `backend/tests/test_library_export_api.py` 4 项测试：空库结构、默认含软删除场次且与单场 JSON 对应字段一致、仅活动场次仍保留子项、非法布尔值 422。
 - 数据与 HTTP：`backend/runtime/dev.db` 未迁移，Alembic `current` 与 `heads` 均为 `1d6e97460f73`；仍为 2 个场次、60 个问题组、79 个问题、78 个回答、218 条转写、79 条复习任务、0 条重答、0 条 Mock 调用、已删除场次 0，`integrity_check=ok`、外键违例 0。8000/3000 临时预览中健康检查、首页、`GET /api/v1/export` 和 `GET /api/v1/export?include_deleted=false` 均 HTTP 200；默认与仅活动两次导出均返回 2 个场次、60 个问题组、218 条转写，JSON 448,283 字节；首页 HTML 包含两个链接、范围说明和“数据备份”标题。服务随后停止，8000/3000 端口已确认关闭。
@@ -301,7 +301,16 @@ D036 由 D035 的临时 PostgreSQL 冒烟暴露：干净库能迁移，但导入
 - 验证：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **94 passed, 3 warnings in 29.06s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。临时 PostgreSQL 16.6 从空库经 13 个迁移到 `2f8937f32558 (head)` 后 19 列全部为 `timestamp with time zone`，使用 mock 导入 201 并生成 1 组 1 题和 usage，复习请求 200 且历史时间带 UTC 时区。降级到 `f7dc23021300` 后写入 naive `2026-12-23 10:00:00`，再升级读出 `2026-12-23 18:00:00+08`，证明按 UTC 转换且不丢数据。
 - 数据与 Git：`backend/runtime/dev.db` 未改动；未调用真实 LLM/ASR（仅使用 mock），未读取私有样本，未 push。本机仍没有 Docker 引擎，未构建镜像或启动容器；临时 PostgreSQL 16.6 单实例验证不等同于 Docker、并发或长时间运行验证。功能提交 `0f02ad8`。
 
-## 24. 本地运行与复核
+## 24. 2026-12-23 已完成的完整 JSON 导出补全（D037）
+
+D037 补齐备份的可迁移性：D030 的反思和 D034 的复习历史此前已入库，却未出现在单场或全库 JSON 中。本轮只扩展现有只读导出，不新增表、迁移、导入接口或前端。
+
+- 数据与接口：单场与全库 JSON 的 `export_version` 从 1 升为 2；每道问题的 JSON 增加 `reflection`（对象或 `null`）和 `review_events`（数组）。反思保留文本、1–5 自评、原因、下一步、时间与 `audio_reference`；事件包含结果、自评、到期/间隔快照和 UTC 时间，按 `reviewed_at`、`id` 升序。已软删除的问题项中的反思与历史仍随完整备份输出，密钥与音频本体不输出。
+- 实现：`backend/app/services/session_export.py` 增加字段白名单序列化；`backend/app/api/routes/sessions.py` 的 `_session_full_export_load_options` 增加 `Question.reflection` 与 `Question.review_events` 的 `selectinload`，单场与全库共用，避免异步懒加载。
+- 验证：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **94 passed, 3 warnings in 20.32s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。扩充 `test_session_export_api.py` 与 `test_library_export_api.py`：断言版本 2、反思字段、4 条事件的排序与自评、软删除问题仍带历史、其他题默认空值，全库与单场结果一致。未新增迁移、未改开发库、未调用真实 LLM/ASR、未读取私有样本。
+- 边界与 Git：未实现导出导入恢复或音频导出，未重跑交互式浏览器 E2E；功能提交 `632a7d2`，未 push。
+
+## 25. 本地运行与复核
 
 后端（PowerShell，工作目录 `E:\软件工程-ai面试\backend`）：
 
@@ -334,15 +343,15 @@ node 'node_modules\next\dist\bin\next' start --hostname 127.0.0.1 --port 3000
 
 验证写入功能时优先复制 `backend/runtime/dev.db` 到临时文件并给新进程设置独立的 `DATABASE_URL`，不要用临时验收请求污染开发库；验收结束删除自己创建的副本。不要删除、覆盖或重置现有 `dev.db`。
 
-## 25. 下一步与需要决策的点
+## 26. 下一步与需要决策的点
 
-1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）、单场完整 JSON 导出（D024）、提取规则离线评估基线（D025）、跨场次高频主题汇总（D026）、单场估算预算上限（D027）、全库只读 JSON 备份（D028）、真实 LLM 结构化提取（D029）、语音反思上传/转写（D030）、调用前配额/估算成本硬上限（D031）、失败模型调用观测（D032）、浏览器端语音录音（D033）、复习历史（D034）、Docker 启动路径加固（D035）和 PostgreSQL 时间戳兼容修复（D036）均已闭环。后续可在“编辑历史/更多字段编辑”、复习闭环的下一片（弱项诊断/自动对比）和转向其他 P0 之间选一个；整场永久擦除仍不得直接做成普通界面操作。
-2. 剩余 P0 仍包括真实供应商账单对账、自动语义对比（文字重答与用户自评基础版已完成）和 Docker 验证。D035 已修复迁移入口、Compose 健康依赖、前端构建时 API 地址与构建上下文，并用真实 Alembic 入口完成隔离 SQLite 的启动顺序验证；本机仍没有容器引擎，Docker 镜像构建和容器启动未完成；D036 已在临时 PostgreSQL 16.6 上验证空库迁移、时间列类型、导入与复习路径，并发/长时间运行仍未验证。真实 LLM Provider 与结构化输出校验已在 D029 完成；模型调用记录与单场摘要已覆盖 Mock、真实提取、成功 ASR 和失败提取/ASR（D023、D029、D031、D032），单场估算预算阈值已在 D027 完成；D031 已让三项用户硬上限在调用前生效（达到即 429）并把成功 ASR token 入账。待复习队列已有持久化任务、筛选、随机抽题、状态/自评、重答入口、跨场次高频主题汇总（D026，只读意图标签频次）和只追加复习历史（D034）；自适应间隔和更深弱项诊断未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复、单场完整 JSON 导出（D024）、全库只读 JSON 备份（D028）和 D030 语音反思文字；整场永久擦除、导出导入恢复与保留期尚未实现。D025 只完成 Mock 提取在固定合成样本上的离线回归，D029 只用合成文字验证了一次真实提取，仍不能替代真实答辩、语义质量或“复制给通用 AI”的对照评估。D033 已补齐浏览器内录音/暂停/重录并完成 headless Edge 假麦克风交互验证，D034 已补齐只追加复习历史并通过同页点击验证，但尚未进行真实物理麦克风录音质量评估。
+1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）、单场完整 JSON 导出（D024）、提取规则离线评估基线（D025）、跨场次高频主题汇总（D026）、单场估算预算上限（D027）、全库只读 JSON 备份（D028）、真实 LLM 结构化提取（D029）、语音反思上传/转写（D030）、调用前配额/估算成本硬上限（D031）、失败模型调用观测（D032）、浏览器端语音录音（D033）、复习历史（D034）、Docker 启动路径加固（D035）、PostgreSQL 时间戳兼容修复（D036）和完整 JSON 导出补全（D037）均已闭环。后续可在“编辑历史/更多字段编辑”、复习闭环的下一片（弱项诊断/自动对比）和转向其他 P0 之间选一个；整场永久擦除仍不得直接做成普通界面操作。
+2. 剩余 P0 仍包括真实供应商账单对账、自动语义对比（文字重答与用户自评基础版已完成）和 Docker 验证。D035 已修复迁移入口、Compose 健康依赖、前端构建时 API 地址与构建上下文，并用真实 Alembic 入口完成隔离 SQLite 的启动顺序验证；本机仍没有容器引擎，Docker 镜像构建和容器启动未完成；D036 已在临时 PostgreSQL 16.6 上验证空库迁移、时间列类型、导入与复习路径，并发/长时间运行仍未验证。真实 LLM Provider 与结构化输出校验已在 D029 完成；模型调用记录与单场摘要已覆盖 Mock、真实提取、成功 ASR 和失败提取/ASR（D023、D029、D031、D032），单场估算预算阈值已在 D027 完成；D031 已让三项用户硬上限在调用前生效（达到即 429）并把成功 ASR token 入账。待复习队列已有持久化任务、筛选、随机抽题、状态/自评、重答入口、跨场次高频主题汇总（D026，只读意图标签频次）和只追加复习历史（D034）；自适应间隔和更深弱项诊断未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复、单场完整 JSON 导出（D024）、全库只读 JSON 备份（D028，两者自 D037 起包含反思与复习历史）和 D030 语音反思文字；整场永久擦除、导出导入恢复与保留期尚未实现。D025 只完成 Mock 提取在固定合成样本上的离线回归，D029 只用合成文字验证了一次真实提取，仍不能替代真实答辩、语义质量或“复制给通用 AI”的对照评估。D033 已补齐浏览器内录音/暂停/重录并完成 headless Edge 假麦克风交互验证，D034 已补齐只追加复习历史并通过同页点击验证，但尚未进行真实物理麦克风录音质量评估。
 3. 用户已确认百炼 LLM、模型、单价与本地密钥，并允许安装 Docker 或使用其他部署验证方案；ASR 模型 `Qwen3-ASR-Flash` 与 `AUDIO_RETENTION=转写后删除` 已在 D030 落地为请求内存转写、不保存音频。`MAX_MODEL_CALLS_PER_SESSION=5`、`MAX_MODEL_COST_PER_SESSION=1`、`TOTAL_DEMO_BUDGET=20` 已由 D031 实现为调用前保护；不要写成仍未生效。
 4. 交互式浏览器点击 E2E 目前覆盖 D033 录音路径（headless Edge、fake media device、隔离库）和 D034 复习历史（headless Edge、隔离库）：D033 的开始、暂停、继续、重录、停止转写、权限拒绝均有断言；D034 验证标记已掌握后历史同页自动出现且未整页刷新。D026、D027 只做了 headless Edge DOM 渲染断言，D028 只做 HTTP 和首页 HTML 检查，D029、D030 只做测试和隔离库 HTTP；不能把局部 E2E 写成全部流程已验证。
 5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节，目前尚未达到；不能把问题卡编辑完成等同于整个 MVP 完成。
 
-## 26. 交接规则
+## 27. 交接规则
 
 - 每完成一个可验证小闭环，更新本文件、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`，并运行相关测试/构建。
 - 关键决策写 `docs/02-decision-log.md`；文档中的路径和阶段必须与当前磁盘、Git、测试一致，旧内容要核实、修正并保留决策来源，不能静默忽略。
