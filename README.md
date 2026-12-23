@@ -132,6 +132,7 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 - 失败模型调用观测：进入 Provider 调用后的提取/ASR 失败写入 `ModelUsage(status="failed")`，记录任务、模型、耗时和可读错误，tokens/估算费用记 0；调用前的密钥、音频校验和预算错误不记。首页“最近模型调用失败”展示最近 5 条，尚未创建场次的导入失败以空场次显示；不再重试或预扣下一次费用。
 - 提取规则离线评估基线：用 3 份合成样本比较从原文到 Mock 提取的问题、追问链、回答关联、意图和严重度；评估报告与固定基线可复现，不依赖真实 LLM、私有样本或数据库。
 - PostgreSQL 配置、Docker Compose 与 D035 启动路径加固：API 入口执行 Alembic 迁移，Compose 等待 API 健康后启动 Web，前端 API 地址在构建期传入，构建上下文排除本地密钥与运行数据；本机没有容器引擎，镜像构建和容器启动仍未验证。
+- PostgreSQL 时间戳兼容（D036）：模型中的 19 个时间列统一为带时区的 UTC，迁移在 PostgreSQL 把旧 naive 值按 UTC 转为 `timestamptz`，SQLite 跳过；已在临时 PostgreSQL 16.6 验证空库全量迁移、拟真导入与复习，修复了 D035 冒烟时 `asyncpg` 的 naive/aware 相减错误。Docker 容器仍未验证。
 
 ## 本地运行
 

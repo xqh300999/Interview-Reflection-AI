@@ -41,11 +41,12 @@
 - 浏览器端语音反思录音（D033）：在现有反思面板中增加浏览器麦克风录音，支持用户点击后授权、计时、暂停、继续、停止转写、重录和放弃，并保留本地音频上传与现有转写接口；录音只在内存中使用，不新增后端表、字段、迁移或 API。后端全量 **86 passed, 3 warnings**，`ruff`、前端 ESLint/build 通过；在隔离数据库用 headless Edge + fake media device 验证录音状态机、仅停止后 1 次 multipart 上传、转写填充和权限拒绝路径。未测试真实物理麦克风录音质量或调用真实 ASR。
 - 复习历史（D034）：新增只追加 `ReviewEvent`、迁移 `f7dc23021300` 和只读 `GET /api/v1/review/history?limit=20`；每次成功标记已掌握/先跳过/重新待复习写一条当次结果、自评、到期和间隔快照，`/review` 页显示最近记录并在标记后同页自动刷新。历史只从 D034 起记，不伪造旧动作，软删除父级会隐藏，恢复后仍可见。后端全量 **89 passed, 3 warnings in 19.44s**，`ruff`、前端 ESLint/build 通过；隔离 SQLite + headless Edge/CDP 点击验证历史从空变 1 条且未整页刷新；开发库备份后升级到 `f7dc23021300`，原有数据计数不变。未做历史分页、导出、删除或并发验证。
 - Docker 启动路径加固（D035）：后端镜像补齐 Alembic 配置、迁移和入口脚本，入口在启动 uvicorn 前执行 `alembic upgrade head` 并有有界重试；Compose 等 PostgreSQL 和 API 健康后再启动 Web，前端构建期注入 `NEXT_PUBLIC_API_URL`，前后端构建上下文排除 `.env*`、`*.enc` 和 `runtime`。新增 4 项部署契约测试；后端全量 **93 passed, 3 warnings in 26.50s**，`ruff`、ESLint/build 通过；在隔离 SQLite 空库用真实 Alembic 入口验证迁移并执行命令成功。本机无 Docker 引擎，未验证镜像构建、容器启动或 PostgreSQL；开发库未改动。功能提交 `8bbedde`。
+- PostgreSQL 时间戳兼容修复（D036）：19 个模型时间列统一显式声明 `DateTime(timezone=True)`；迁移 `2f8937f32558` 在 PostgreSQL 将旧 `timestamp without time zone` 按 UTC 转为 `timestamp with time zone`，降级反向转回 UTC naive，SQLite 上跳过。修复 D035 临时 PostgreSQL 16.6 导入时 `asyncpg` 报的 naive/aware 相减 500。后端全量 **94 passed, 3 warnings in 29.06s**，`ruff`、ESLint/build 通过；临时 PostgreSQL 16.6 从空库完成 13 个迁移到 head，验证 19 列带时区、mock 导入 201、复习 200 及降级/升级的 UTC 转换；未改开发库，未验证 Docker 容器、并发或真实 LLM/ASR，功能提交 `0f02ad8`。
 
 ### Changed
 
 - 以 `E:\软件工程-ai面试` 和当前 `feat/project-scaffold` 分支为准，修正 README、AGENTS、上下文交接和 Git 工作流中的旧路径、Sprint 0 阶段描述与计划目录。
-- 同步数据模型、API 流程、项目状态路线图与交接文档；问题卡编辑、整组/单题/整场软删除与恢复、活动问题卡 Markdown/完整 JSON 导出、全库只读 JSON 备份、待复习队列最小版、文字重答与用户自评对比、Mock/真实 LLM 调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/ASR 转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端麦克风录音/暂停重录、复习历史和 Docker 启动路径加固已闭环；整场永久擦除、保留期、导出导入恢复、自动语义对比、语音重答、真实账单对账、真实物理麦克风录音质量评估、真实 AI 质量评估、Docker 容器验证仍待后续完成。
+- 同步数据模型、API 流程、项目状态路线图与交接文档；问题卡编辑、整组/单题/整场软删除与恢复、活动问题卡 Markdown/完整 JSON 导出、全库只读 JSON 备份、待复习队列最小版、文字重答与用户自评对比、Mock/真实 LLM 调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/ASR 转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端麦克风录音/暂停重录、复习历史、Docker 启动路径加固和 PostgreSQL 时间戳兼容修复已闭环；整场永久擦除、保留期、导出导入恢复、自动语义对比、语音重答、真实账单对账、真实物理麦克风录音质量评估、真实 AI 质量评估、Docker 容器验证仍待后续完成。
 
 ### Security
 

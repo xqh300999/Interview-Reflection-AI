@@ -333,7 +333,12 @@ MAX_MODEL_COST_PER_SESSION
 
 - `backend/Dockerfile` 复制 Alembic 配置、迁移和 `docker-entrypoint.sh`；入口脚本先执行 `alembic upgrade head`，成功后才 `exec` 容器命令。默认迁移最多重试 30 次、每次间隔 2 秒，可由 `DB_MIGRATION_MAX_ATTEMPTS`、`DB_MIGRATION_RETRY_SECONDS` 调整。
 - `infra/docker-compose.yml` 以 PostgreSQL 健康为 API 的前置条件，以 `/api/v1/health` 健康为 Web 的前置条件；前端镜像通过 `NEXT_PUBLIC_API_URL` build arg 在构建期注入 API 地址。前后端 `.dockerignore` 排除本地 `.env*`、`*.enc` 和 `runtime`。
-- 本机没有 Docker 引擎，尚未完成镜像构建、三服务容器启动和 PostgreSQL 验证。隔离 SQLite 空库上的真实 Alembic 入口验证只覆盖迁移顺序，不等于容器已启动或 PostgreSQL 迁移成功。
+- 本机没有 Docker 引擎，尚未完成镜像构建、三服务容器启动和 PostgreSQL 容器验证。隔离 SQLite 空库上的真实 Alembic 入口验证只覆盖迁移顺序，不等于容器已启动或 PostgreSQL 迁移成功。
+
+### PostgreSQL 时间列约定（D036）
+
+- 所有模型时间列显式使用 `DateTime(timezone=True)`，存储 UTC；`utc_now()` 返回带时区的 UTC。D036 在临时 PostgreSQL 16.6 上实测原 19 列为 `timestamp without time zone` 导致导入报 `can't subtract offset-naive and offset-aware datetimes`，因此新增迁移 `2f8937f32558`：PostgreSQL 用 `USING "列" AT TIME ZONE 'UTC'` 将旧值转为 `timestamp with time zone`，降级反向转回 UTC naive，SQLite 跳过。
+- 已用真实 PostgreSQL 16.6 验证空库全量升级 13 个迁移、19 列类型、mock 导入 201、复习 200 和降级/升级按 UTC 转换；未完成 Docker 容器验证、并发和长时间运行验证，也未调用真实 LLM/ASR。
 
 ## 15. 首版不采用的方案
 

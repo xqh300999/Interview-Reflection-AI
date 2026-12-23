@@ -15,6 +15,7 @@
 - 成本记录按模型调用保存，便于计算单场费用。
 - 敏感字段不进入公开示例数据。
 - 删除用户数据时，原始文本、录音和分析结果一起处理。
+- 时间列统一使用带时区的 UTC（D036）：ORM 显式使用 `DateTime(timezone=True)`，PostgreSQL 为 `timestamptz`；SQLite 不保存时区但保持读写兼容，旧 PostgreSQL naive 值由迁移按 UTC 解释。
 
 ## 2. 核心实体关系
 
