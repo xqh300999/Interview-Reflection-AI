@@ -256,7 +256,7 @@ erDiagram
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
 
-实现说明（2026-12-23，D030）：`reflections.question_id` 是唯一外键（删除问题级联删除反思），表中只保存 `transcript`、可空 1–5 `self_rating`、`key_reason`、`next_action` 和审计时间；没有音频列、文件路径或 Base64。迁移 `b97021ef319e` 从 `1d6e97460f73` 建表；问题、问题组或场次软删除时反思一并不可见，恢复后保留。浏览器目前通过选择本地音频文件上传，尚未实现麦克风直录。
+实现说明（2026-12-23，D030）：`reflections.question_id` 是唯一外键（删除问题级联删除反思），表中只保存 `transcript`、可空 1–5 `self_rating`、`key_reason`、`next_action` 和审计时间；没有音频列、文件路径或 Base64。迁移 `b97021ef319e` 从 `1d6e97460f73` 建表；问题、问题组或场次软删除时反思一并不可见，恢复后保留。D033 已支持浏览器麦克风录音/暂停/重录和本地文件上传，两者复用同一转写接口，仍不保存音频。
 
 ### 3.12 RetryAnswer
 

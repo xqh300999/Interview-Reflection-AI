@@ -488,3 +488,12 @@
 - 影响：新增一个 Alembic 迁移（`model_usages.session_id` 可空，撤销迁移时先清理无场次的失败记录以保证旧约束可恢复），新增只读失败列表路由、响应 schema 和首页“最近模型调用失败”面板；导入/转写路由在已尝试 provider 的异常分支记录失败后再返回 502。
 - 不纳入本轮：真实供应商请求 ID、自动重试/幂等、失败账单对账、预付下一次费用、客户端取消、取消后的延迟保存、浏览器录音。
 - 验证（2026-12-23）：新增 `backend/tests/test_model_failure_observability.py` 3 项（导入提取失败全局记录且不创建场次、ASR 失败关联当前场次、全局列表倒序与 limit 校验），迁移测试新增成功升级/降级且降级清理无场次失败记录；更新旧预算测试与迁移 HEAD。后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **86 passed, 3 warnings in 16.41s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。开发库先备份为忽略文件 `backend/runtime/dev.db.pre-d59b07b94084.bak`，再从 `b97021ef319e` 升级到 `d59b07b94084`；仍为 2 场次/60 组/79 题/78 答/218 转写/79 复习/0 重答/0 模型调用/0 反思，`integrity_check=ok`、外键违例 0，`model_usages.session_id` 允许 NULL。未做独立 HTTP 预览或交互式浏览器验证，未新增付费调用，未读取私有样本、未 push。
+
+## D033：在反思面板内提供浏览器麦克风录音与暂停/重录
+
+- 日期：2026-12-23
+- 状态：接受
+- 决策：补齐课程 MVP 的“录制或上传一段语音反思”。在现有 `frontend/src/components/reflection-panel.tsx` 内增加浏览器麦克风录音，使用 `navigator.mediaDevices.getUserMedia` 和 `MediaRecorder`；用户明确点击“开始录音”后才申请权限。保留本地音频上传作为不支持录音的浏览器和已有音频的退路。同一切片不新增后端表、字段、迁移或路由，继续使用现有 `POST /api/v1/questions/{question_id}/reflection/transcribe` 与 `AUDIO_RETENTION=转写后删除` 的请求内处理。
+- 交互与状态机：开始录音后显示录音/暂停状态和计时，支持暂停、继续、停止并转写，以及放弃本次录音后重新录制；停止后把浏览器内存中的音频通过同一转写接口发送，结果只填入可编辑的“反思文字”。录音期间禁用保存、删除、上传和表单字段，避免状态交叉；离开面板、卸载组件或放弃录音时停止录音器并释放麦克风轨道。
+- 边界：录音 MIME 优先选择浏览器支持的 `audio/webm;codecs=opus`，并回退到 `audio/mp4`/`audio/ogg` 等浏览器实际支持的值；后端继续做类型、10MB 大小、空文件和预算校验。录音不写入数据库、不保存对象存储地址、不提供回放，也不记录音频或转写内容到日志。权限拒绝、找不到麦克风、浏览器不支持或停止后无数据时显示中文可操作错误，不调用 Provider；是否支持录音以运行时能力检测为准。
+- 验证（2026-12-23，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **86 passed, 3 warnings**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。在隔离 SQLite 副本上启动 8000/3000，用 headless Edge、CDP 真实点击和 Chrome fake media device 验证：页面加载时未申请麦克风，点击“开始录音”后 `getUserMedia` 调用数从 0 变为 1；计时从 00:00 到 00:01，暂停后保持 00:01，继续后到 00:02，重录后清零并重新计时且没有发送转写；停止后只发送 1 个 multipart POST（`reflection-recording-*.webm`，大于 1KB），stub 返回文本后填入可编辑 textarea。注入 `NotAllowedError` 时显示中文“未获得麦克风权限”，回到“开始录音”且没有“暂停”。未捕获异常 0、console error 0。E2E 使用独立副本与 stub，不调用真实 ASR、不保存音频，未写入开发库；未在真实物理麦克风上评估录音质量。未新增后端接口或迁移。

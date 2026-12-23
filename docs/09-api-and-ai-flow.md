@@ -332,14 +332,14 @@ queued
 
 ### 4.12 语音反思
 
-已实现（D030），每个活动问题至多一条文字反思；本轮是上传本地音频文件，不是浏览器内麦克风录音。音频不保存、不返回、不写日志。
+已实现（D030、D033），每个活动问题至多一条文字反思；D030 先支持上传本地音频文件，D033 补齐浏览器内麦克风录音、暂停/继续和重录，两者复用同一转写接口。音频不保存、不返回、不写日志。
 
 - `GET /api/v1/questions/{question_id}/reflection`：返回反思对象或 `null`。对象包含 `id`、`question_id`、`audio_reference`（恒为 `null`）、`transcript`、`self_rating`、`key_reason`、`next_action`、`created_at`、`updated_at`。
 - `PUT /api/v1/questions/{question_id}/reflection`：JSON 保存或覆盖文字反思；`transcript` 去除首尾空白后必须非空，`self_rating` 可空且为 1–5，`key_reason`、`next_action` 可空；请求不带音频。
 - `DELETE /api/v1/questions/{question_id}/reflection`：删除文字反思，返回 204；重复删除仍为 204。
 - `POST /api/v1/questions/{question_id}/reflection/transcribe`：`multipart/form-data` 的 `audio` 字段；只接受 `audio/*` 白名单（归一化为 `audio/webm`、`audio/wav` 等），空文件 422、超过 10MB 413、不支持类型 415。返回 `{transcript, provider, model_name, latency_ms}`，不自动保存；缺少密钥或上游失败返回 502。
 - 四个接口都要求场次、问题组和问题未软删除（否则 404）；候选问题不存在也返回 404。成功转写通过百炼 OpenAI 兼容接口发送 `input_audio` Base64 Data URI 且 `stream=false`，不新增 SDK，不存音频；`reflections` 与迁移 `b97021ef319e` 的字段见 `docs/08-data-model.md` 第 3.11 节。
-- 已验证：真实合成 WAV 在隔离 SQLite 的 HTTP 路径转写 200（`qwen3-asr-flash`，1032ms），转写后 GET 仍为 `null`；全量后端 76 项通过，前端 lint/build 通过。尚未实现麦克风直接录音、暂停/重录、音频回放、异步任务、低置信度建议和 ASR 单价/账单对账；D031 已接入调用前预算硬上限。
+- 已验证：真实合成 WAV 在隔离 SQLite 的 HTTP 路径转写 200（`qwen3-asr-flash`，1032ms），转写后 GET 仍为 `null`；D033 在 headless Edge + fake media device 下验证了浏览器录音的开始、暂停、继续、重录、停止转写和权限拒绝路径；全量后端 86 项通过，前端 lint/build 通过。尚未实现音频回放、异步任务、低置信度建议和 ASR 单价/账单对账，也未在真实物理麦克风上评估录音质量；D031 已接入调用前预算硬上限，D032 已记录进入 Provider 后的失败转写。
 
 ### 4.13 重答
 
