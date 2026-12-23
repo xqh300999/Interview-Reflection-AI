@@ -214,12 +214,8 @@ def _render_model_usage(usage: ModelUsage) -> dict[str, Any]:
     }
 
 
-def render_session_json(session: DefenseSession) -> str:
-    """Render every record of one session as a versioned, read-only backup."""
-    payload = {
-        "export_version": 1,
-        "exported_at": _iso_datetime(datetime.now(UTC)),
-        "includes_deleted": True,
+def _render_session_record(session: DefenseSession) -> dict[str, Any]:
+    return {
         "session": {
             "id": str(session.id),
             "title": session.title,
@@ -244,5 +240,33 @@ def render_session_json(session: DefenseSession) -> str:
         "model_usages": [
             _render_model_usage(usage) for usage in session.model_usages
         ],
+    }
+
+
+def render_session_json(session: DefenseSession) -> str:
+    """Render every record of one session as a versioned, read-only backup."""
+    payload = {
+        "export_version": 1,
+        "exported_at": _iso_datetime(datetime.now(UTC)),
+        "includes_deleted": True,
+        **_render_session_record(session),
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+
+
+def render_library_json(
+    sessions: Iterable[DefenseSession],
+    *,
+    includes_deleted_sessions: bool,
+    exported_at: datetime | None = None,
+) -> str:
+    """Render every supplied session as one versioned, read-only backup."""
+    records = [_render_session_record(session) for session in sessions]
+    payload = {
+        "export_version": 1,
+        "exported_at": _iso_datetime(exported_at or datetime.now(UTC)),
+        "includes_deleted_sessions": includes_deleted_sessions,
+        "session_count": len(records),
+        "sessions": records,
     }
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"

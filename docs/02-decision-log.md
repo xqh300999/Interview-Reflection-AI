@@ -417,3 +417,19 @@
 - 不纳入本轮：真实供应商价目表/账单、调用前硬性拦截、自动停止、失败重试幂等、跨场次成本看板、预算提醒或通知。
 - 验证（2026-12-23）：全量后端 **57 passed**（2 条既有警告），`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。`backend/tests/test_model_usage_api.py` 覆盖设置/清除、严格大于才超额、软删除 404 与恢复保留、非法金额 422；迁移测试覆盖升级、回滚与保留旧数据。
 - 数据与 HTTP：`backend/runtime/dev.db` 从 `a7c4e2f8b6d1` 升级到 `1d6e97460f73`，迁移前保留本地备份 `backend/runtime/dev.db.pre-1d6e97460f73.bak`；升级前后计数不变，所有场次预算为 `null`，`integrity_check=ok`、外键违例 0。隔离副本在 8013 端口走通：设置 `0.010000` 后 `budget_exceeded=false`，负数返回 422，清除后两项为 `null`，CORS 预检允许 `http://localhost:3000`。8000/3000 临时预览的 headless Edge DOM 确认预算表单、保存/清除入口、未超出状态与 `0.010000` 可见；未做人工点击 E2E。
+
+## D028：提供全库只读 JSON 备份导出
+
+- 日期：2026-12-23
+- 状态：接受
+- 决策：补齐 FR-10 中“可导出自己的数据”的跨场次部分。新增一个只读的 `GET /api/v1/export`，把全部复盘场次打包为带版本号的 JSON 文件；它复用单场 JSON 的字段白名单与序列化结果，不新增模型、迁移或依赖。
+- 语义：
+  - 查询参数 `include_deleted` 默认 `true`，因为全库备份默认应包含已软删除场次；传 `false` 只打包活动场次。每个被纳入的场次始终保留其已软删除的问题组/问题等子项，和 D024 的单场 JSON 一致。
+  - 顶层字段为 `export_version`（当前 `1`）、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`。`sessions` 的每一项包含 `session`、`transcript_turns`、`question_groups`、`model_usages`，字段与单场 JSON 相同；场次按 `created_at` 倒序、同时间按 `id` 倒序。
+  - 响应为 `application/json; charset=utf-8` 附件，文件名包含 UTC 时间戳。响应包含原始发言和已删除内容，只用于用户自己的本地备份，不是公开分享格式。
+  - 只读导出不改变数据；不包含系统密钥或本机路径。未实现导出导入恢复、永久擦除或保留期。
+- 原因：D024 只提供单场完整 JSON，用户仍需逐场下载；跨场次汇总之前也没有全库格式。只读备份切片不依赖付费 Provider、真实转写或新的产品决策，能先关闭一个明确的 P0 缺口。
+- 影响：增加全库序列化函数、导出路由和 API 测试；主页提供“导出全库 JSON 备份”入口并说明包含软删除范围和隐私提示。单场 Markdown/JSON 的既有语义不变。
+- 不纳入本轮：导入恢复、永久擦除、保留期、云存储、加密、用户账号或多租户隔离。
+- 验证（2026-12-23）：全量后端 **61 passed**（2 条既有警告），`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `backend/tests/test_library_export_api.py` 4 项测试，覆盖空库、默认包含已删除场次且与单场 JSON 字段一致、`include_deleted=false` 仍保留活动场次内的已删除子项、非法布尔值 422。
+- 数据与 HTTP：`backend/runtime/dev.db` 未迁移，仍为 Alembic `1d6e97460f73`；2 个场次、60 个问题组、79 个问题、78 个回答、218 条转写、79 条复习任务，`deleted_sessions=0`、`integrity_check=ok`、外键违例 0。8000/3000 临时预览中健康检查、首页和对 `GET /api/v1/export` 的两次真实 HTTP 请求均为 200：默认与 `include_deleted=false` 都返回 2 个场次（开发库无已删除场次）、60 个问题组、218 条转写，JSON 448,283 字节，顶层和场次记录字段与下载头正确；首页 HTML 含“数据备份”、两个导出链接和隐私说明。只做了 HTTP 与页面 HTML 检查，没有做交互式点击下载 E2E。

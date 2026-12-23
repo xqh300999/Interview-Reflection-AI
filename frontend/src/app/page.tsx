@@ -1,11 +1,13 @@
 import Link from "next/link";
 import {
   BookOpenCheck,
+  Download,
   FileText,
   Plus,
   RotateCcw,
 } from "lucide-react";
 
+import { apiBaseUrl } from "@/lib/api";
 import { SystemHealth } from "@/components/system-health";
 import { RecentSessions } from "@/components/recent-sessions";
 import { ReviewMetrics } from "@/components/review-metrics";
@@ -40,7 +42,7 @@ export default function Home() {
               面试和答辩结束后，知道下一次该练什么。
             </h2>
             <p className="mt-3 text-sm leading-6 text-slate-600">
-              导入问答记录，提取问题、追问和回答缺口，再用语音反思和重答巩固。
+              导入问答记录，提取问题、追问和回答缺口，再用文字重答和复习巩固。
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2 text-sm text-slate-500">
@@ -73,6 +75,29 @@ export default function Home() {
               </div>
               <div className="mt-5">
                 <SystemHealth />
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-white p-5">
+              <div className="flex items-center justify-between">
+                <h3 className="font-semibold text-slate-950">数据备份</h3>
+                <Download className="size-5 text-teal-600" aria-hidden="true" />
+              </div>
+              <p className="mt-2 text-xs leading-5 text-slate-500">
+                下载全部复盘场次的 JSON，包含原始发言和已软删除内容，仅用于本地存档。
+              </p>
+              <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+                <a
+                  href={`${apiBaseUrl}/export`}
+                  className="font-medium text-teal-700 underline underline-offset-2 hover:text-teal-900"
+                >
+                  导出全库 JSON 备份
+                </a>
+                <a
+                  href={`${apiBaseUrl}/export?include_deleted=false`}
+                  className="text-slate-600 underline underline-offset-2 hover:text-slate-900"
+                >
+                  仅活动场次
+                </a>
               </div>
             </div>
             <Link
