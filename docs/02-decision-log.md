@@ -277,3 +277,21 @@
 - 影响：
   - 新增 `backend/app/services/session_export.py`、导出路由和 3 项 API 测试；全量后端测试为 32 项通过，前端 lint/build 通过，真实开发库上的 HTTP 冒烟确认 200 与响应头（详见 `docs/03-context-handoff.md`）。
   - 活动问题卡 Markdown 导出是本轮唯一实现的数据导出能力；整场删除、彻底擦除、全量/JSON/原始转写导出和保留期策略仍待后续设计和实现。
+
+## D020：复习队列先做持久化任务、筛选与掌握标记的最小闭环
+
+- 日期：2026-12-23
+- 状态：接受
+- 决策：按 `docs/08-data-model.md` §3.13 的 `ReviewTask` 设计，先交付最小可用的复习队列：每个问题一条复习任务，导入时自动创建 `pending` 任务，迁移为既有问题回填任务；提供 `GET /api/v1/review-tasks` 与 `POST /api/v1/questions/{question_id}/review`。本次不实现重答记录、跨场次重复主题、间隔递增调度或原始转写导出。
+- 规则：
+  - `ReviewTask.question_id` 唯一，删除问题数据时级联；状态为 `pending`、`completed` 或 `skipped`，默认 `pending`、`interval_days=1`、`due_at` 为创建时刻。软删除的问题组或问题不出现在队列，恢复后其任务重新出现，不重建或丢失原状态。
+  - `GET /api/v1/review-tasks` 只返回活动问题组/问题下的任务，支持 `status`、`question_type`、`min_severity` 组合筛选；每项直接带 `question`、`group`、`session` 摘要以便复习页显示来源。`POST .../review` 用 `result` 更新为 `pending`、`completed` 或 `skipped`：`completed`/`skipped` 记录 `last_reviewed_at` 并把 `due_at` 暂设为一天后，`pending` 把 `due_at` 设回当前时刻、不清空上次复习信息；只有 `completed` 允许可选的 1–5 分 `self_rating`，并写入 `last_self_rating`。
+  - 对已删除或未知的问题返回 404；对未知复习任务只在活动问题存在时按需补建，再应用本次状态更新。接口成功返回带来源摘要的复习任务，响应与请求的错误信息为中文。
+- 原因：
+  - 待复习队列是 `docs/07-requirements-baseline.md` FR-08 的核心闭环，当前问题卡和回答已足够建立“抽取→待复习→标记掌握”的最小路径；重答对比需要新的记录模型和产品交互，不能用一个假按钮冒充。
+  - 导入即入队避免用户再学习一套“手动加入队列”的操作；软删除保留任务状态，符合已有可逆删除语义。
+  - 先使用固定的次日到期时间与明确的状态字段，暂不引入自适应间隔算法，避免在缺少重答证据时制造虚假的掌握度评估。
+- 影响：
+  - 新增迁移、`ReviewTask` 模型、响应/请求 schema、复习路由与 API/迁移测试；既有导入和场次详情响应不增加嵌套复习字段。
+  - 首页的“待复习问题”“本周已掌握”改由真实任务统计；`/review` 从占位页改为列表，可按状态和问题类型筛选、随机抽一道待复习题、标记已掌握/先跳过或重新待复习。页面不进行重答，也不宣称已完成间隔复习调度。
+  - 当次自评、上次复习时间会持久化；尚无复习历史表，重新待复习（`pending`）不会覆盖上次复习时间和自评，标记跳过会清空 `last_self_rating`；没有多次评估轨迹。

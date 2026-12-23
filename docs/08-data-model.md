@@ -280,9 +280,16 @@ erDiagram
 | status | varchar(30) | pending、completed、skipped |
 | due_at | timestamptz | 到期时间 |
 | last_reviewed_at | timestamptz | 上次复习时间 |
+| last_self_rating | integer | 上次“已掌握”自评，1 到 5，可空 |
 | interval_days | integer | 当前复习间隔 |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
+
+约束：
+
+- `question_id` 唯一并以外键级联到问题，每个问题最多一条复习任务；`status` 默认 `pending`，`interval_days` 默认 1，`due_at`、`created_at`、`updated_at` 有默认值。
+- 导入新问题时自动创建 `pending` 任务，迁移为既有问题回填；软删除的问题组或问题只从队列隐藏，不删除任务，恢复后原状态保留。
+- `completed` 记录 `last_reviewed_at` 并把 `due_at` 设为一天后，可写 1–5 的 `last_self_rating`；`skipped` 同样记录上次复习时间并把 `due_at` 设为一天后，同时清空上次自评；`pending` 只把 `due_at` 设为当前时刻，不覆盖上次复习时间和自评。当前不建多次评估历史，也不做间隔递增调度。
 
 ### 3.14 EvidenceItem
 

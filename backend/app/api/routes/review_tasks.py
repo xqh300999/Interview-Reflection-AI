@@ -1,0 +1,113 @@
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.db.session import get_db_session
+from app.models.session import Question, QuestionGroup, ReviewTask
+from app.schemas.review import ReviewStatus, ReviewTaskResponse, ReviewUpdateRequest
+
+router = APIRouter()
+DbSession = Annotated[AsyncSession, Depends(get_db_session)]
+
+
+def _load_options() -> tuple:
+    return (
+        selectinload(ReviewTask.question)
+        .selectinload(Question.group)
+        .selectinload(QuestionGroup.session),
+    )
+
+
+def _active_tasks_statement():
+    return (
+        select(ReviewTask)
+        .join(ReviewTask.question)
+        .join(Question.group)
+        .where(
+            Question.deleted_at.is_(None),
+            QuestionGroup.deleted_at.is_(None),
+        )
+    )
+
+
+@router.get("/review-tasks", response_model=list[ReviewTaskResponse])
+async def list_review_tasks(
+    db: DbSession,
+    status: ReviewStatus | None = None,
+    question_type: Literal["main", "follow_up"] | None = None,
+    min_severity: int | None = Query(default=None, ge=1, le=5),
+) -> list[ReviewTask]:
+    statement = _active_tasks_statement().options(*_load_options())
+    if status is not None:
+        statement = statement.where(ReviewTask.status == status)
+    if question_type is not None:
+        statement = statement.where(Question.question_type == question_type)
+    if min_severity is not None:
+        statement = statement.where(Question.severity >= min_severity)
+
+    statement = statement.order_by(
+        Question.severity.desc(),
+        ReviewTask.due_at.asc(),
+        ReviewTask.created_at.asc(),
+        ReviewTask.id.asc(),
+    )
+    result = await db.execute(statement)
+    return list(result.scalars().all())
+
+
+@router.post(
+    "/questions/{question_id}/review",
+    response_model=ReviewTaskResponse,
+)
+async def update_review_task(
+    question_id: UUID,
+    payload: ReviewUpdateRequest,
+    db: DbSession,
+) -> ReviewTask:
+    question_result = await db.execute(
+        select(Question)
+        .join(Question.group)
+        .where(
+            Question.id == question_id,
+            Question.deleted_at.is_(None),
+            QuestionGroup.deleted_at.is_(None),
+        )
+    )
+    question = question_result.scalar_one_or_none()
+    if question is None:
+        raise HTTPException(status_code=404, detail="问题不存在或已删除。")
+
+    task_result = await db.execute(
+        select(ReviewTask).where(ReviewTask.question_id == question_id)
+    )
+    task = task_result.scalar_one_or_none()
+    if task is None:
+        task = ReviewTask(question=question)
+        db.add(task)
+
+    now = datetime.now(UTC)
+    task.status = payload.result
+    if payload.result in {"completed", "skipped"}:
+        task.last_reviewed_at = now
+        task.due_at = now + timedelta(days=1)
+    else:
+        task.due_at = now
+    if payload.result == "completed":
+        task.last_self_rating = payload.self_rating
+    elif payload.result == "skipped":
+        task.last_self_rating = None
+    task.updated_at = now
+    await db.commit()
+
+    reloaded = await db.execute(
+        select(ReviewTask)
+        .where(ReviewTask.id == task.id)
+        .options(*_load_options())
+        .execution_options(populate_existing=True)
+    )
+    return reloaded.scalar_one()

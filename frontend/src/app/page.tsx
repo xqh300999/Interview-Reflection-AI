@@ -8,12 +8,7 @@ import {
 
 import { SystemHealth } from "@/components/system-health";
 import { RecentSessions } from "@/components/recent-sessions";
-
-const metrics = [
-  { label: "待复习问题", value: "0", detail: "还没有复盘记录" },
-  { label: "本周已掌握", value: "0", detail: "完成重答后更新" },
-  { label: "本次模型调用", value: "--", detail: "接入分析后显示" },
-];
+import { ReviewMetrics } from "@/components/review-metrics";
 
 export default function Home() {
   return (
@@ -53,17 +48,8 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="grid gap-4 py-8 md:grid-cols-3">
-          {metrics.map((metric) => (
-            <div
-              key={metric.label}
-              className="rounded-lg border border-slate-200 bg-white p-5"
-            >
-              <p className="text-sm text-slate-500">{metric.label}</p>
-              <p className="mt-3 text-3xl font-semibold text-slate-950">{metric.value}</p>
-              <p className="mt-2 text-xs text-slate-400">{metric.detail}</p>
-            </div>
-          ))}
+        <section className="py-8" aria-label="学习概览">
+          <ReviewMetrics />
         </section>
 
         <section className="grid gap-6 lg:grid-cols-[1.4fr_0.8fr]">
@@ -94,7 +80,7 @@ export default function Home() {
             >
               <div>
                 <p className="font-semibold text-slate-950">复习中心</p>
-                <p className="mt-1 text-xs text-slate-500">完成一次重答后展示待复习问题</p>
+                <p className="mt-1 text-xs text-slate-500">按状态整理问题，标记已掌握或先跳过</p>
               </div>
               <RotateCcw className="size-5 text-slate-400 transition group-hover:text-teal-600" aria-hidden="true" />
             </Link>

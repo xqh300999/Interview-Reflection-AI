@@ -11,7 +11,7 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "44f77705f015"
 EDIT_METADATA_REVISION = "8d3f6a2b7c10"
 GROUP_SOFT_DELETE_REVISION = "b7e2c4d9a1f3"
-HEAD_REVISION = "c9f4b7a2d6e1"
+HEAD_REVISION = "d2a7e5b91c44"
 TABLES = [
     "defense_sessions",
     "question_groups",
@@ -155,6 +155,20 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
         }
         assert "parent_question_id" in question_columns
         assert "deleted_at" in question_columns
+        assert inspector.has_table("review_tasks")
+        review_columns = {
+            column["name"] for column in inspector.get_columns("review_tasks")
+        }
+        assert {
+            "question_id",
+            "status",
+            "due_at",
+            "last_reviewed_at",
+            "last_self_rating",
+            "interval_days",
+            "created_at",
+            "updated_at",
+        } <= review_columns
 
         with sync_engine.connect() as connection:
             revision = connection.execute(
@@ -181,6 +195,17 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
                 {"id": QUESTION_ID},
             ).scalar_one()
             assert parent_question_id is None
+            review_task = connection.execute(
+                text(
+                    "SELECT question_id, status, last_reviewed_at, "
+                    "last_self_rating, interval_days FROM review_tasks"
+                )
+            ).mappings().one()
+            assert review_task["question_id"] == QUESTION_ID
+            assert review_task["status"] == "pending"
+            assert review_task["last_reviewed_at"] is None
+            assert review_task["last_self_rating"] is None
+            assert review_task["interval_days"] == 1
 
         group_constraints = inspector.get_unique_constraints("question_groups")
         assert any(
@@ -202,10 +227,22 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
             index["column_names"] == ["parent_question_id"]
             for index in inspector.get_indexes("questions")
         )
+        review_indexes = inspector.get_indexes("review_tasks")
+        assert any(
+            index["column_names"] == ["question_id"] and index["unique"]
+            for index in review_indexes
+        )
+        review_foreign_keys = inspector.get_foreign_keys("review_tasks")
+        assert any(
+            foreign_key["constrained_columns"] == ["question_id"]
+            and foreign_key["referred_table"] == "questions"
+            for foreign_key in review_foreign_keys
+        )
 
         command.downgrade(config, GROUP_SOFT_DELETE_REVISION)
         _assert_rows_preserved(sync_engine)
         inspector.clear_cache()
+        assert not inspector.has_table("review_tasks")
         question_columns = {
             column["name"] for column in inspector.get_columns("questions")
         }
@@ -240,6 +277,8 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
 
         command.upgrade(config, "head")
         _assert_rows_preserved(sync_engine)
+        inspector.clear_cache()
+        assert inspector.has_table("review_tasks")
     finally:
         sync_engine.dispose()
         get_settings.cache_clear()

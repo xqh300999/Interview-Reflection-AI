@@ -7,7 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, with_loader_criteria
 
 from app.db.session import get_db_session
-from app.models.session import Answer, DefenseSession, Question, QuestionGroup, TranscriptTurn
+from app.models.session import (
+    Answer,
+    DefenseSession,
+    Question,
+    QuestionGroup,
+    ReviewTask,
+    TranscriptTurn,
+)
 from app.providers.mock import MockQuestionExtractor
 from app.schemas.session import SessionImportRequest, SessionListItem, SessionResponse
 from app.schemas.transcript import (
@@ -116,6 +123,7 @@ async def import_session(
                 intent_codes=question_draft.intent_codes,
                 severity=question_draft.severity,
                 parent=previous_question,
+                review_task=ReviewTask(),
             )
             if question_draft.answer_text:
                 question.answer = Answer(

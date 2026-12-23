@@ -3,7 +3,7 @@
 - 更新时间：2026-12-23
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组与单题软删除/恢复、场次 Markdown 导出已闭环，课程两周 MVP 进行中
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组与单题软删除/恢复、场次 Markdown 导出、待复习队列最小版已闭环，课程两周 MVP 进行中
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 1. 新聊天启动
@@ -86,7 +86,23 @@
 - 未验证：真实浏览器点击下载（本轮未调用桌面 CUA）；前端证据为 lint、build 和 HTTP/API 验收，不等同于浏览器 E2E；Docker、PostgreSQL 仍未验证。
 - 本轮边界：只完成活动问题卡 Markdown 导出；整场删除、永久擦除、全量/JSON/原始转写导出和保留期策略仍未实现。未读取私有参考样本、未调用真实付费模型、未 push 或创建 PR/Release。
 
-## 7. 本地运行与复核
+## 7. 2026-12-23 已完成的待复习队列最小闭环
+
+范围选择依据 D020：用持久化复习任务打通“导入/迁移入队 → 筛选 → 标记掌握/跳过/重新待复习”的最小闭环，不顺手接重答、跨场次主题、自适应间隔、真实 LLM 或 ASR。
+
+- 数据模型：新增 `ReviewTask`，`question_id` 唯一并以外键级联，字段包含 `status`、`due_at`、`last_reviewed_at`、`last_self_rating`、`interval_days`、`created_at`、`updated_at`。Alembic 迁移 `d2a7e5b91c44` 从 `c9f4b7a2d6e1` 升级；新导入的问题自动建 `pending` 任务，迁移为既有问题回填，软删除的问题组或问题只从队列隐藏、恢复后状态仍在。
+- 开发库：`backend/runtime/dev.db` 已从 `c9f4b7a2d6e1` 升级到 `d2a7e5b91c44`，迁移前保留忽略的本地备份 `backend/runtime/dev.db.pre-d2a7e5b91c44.bak`。升级前后仍为 2 个场次、60 个问题组、79 个问题、78 个回答、218 条原始发言，新增 79 条复习任务且全部 `pending`；`integrity_check=ok`，外键检查 0 项。
+- API：`GET /api/v1/review-tasks` 只返回活动问题组和活动问题下的任务，支持 `status`、`question_type`、`min_severity` 组合筛选，排序为严重度降序、`due_at`、`created_at`、任务 id 升序；每项带 `question`、`group`、`session` 摘要。`POST /api/v1/questions/{question_id}/review` 用 `result` 更新为 `pending`、`completed` 或 `skipped`，只有 `completed` 可带 1–5 的 `self_rating`。未知或已删除问题返回 404，活动问题没有任务时按需补建，重复更新不新建任务。
+- 状态规则：`completed` 写 `last_reviewed_at`、把 `due_at` 设为一天后并写入当次自评；`skipped` 写 `last_reviewed_at`、把 `due_at` 设为一天后并清空上次自评；`pending` 把 `due_at` 设回当前时刻，保留上次复习时间与自评。`interval_days` 固定为 1，当前没有递增间隔或多次评估历史。
+- 前端：`/review` 页可按状态与问题类型筛选、随机抽一道 `pending` 题，选择 1–5 自评后标记已掌握、先跳过或重新待复习；成功、失败和空状态都有对应提示。首页“待复习问题”“本周已掌握”改读真实任务，仍保留“本次模型调用”占位；页面明确说明不提供重答对比。
+- 后端验证：在 `E:\软件工程-ai面试\backend` 执行 `.\.venv\Scripts\python.exe -m pytest -q`，结果 **37 passed, 2 warnings**（既有的 Starlette/httpx 弃用和 pytest 缓存访问警告）；执行 `.\.venv\Scripts\python.exe -m ruff check app tests`，结果 **All checks passed!**。
+- 真实 HTTP 验收：复制已迁移的 `dev.db` 到临时 `backend/runtime/e2e-review-queue.db`，在 8012 端口启动独立后端。验证健康检查 200、79 条任务及来源摘要、严重度降序、完成并自评 4 → 重新待复习保留自评 4 与上次复习时间 → 跳过清空自评、筛选、非法输入 422、未知问题 404、来源 `http://localhost:3000` 的 POST 预检 200；验收后停止 8012、删除临时副本和脚本，原 `dev.db` 仍为 79 条 `pending`。
+- 预览检查：真实 8000 后端和 3000 前端启动后，`GET /api/v1/health`、`GET /api/v1/review-tasks`、首页和 `/review` 均返回 200；预览只发送 GET，检查后两个进程都已停止，端口无监听。
+- 前端验证：在 `E:\软件工程-ai面试\frontend` 使用交接中的 Node 绝对路径执行 `eslint .` 通过；执行 `next build` 成功（Next.js 16.4.6，TypeScript 通过，6 个静态页生成）。期间一次 lint 报 `react-hooks/set-state-in-effect`，已将重试时的 loading 状态移出 effect 并在点击重试时设置，复跑通过。
+- 未验证：真实浏览器点击筛选、随机抽题和状态更新未执行（本轮未调用桌面 CUA），以上前端证据为 lint、build、类型检查和 HTTP 200，不等同于浏览器 E2E；Docker、PostgreSQL 仍未验证。
+- 本轮边界：没有实现重答、`RetryAnswer`、跨场次重复主题、复查历史、自适应间隔、通知、真实 LLM/ASR 或付费调用。未读取私有参考样本、未调用真实付费模型、未 push 或创建 PR/Release。
+
+## 8. 本地运行与复核
 
 后端（PowerShell，工作目录 `E:\软件工程-ai面试\backend`）：
 
@@ -110,15 +126,15 @@ $node = 'C:\Users\MR\.dsh\dsh-runtimes\dsh-next-primary-runtime\dependencies\nod
 
 验证写入功能时优先复制 `backend/runtime/dev.db` 到临时文件并给新进程设置独立的 `DATABASE_URL`，不要用临时验收请求污染开发库；验收结束删除自己创建的副本。不要删除、覆盖或重置现有 `dev.db`。
 
-## 8. 下一步与需要决策的点
+## 9. 下一步与需要决策的点
 
-1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）和活动问题卡 Markdown 导出（D019）均已闭环。后续可在“整场软删除”“编辑历史/更多字段编辑”和转向其他 P0 之间选一个；整场删除仍不得直接做成硬删除。
-2. 剩余 P0 仍包括真实 LLM Provider、结构化输出校验、单场 token/耗时/成本记录、语音反思与转写、重答与前后对比、待复习队列、自动评估脚本和 Docker 验证。数据删除与导出只完成活动问题卡 Markdown 导出；整场删除、永久擦除、全量/JSON/原始转写导出尚未实现。
+1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）和待复习队列最小闭环（D020）均已闭环。后续可在“整场软删除”“编辑历史/更多字段编辑”、复习闭环的下一片（重答/复习历史/跨场次弱点）和转向其他 P0 之间选一个；整场删除仍不得直接做成硬删除。
+2. 剩余 P0 仍包括真实 LLM Provider、结构化输出校验、单场 token/耗时/成本记录、语音反思与转写、重答与前后对比、自动评估脚本和 Docker 验证。待复习队列目前只有持久化任务、筛选、随机抽题和状态/自评；重答、复习历史、自适应间隔和跨场次汇总未完成。数据删除与导出只完成活动问题卡 Markdown 导出；整场删除、永久擦除、全量/JSON/原始转写导出尚未实现。
 3. 真实 LLM/ASR 需用户确认供应商、API Key、预算与单场调用上限；未确认前继续使用 Mock，不产生费用。
 4. 自动浏览器 E2E 需要可用的桌面访问授权；本轮未完成，不能写成已验证。
 5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节，目前尚未达到；不能把问题卡编辑完成等同于整个 MVP 完成。
 
-## 9. 交接规则
+## 10. 交接规则
 
 - 每完成一个可验证小闭环，更新本文件、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`，并运行相关测试/构建。
 - 关键决策写 `docs/02-decision-log.md`；文档中的路径和阶段必须与当前磁盘、Git、测试一致，旧内容要核实、修正并保留决策来源，不能静默忽略。

@@ -140,6 +140,11 @@ class Question(Base):
         cascade="all, delete-orphan",
         uselist=False,
     )
+    review_task: Mapped["ReviewTask | None"] = relationship(
+        back_populates="question",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
 
 
 class Answer(Base):
@@ -164,3 +169,38 @@ class Answer(Base):
     )
 
     question: Mapped[Question] = relationship(back_populates="answer")
+
+
+class ReviewTask(Base):
+    __tablename__ = "review_tasks"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    question_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("questions.id", ondelete="CASCADE"),
+        unique=True,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(
+        String(30), default="pending", server_default="pending"
+    )
+    due_at: Mapped[datetime] = mapped_column(default=utc_now, server_default=func.now())
+    last_reviewed_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    last_self_rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    interval_days: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(
+        default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        default=utc_now, onupdate=utc_now, server_default=func.now()
+    )
+
+    question: Mapped[Question] = relationship(back_populates="review_task")
+
+    @property
+    def group(self) -> QuestionGroup:
+        return self.question.group
+
+    @property
+    def session(self) -> DefenseSession:
+        return self.question.group.session

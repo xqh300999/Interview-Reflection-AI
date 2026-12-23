@@ -82,6 +82,50 @@ export type SessionResponse = {
 
 export type SessionListItem = Omit<SessionResponse, "question_groups">;
 
+export type ReviewStatus = "pending" | "completed" | "skipped";
+
+export type ReviewTaskQuestion = {
+  id: string;
+  question_text: string;
+  question_type: string;
+  parent_question_id: string | null;
+  depth: number;
+  severity: number;
+  intent_codes: string[];
+};
+
+export type ReviewTaskGroup = {
+  id: string;
+  group_no: number;
+  title: string;
+  severity: number;
+  status: string;
+};
+
+export type ReviewTaskSession = {
+  id: string;
+  title: string;
+};
+
+export type ReviewTask = {
+  id: string;
+  status: ReviewStatus;
+  due_at: string;
+  last_reviewed_at: string | null;
+  last_self_rating: number | null;
+  interval_days: number;
+  created_at: string;
+  updated_at: string;
+  question: ReviewTaskQuestion;
+  group: ReviewTaskGroup;
+  session: ReviewTaskSession;
+};
+
+export type ReviewUpdatePayload = {
+  result: ReviewStatus;
+  self_rating?: number | null;
+};
+
 export async function getHealth(): Promise<HealthResponse> {
   const response = await fetch(`${apiBaseUrl}/health`, {
     cache: "no-store",
@@ -286,4 +330,51 @@ export async function restoreQuestion(
   }
 
   return response.json() as Promise<QuestionGroupResponse>;
+}
+
+export async function getReviewTasks(options: {
+  status?: ReviewStatus;
+  questionType?: "main" | "follow_up";
+  minSeverity?: number;
+} = {}): Promise<ReviewTask[]> {
+  const params = new URLSearchParams();
+  if (options.status) {
+    params.set("status", options.status);
+  }
+  if (options.questionType) {
+    params.set("question_type", options.questionType);
+  }
+  if (options.minSeverity !== undefined) {
+    params.set("min_severity", String(options.minSeverity));
+  }
+  const query = params.toString();
+  const response = await fetch(
+    `${apiBaseUrl}/review-tasks${query ? `?${query}` : ""}`,
+    { cache: "no-store" },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "获取复习任务失败"));
+  }
+
+  return response.json() as Promise<ReviewTask[]>;
+}
+
+export async function updateReviewTask(
+  questionId: string,
+  payload: ReviewUpdatePayload,
+): Promise<ReviewTask> {
+  const response = await fetch(`${apiBaseUrl}/questions/${questionId}/review`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "更新复习状态失败"));
+  }
+
+  return response.json() as Promise<ReviewTask>;
 }

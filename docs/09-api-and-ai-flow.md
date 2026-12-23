@@ -362,7 +362,13 @@ queued
 
 ### 4.14 复习任务
 
+已实现（D020）：
+
 `GET /api/v1/review-tasks`
+
+- 只返回活动问题组、活动问题下的任务，每项直接带 `question`、`group`、`session` 摘要（不含回答正文或原始转写）。
+- 查询参数：`status`（`pending`、`completed`、`skipped`）、`question_type`（`main`、`follow_up`）、`min_severity`（1–5）；可组合使用，非法值返回 422。
+- 排序为问题严重度降序，其次 `due_at`、`created_at`、任务 `id` 升序。
 
 `POST /api/v1/questions/{question_id}/review`
 
@@ -374,6 +380,11 @@ queued
   "self_rating": 3
 }
 ```
+
+- `result` 必填；`self_rating` 可选，范围 1–5，且只允许随 `completed` 提交，否则 422。未知或已删除的问题返回 404；活动问题还没有任务时按需补建一条再应用本次更新。
+- `completed` 记录 `last_reviewed_at`、将 `due_at` 设为一天后，并写入当次 `last_self_rating`；`skipped` 记录 `last_reviewed_at`、将 `due_at` 设为一天后并清空上次自评；`pending` 把 `due_at` 设回当前时刻，保留上次复习时间与自评。`interval_days` 固定为 1，不做递增调度。
+- 成功返回带来源摘要的复习任务。导入新问题自动创建 `pending` 任务；迁移为既有问题回填。软删除的问题组或问题暂时不出现在队列，恢复后原任务与状态仍保留。
+- 当前不含重答、复习历史、跨场次重复主题或自适应间隔算法；首页“待复习问题”和“本周已掌握”由真实任务统计，`/review` 页可按状态与问题类型筛选、随机抽一道待复习题并标记状态。
 
 ### 4.15 成本与调用记录
 
