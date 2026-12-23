@@ -177,6 +177,10 @@ export async function getSession(
   return response.json() as Promise<SessionResponse>;
 }
 
+export function sessionExportUrl(sessionId: string): string {
+  return `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}/export?format=markdown`;
+}
+
 async function readErrorDetail(response: Response, fallback: string): Promise<string> {
   let message = `${fallback}，服务返回 ${response.status}`;
 

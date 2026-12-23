@@ -390,11 +390,21 @@ queued
 
 ### 4.16 删除和导出
 
-`DELETE /api/v1/sessions/{session_id}`
+已实现（D019）：
 
 `GET /api/v1/sessions/{session_id}/export?format=markdown`
 
-删除时应清理：
+- `format` 默认 `markdown`，其他值返回 422；未知场次返回 404。
+- 200 返回 `text/markdown; charset=utf-8` 和 `Content-Disposition: attachment; filename="session-<场次 UUID>.md"`，不修改场次、更新时间或数据库。
+- 只导出当前活动的问题组和问题（包含标题、活动计数、人工修订标记、标题层级、问题和回答文本，空回答有占位说明）；不包含已删除组/题、`raw_text`/原始转写、内部标识（下载文件名中的场次 UUID 除外）或密钥。
+- 没有任何活动组时仍返回 200 和“没有可导出的活动问题组。”说明。该接口输出的是当前复习页可见的问题卡报告，不是全量备份或隐私意义上的彻底删除。
+- 前端在 `/sessions/{session_id}` 标题右侧提供“导出 Markdown”链接，并在正文说明导出范围。
+
+尚未实现：
+
+`DELETE /api/v1/sessions/{session_id}`
+
+整场删除以及 JSON/原始转写导出、彻底擦除和保留期策略尚未实现。删除时应清理：
 
 - 原始文本。
 - 录音和视频。

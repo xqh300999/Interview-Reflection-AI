@@ -3,7 +3,7 @@
 - 更新时间：2026-12-23
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组与单题软删除/恢复已闭环，课程两周 MVP 进行中
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组与单题软删除/恢复、场次 Markdown 导出已闭环，课程两周 MVP 进行中
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 1. 新聊天启动
@@ -16,7 +16,7 @@
 
 ## 2. 接手基线（已核实）
 
-- 接手分支：`feat/project-scaffold`，接手 HEAD `51f00f3`（当时领先 `origin/feat/project-scaffold` 1 个提交，工作区干净）。截至 2026-12-23 单题切片：最新功能提交 `aff4c55`，随后文档同步提交使分支领先远端 6 个提交；尚未推送，当前 HEAD 以 `git log -1 --oneline` 为准。
+- 接手分支：`feat/project-scaffold`，接手 HEAD `51f00f3`（当时领先 `origin/feat/project-scaffold` 1 个提交，工作区干净）。2026-12-23 的 D018 文档同步曾到 `866f224`（当时领先远端 6 个提交）；本轮新增 D019 提交后仍未推送，当前 HEAD 和领先数以 `git log`/`git status` 为准。
 - 代码实际位于 `backend/` 和 `frontend/`，根目录没有平行的 `src/`、`tests/`、`scripts/`。`infra/` 存放容器配置。
 - 工作区为 `E:\软件工程-ai面试`，本轮写入、迁移和测试均在此目录内完成。
 - Python：`E:\anaconda3\python.exe` 是 3.13.5；`backend/.venv/pyvenv.cfg` 的手工修复已使其指向该解释器，`backend\.venv\Scripts\python.exe` 现在可用。此前它指向不存在的 `X:\anaconda3`。修复 venv 前不得删除或覆盖 `backend/runtime/dev.db`。
@@ -73,7 +73,20 @@
 - 未验证：真实浏览器点击单题删除/恢复（上一轮桌面授权超时，本轮未重试）；前端证据为 lint、build、类型检查、HTTP 200 与 API 验收，不等于浏览器 E2E；Docker、PostgreSQL 仍未验证。
 - 本轮没有 push、PR、Release，没有读取私有参考样本、调用真实付费模型或修改项目外文件。
 
-## 6. 本地运行与复核
+## 6. 2026-12-23 已完成的场次 Markdown 导出闭环
+
+范围选择依据 D019：先交付 `docs/09-api-and-ai-flow.md` 4.16 已定义的活动问题卡 Markdown 导出。不新增模型、迁移或依赖，也不把这次小切片当作全量数据导出或隐私意义上的删除。
+
+- API：`GET /api/v1/sessions/{session_id}/export?format=markdown`，`format` 默认 `markdown`；其他值 422，未知场次 404。200 返回 `text/markdown; charset=utf-8`、`Content-Disposition: attachment; filename="session-<场次 UUID>.md"`。没有活动问题组时仍返回 200 和“没有可导出的活动问题组。”；接口只读，不修改场次或数据库。
+- 导出内容：当前活动问题组的标题、严重度/状态和人工修订标记、活动问题计数，问题的层级/编号/人工修订标记、回答文本（空回答显示占位文案）。不包含已删除组或题、`raw_text`/原始转写、内部标识（下载文件名里的场次 UUID 除外）或密钥。
+- 前端：场次详情页标题右侧新增“导出 Markdown”下载链接，正文说明只导出当前活动问题组与问题。
+- 后端验证：在 `E:\软件工程-ai面试\backend` 执行 `.\.venv\Scripts\python.exe -m pytest -q --disable-warnings`，结果 **32 passed, 2 warnings**；执行 `.\.venv\Scripts\python.exe -m ruff check app tests alembic`，结果 **All checks passed!**。
+- 真实 HTTP 冒烟：对当前 `backend/runtime/dev.db` 启动 8011 端口后端，调用导出接口得到 200、`text/markdown; charset=utf-8` 和下载头；响应正文具有一级标题和“回答”段，来源 `http://localhost:3000` 的 CORS 允许头正常；`format=json` 返回 422。请求前后 `dev.db` 的 SHA-256 一致。未打印或保存导出正文。
+- 前端验证：在 `E:\软件工程-ai面试\frontend` 使用交接中的 Node 绝对路径执行 `eslint .` 通过；执行 `next build` 成功（Next.js 16.4.6，TypeScript 通过，6 个静态页生成）。
+- 未验证：真实浏览器点击下载（本轮未调用桌面 CUA）；前端证据为 lint、build 和 HTTP/API 验收，不等同于浏览器 E2E；Docker、PostgreSQL 仍未验证。
+- 本轮边界：只完成活动问题卡 Markdown 导出；整场删除、永久擦除、全量/JSON/原始转写导出和保留期策略仍未实现。未读取私有参考样本、未调用真实付费模型、未 push 或创建 PR/Release。
+
+## 7. 本地运行与复核
 
 后端（PowerShell，工作目录 `E:\软件工程-ai面试\backend`）：
 
@@ -97,15 +110,15 @@ $node = 'C:\Users\MR\.dsh\dsh-runtimes\dsh-next-primary-runtime\dependencies\nod
 
 验证写入功能时优先复制 `backend/runtime/dev.db` 到临时文件并给新进程设置独立的 `DATABASE_URL`，不要用临时验收请求污染开发库；验收结束删除自己创建的副本。不要删除、覆盖或重置现有 `dev.db`。
 
-## 7. 下一步与需要决策的点
+## 8. 下一步与需要决策的点
 
-1. 问题卡编辑（D015）、整组软删除/恢复（D017）和单题软删除/恢复（D018）均已闭环。阶段 B 下一步可在“整场软删除”“编辑历史/更多字段编辑”和转向其他 P0 之间选一个；整场删除仍不得直接做成硬删除。
-2. 剩余 P0 仍包括真实 LLM Provider、结构化输出校验、单场 token/耗时/成本记录、语音反思与转写、重答与前后对比、待复习队列、数据删除与导出、自动评估脚本和 Docker 验证。
+1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）和活动问题卡 Markdown 导出（D019）均已闭环。后续可在“整场软删除”“编辑历史/更多字段编辑”和转向其他 P0 之间选一个；整场删除仍不得直接做成硬删除。
+2. 剩余 P0 仍包括真实 LLM Provider、结构化输出校验、单场 token/耗时/成本记录、语音反思与转写、重答与前后对比、待复习队列、自动评估脚本和 Docker 验证。数据删除与导出只完成活动问题卡 Markdown 导出；整场删除、永久擦除、全量/JSON/原始转写导出尚未实现。
 3. 真实 LLM/ASR 需用户确认供应商、API Key、预算与单场调用上限；未确认前继续使用 Mock，不产生费用。
 4. 自动浏览器 E2E 需要可用的桌面访问授权；本轮未完成，不能写成已验证。
 5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节，目前尚未达到；不能把问题卡编辑完成等同于整个 MVP 完成。
 
-## 8. 交接规则
+## 9. 交接规则
 
 - 每完成一个可验证小闭环，更新本文件、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`，并运行相关测试/构建。
 - 关键决策写 `docs/02-decision-log.md`；文档中的路径和阶段必须与当前磁盘、Git、测试一致，旧内容要核实、修正并保留决策来源，不能静默忽略。

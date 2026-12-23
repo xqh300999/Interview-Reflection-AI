@@ -1,7 +1,7 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, with_loader_criteria
@@ -14,6 +14,7 @@ from app.schemas.transcript import (
     TranscriptPreviewRequest,
     TranscriptPreviewResponse,
 )
+from app.services.session_export import render_session_markdown
 from app.services.transcript_parser import count_question_turns, parse_transcript
 
 router = APIRouter(prefix="/sessions")
@@ -142,6 +143,30 @@ async def list_sessions(
 ) -> list[DefenseSession]:
     result = await db.execute(select(DefenseSession).order_by(DefenseSession.created_at.desc()))
     return list(result.scalars().all())
+
+
+@router.get("/{session_id}/export")
+async def export_session(
+    session_id: UUID,
+    db: DbSession,
+    format: Literal["markdown"] = "markdown",
+) -> Response:
+    del format
+    result = await db.execute(
+        select(DefenseSession)
+        .where(DefenseSession.id == session_id)
+        .options(*_session_load_options())
+    )
+    session = result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(status_code=404, detail="复盘场次不存在。")
+
+    filename = f"session-{session.id}.md"
+    return Response(
+        content=render_session_markdown(session),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/{session_id}", response_model=SessionResponse)

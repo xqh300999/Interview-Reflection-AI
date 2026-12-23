@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, LoaderCircle } from "lucide-react";
+import { ArrowLeft, Download, LoaderCircle } from "lucide-react";
 
 import {
   getSession,
+  sessionExportUrl,
   type QuestionGroupResponse,
   type SessionResponse,
 } from "@/lib/api";
@@ -66,22 +67,35 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
   return (
     <main className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center gap-4 px-6 py-4">
-          <Link
-            href="/"
-            className="inline-flex size-9 items-center justify-center rounded-md border border-slate-200 text-slate-600 transition hover:bg-slate-50"
-            aria-label="返回首页"
-          >
-            <ArrowLeft className="size-4" aria-hidden="true" />
-          </Link>
-          <div>
-            <p className="text-xs font-semibold uppercase text-teal-700">Reflection Session</p>
-            <h1 className="mt-1 text-xl font-semibold text-slate-950">{session.title}</h1>
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-4">
+          <div className="flex items-center gap-4">
+            <Link
+              href="/"
+              className="inline-flex size-9 items-center justify-center rounded-md border border-slate-200 text-slate-600 transition hover:bg-slate-50"
+              aria-label="返回首页"
+            >
+              <ArrowLeft className="size-4" aria-hidden="true" />
+            </Link>
+            <div>
+              <p className="text-xs font-semibold uppercase text-teal-700">Reflection Session</p>
+              <h1 className="mt-1 text-xl font-semibold text-slate-950">{session.title}</h1>
+            </div>
           </div>
+          <a
+            href={sessionExportUrl(session.id)}
+            download
+            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+          >
+            <Download className="size-4" aria-hidden="true" />
+            导出 Markdown
+          </a>
         </div>
       </header>
 
       <div className="mx-auto max-w-5xl px-6 py-8">
+        <p className="mb-4 text-xs text-slate-500">
+          导出的 Markdown 只包含当前活动的问题组与问题；已删除内容、原始转写和内部标识不包含在内。
+        </p>
         <section className="mb-6 grid gap-4 sm:grid-cols-4">
           <div className="rounded-lg border border-slate-200 bg-white p-5">
             <p className="text-xs text-slate-500">问题组</p>
