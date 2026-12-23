@@ -5,6 +5,7 @@ import {
   type FormEvent,
   useEffect,
   useId,
+  useRef,
   useState,
 } from "react";
 import {
@@ -12,7 +13,12 @@ import {
   AudioLines,
   CheckCircle2,
   LoaderCircle,
+  Mic,
+  Pause,
+  Play,
+  RotateCcw,
   Save,
+  Square,
   Trash2,
   X,
 } from "lucide-react";
@@ -48,6 +54,73 @@ function formatDate(value: string): string {
   });
 }
 
+type RecorderPhase = "idle" | "requesting" | "recording" | "paused" | "stopping";
+
+function formatRecordingDuration(seconds: number): string {
+  const minutes = Math.floor(seconds / 60)
+    .toString()
+    .padStart(2, "0");
+  const remainder = (seconds % 60).toString().padStart(2, "0");
+  return `${minutes}:${remainder}`;
+}
+
+function preferredRecorderMimeType(): string | null {
+  const candidates = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg;codecs=opus",
+  ];
+  return candidates.find((candidate) => MediaRecorder.isTypeSupported(candidate)) ?? null;
+}
+
+function recordingAudioFile(blob: Blob): File {
+  const mediaType = blob.type.split(";", 1)[0].trim().toLowerCase() || "audio/webm";
+  const extensions: Record<string, string> = {
+    "audio/mp4": "m4a",
+    "audio/ogg": "ogg",
+    "audio/wav": "wav",
+    "audio/webm": "webm",
+  };
+  const extension = extensions[mediaType] ?? "webm";
+  return new File([blob], `reflection-recording-${Date.now()}.${extension}`, {
+    type: mediaType,
+  });
+}
+
+function microphoneErrorMessage(failure: unknown): string {
+  if (failure instanceof DOMException) {
+    if (failure.name === "NotAllowedError" || failure.name === "PermissionDeniedError") {
+      return "未获得麦克风权限。请在浏览器地址栏允许麦克风权限后重试，或上传已有音频。";
+    }
+    if (failure.name === "NotFoundError" || failure.name === "DevicesNotFoundError") {
+      return "未找到可用的麦克风。请连接麦克风后重试，或上传已有音频。";
+    }
+    if (failure.name === "NotReadableError" || failure.name === "TrackStartError") {
+      return "麦克风当前无法使用，可能被其他程序占用。请关闭占用后重试，或上传已有音频。";
+    }
+    if (failure.name === "SecurityError") {
+      return "当前页面不安全，浏览器不允许使用麦克风。请通过 localhost 或 HTTPS 访问，或上传已有音频。";
+    }
+  }
+  return "无法打开麦克风。请检查浏览器和系统的麦克风权限后重试，或上传已有音频。";
+}
+
+function recorderStatusText(phase: RecorderPhase): string {
+  switch (phase) {
+    case "requesting":
+      return "正在请求麦克风权限，请在浏览器提示中允许；如拒绝，可稍后重试或上传已有音频。";
+    case "recording":
+      return "正在录音。完成后点击“停止并转写”；录音不保存，也不提供回放。";
+    case "paused":
+      return "录音已暂停。点击“继续录音”接着录；“重录”会放弃本次录音并立即重新开始。";
+    case "stopping":
+      return "正在结束录音并准备转写…";
+    case "idle":
+      return "点击“开始录音”时才会请求麦克风权限。录音不保存，也可直接上传已有音频。";
+  }
+}
+
 export default function ReflectionPanel({ questionId }: { questionId: string }) {
   const formId = useId();
   const [reflection, setReflection] = useState<ReflectionRecord | null>(null);
@@ -64,6 +137,36 @@ export default function ReflectionPanel({ questionId }: { questionId: string }) 
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [recorderPhase, setRecorderPhase] = useState<RecorderPhase>("idle");
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const isMountedRef = useRef(true);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordingTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      const recorder = recorderRef.current;
+      if (recorder) {
+        recorder.ondataavailable = null;
+        recorder.onerror = null;
+        recorder.onstop = null;
+        if (recorder.state !== "inactive") {
+          recorder.stop();
+        }
+      }
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+      recorderRef.current = null;
+      if (recordingTimerRef.current !== null) {
+        window.clearInterval(recordingTimerRef.current);
+        recordingTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -96,6 +199,200 @@ export default function ReflectionPanel({ questionId }: { questionId: string }) 
     };
   }, [questionId, reloadKey]);
 
+  function clearRecordingTimer() {
+    if (recordingTimerRef.current !== null) {
+      window.clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+  }
+
+  function startRecordingTimer() {
+    clearRecordingTimer();
+    recordingTimerRef.current = window.setInterval(() => {
+      setRecordingSeconds((seconds) => seconds + 1);
+    }, 1000);
+  }
+
+  function releaseMicrophone() {
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+    mediaStreamRef.current = null;
+  }
+
+  function discardActiveRecording() {
+    const recorder = recorderRef.current;
+    if (recorder) {
+      recorder.ondataavailable = null;
+      recorder.onerror = null;
+      recorder.onstop = null;
+      if (recorder.state !== "inactive") {
+        recorder.stop();
+      }
+    }
+    recorderRef.current = null;
+    audioChunksRef.current = [];
+    clearRecordingTimer();
+    releaseMicrophone();
+    setRecorderPhase("idle");
+    setRecordingSeconds(0);
+  }
+
+  async function transcribeAudioFile(
+    audio: File,
+    source: "upload" | "recording",
+  ) {
+    setError("");
+    setNotice("");
+    setIsTranscribing(true);
+    try {
+      const result = await transcribeReflection(questionId, audio);
+      setTranscript(result.transcript);
+      const seconds = (result.latency_ms / 1000).toFixed(1);
+      const sourceLabel = source === "recording" ? "录音" : "上传的音频";
+      setNotice(`${sourceLabel}转写完成（${result.model_name}，${seconds} 秒）。请先核对文字，再点击保存。`);
+    } catch (transcribeFailure: unknown) {
+      setError(messageOf(transcribeFailure, "语音转写失败"));
+    } finally {
+      setIsTranscribing(false);
+    }
+  }
+
+  async function beginRecording() {
+    if (
+      typeof navigator === "undefined" ||
+      typeof navigator.mediaDevices?.getUserMedia !== "function" ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setError("当前浏览器不支持麦克风录音。请使用最新版 Edge 或 Chrome，或上传已有音频。");
+      return;
+    }
+
+    setError("");
+    setNotice("");
+    setRecordingSeconds(0);
+    setRecorderPhase("requesting");
+    let stream: MediaStream | null = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: false,
+      });
+      if (!isMountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      const mimeType = preferredRecorderMimeType();
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+      mediaStreamRef.current = stream;
+      recorderRef.current = recorder;
+      audioChunksRef.current = [];
+
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+      recorder.onerror = () => {
+        recorder.ondataavailable = null;
+        recorder.onerror = null;
+        recorder.onstop = null;
+        recorderRef.current = null;
+        audioChunksRef.current = [];
+        clearRecordingTimer();
+        releaseMicrophone();
+        if (isMountedRef.current) {
+          setRecorderPhase("idle");
+          setNotice("");
+          setError("录音中断，请检查麦克风后重试，或上传已有音频。");
+        }
+      };
+      recorder.onstop = () => {
+        const chunks = audioChunksRef.current;
+        const recorded = new Blob(chunks, {
+          type: recorder.mimeType || chunks[0]?.type || "audio/webm",
+        });
+        audioChunksRef.current = [];
+        recorderRef.current = null;
+        clearRecordingTimer();
+        releaseMicrophone();
+        if (!isMountedRef.current) {
+          return;
+        }
+        setRecorderPhase("idle");
+        setRecordingSeconds(0);
+        if (recorded.size === 0) {
+          setError("没有录到音频，请检查麦克风后重试，或上传已有音频。");
+          return;
+        }
+        if (recorded.size > MAX_AUDIO_BYTES) {
+          setError("录音超过 10MB 限制，未发送转写。请缩短录音后重试。");
+          return;
+        }
+        void transcribeAudioFile(recordingAudioFile(recorded), "recording");
+      };
+
+      recorder.start();
+      setRecorderPhase("recording");
+      startRecordingTimer();
+      setNotice("录音中。录音只在浏览器内存中用于转写，不会保存；完成后请点击“停止并转写”。");
+    } catch (startFailure: unknown) {
+      const recorder = recorderRef.current;
+      if (recorder) {
+        recorder.ondataavailable = null;
+        recorder.onerror = null;
+        recorder.onstop = null;
+      }
+      recorderRef.current = null;
+      audioChunksRef.current = [];
+      clearRecordingTimer();
+      releaseMicrophone();
+      if (isMountedRef.current) {
+        setRecorderPhase("idle");
+        setError(microphoneErrorMessage(startFailure));
+      }
+    }
+  }
+
+  function handlePauseRecording() {
+    const recorder = recorderRef.current;
+    if (!recorder || recorder.state !== "recording") {
+      return;
+    }
+    recorder.pause();
+    clearRecordingTimer();
+    setRecorderPhase("paused");
+    setNotice("录音已暂停。点击“继续录音”接着录，或停止并转写。");
+  }
+
+  function handleResumeRecording() {
+    const recorder = recorderRef.current;
+    if (!recorder || recorder.state !== "paused") {
+      return;
+    }
+    recorder.resume();
+    setRecorderPhase("recording");
+    startRecordingTimer();
+    setNotice("录音中。完成后请点击“停止并转写”。");
+  }
+
+  function handleStopRecording() {
+    const recorder = recorderRef.current;
+    if (!recorder || recorder.state === "inactive") {
+      return;
+    }
+    clearRecordingTimer();
+    setRecorderPhase("stopping");
+    setNotice("已停止录音，正在准备转写…");
+    recorder.stop();
+  }
+
+  function handleReRecord() {
+    discardActiveRecording();
+    void beginRecording();
+  }
+
   async function handleTranscribe(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
@@ -107,19 +404,7 @@ export default function ReflectionPanel({ questionId }: { questionId: string }) 
       return;
     }
 
-    setError("");
-    setNotice("");
-    setIsTranscribing(true);
-    try {
-      const result = await transcribeReflection(questionId, file);
-      setTranscript(result.transcript);
-      const seconds = (result.latency_ms / 1000).toFixed(1);
-      setNotice(`转写完成（${result.model_name}，${seconds} 秒）。请先核对文字，再点击保存。`);
-    } catch (transcribeFailure: unknown) {
-      setError(messageOf(transcribeFailure, "语音转写失败"));
-    } finally {
-      setIsTranscribing(false);
-    }
+    await transcribeAudioFile(file, "upload");
   }
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
@@ -220,7 +505,8 @@ export default function ReflectionPanel({ questionId }: { questionId: string }) 
     );
   }
 
-  const busy = isSaving || isDeleting || isTranscribing;
+  const controlsBusy = isSaving || isDeleting || isTranscribing;
+  const busy = controlsBusy || recorderPhase !== "idle";
 
   return (
     <section
@@ -234,7 +520,7 @@ export default function ReflectionPanel({ questionId }: { questionId: string }) 
             语音反思
           </p>
           <p className="mt-1 text-xs leading-5 text-slate-500">
-            上传一段音频转成文字，再自行修改。音频只在本次转写请求中使用，不保存。
+            点击开始录音（可暂停、重录），或上传已有音频转成文字，再自行修改。音频只在本次转写请求中使用，不保存。
           </p>
         </div>
         {reflection && (
@@ -242,6 +528,128 @@ export default function ReflectionPanel({ questionId }: { questionId: string }) 
             已保存 · {formatDate(reflection.updated_at)}
           </span>
         )}
+      </div>
+
+      <div className="mt-4 rounded-md border border-slate-200 bg-white p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="flex items-center gap-2 text-xs font-medium text-slate-700">
+            <Mic className="size-3.5 text-teal-700" aria-hidden="true" />
+            直接录音
+          </p>
+          {(recorderPhase === "recording" || recorderPhase === "paused") && (
+            <span
+              role="timer"
+              aria-label={`已录制 ${formatRecordingDuration(recordingSeconds)}`}
+              className="font-mono text-base font-semibold tabular-nums text-teal-800"
+            >
+              {formatRecordingDuration(recordingSeconds)}
+            </span>
+          )}
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {recorderPhase === "idle" && (
+            <button
+              type="button"
+              onClick={() => void beginRecording()}
+              disabled={controlsBusy}
+              className="inline-flex items-center gap-1.5 rounded-md bg-teal-700 px-3 py-2 text-sm font-medium text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Mic className="size-4" aria-hidden="true" />
+              开始录音
+            </button>
+          )}
+
+          {recorderPhase === "requesting" && (
+            <button
+              type="button"
+              disabled
+              className="inline-flex items-center gap-1.5 rounded-md bg-teal-700 px-3 py-2 text-sm font-medium text-white opacity-60"
+            >
+              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+              等待麦克风权限…
+            </button>
+          )}
+
+          {recorderPhase === "recording" && (
+            <>
+              <button
+                type="button"
+                onClick={handlePauseRecording}
+                disabled={controlsBusy}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Pause className="size-4" aria-hidden="true" />
+                暂停
+              </button>
+              <button
+                type="button"
+                onClick={handleStopRecording}
+                disabled={controlsBusy}
+                className="inline-flex items-center gap-1.5 rounded-md border border-teal-700 bg-white px-3 py-2 text-sm font-medium text-teal-800 transition hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Square className="size-4" aria-hidden="true" />
+                停止并转写
+              </button>
+              <button
+                type="button"
+                onClick={handleReRecord}
+                disabled={controlsBusy}
+                className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-3 py-2 text-sm font-medium text-amber-800 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RotateCcw className="size-4" aria-hidden="true" />
+                重录
+              </button>
+            </>
+          )}
+
+          {recorderPhase === "paused" && (
+            <>
+              <button
+                type="button"
+                onClick={handleResumeRecording}
+                disabled={controlsBusy}
+                className="inline-flex items-center gap-1.5 rounded-md bg-teal-700 px-3 py-2 text-sm font-medium text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Play className="size-4" aria-hidden="true" />
+                继续录音
+              </button>
+              <button
+                type="button"
+                onClick={handleStopRecording}
+                disabled={controlsBusy}
+                className="inline-flex items-center gap-1.5 rounded-md border border-teal-700 bg-white px-3 py-2 text-sm font-medium text-teal-800 transition hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Square className="size-4" aria-hidden="true" />
+                停止并转写
+              </button>
+              <button
+                type="button"
+                onClick={handleReRecord}
+                disabled={controlsBusy}
+                className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-3 py-2 text-sm font-medium text-amber-800 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RotateCcw className="size-4" aria-hidden="true" />
+                重录
+              </button>
+            </>
+          )}
+
+          {recorderPhase === "stopping" && (
+            <button
+              type="button"
+              disabled
+              className="inline-flex items-center gap-1.5 rounded-md bg-teal-700 px-3 py-2 text-sm font-medium text-white opacity-60"
+            >
+              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+              正在准备转写…
+            </button>
+          )}
+        </div>
+
+        <p className="mt-2 text-xs leading-5 text-slate-500" role="status">
+          {recorderStatusText(recorderPhase)}
+        </p>
       </div>
 
       <div className="mt-4">
