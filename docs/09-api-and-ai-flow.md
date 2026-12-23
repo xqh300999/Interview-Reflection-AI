@@ -343,22 +343,53 @@ queued
 
 ### 4.13 重答
 
+已实现（D021），仅支持文字重答与用户填写的显式自评对比；不调用真实 LLM，不自动生成“AI 评分”。
+
+`GET /api/v1/questions/{question_id}/retries`
+
+返回活动问题的工作区：
+
+```json
+{
+  "question": {"id": "uuid", "question_text": "…", "question_type": "main", "severity": 4},
+  "group": {"id": "uuid", "group_no": 1, "title": "…"},
+  "session": {"id": "uuid", "title": "…"},
+  "original_answer_text": "…",
+  "retries": []
+}
+```
+
+- `retries` 按 `attempt_no` 升序；已保存的重答含 `id`、`question_id`、`attempt_no`、`answer_text`、`summary`、`audio_reference`、`comparison`、`created_at`、`updated_at`。
+- 问题或所属问题组已软删除时返回 404；恢复后原重答仍可见。接口不改写原 `Answer`。
+
 `POST /api/v1/questions/{question_id}/retries`
 
 请求：
 
 ```json
 {
-  "audio_media_id": "uuid",
-  "answer_text": null
+  "answer_text": "第二次回答……",
+  "summary": "可选的本次重答摘要"
 }
 ```
 
-响应：
+- `answer_text` 必填，去除首尾空白后 1–50000 字符；`summary` 可选，最长 500 字符。问题不存在或已软删除返回 404，校验失败返回 422。
+- 服务端按该问题现有最大 `attempt_no` 加一分配序号，成功返回 201 和新重答；并发唯一键冲突返回 409。本接口不提交对比结论。
 
-- 保存第 N 次重答。
-- 生成与上一次回答的对比。
-- 返回结论、证据和边界三个维度的变化。
+`PATCH /api/v1/questions/{question_id}/retries/{retry_id}/comparison`
+
+请求（三个维度都必须提交；下图仅示意）：
+
+```json
+{
+  "conclusion": {"assessment": "better", "note": "结论更直接", "helpful": true},
+  "evidence": {"assessment": "same", "note": "", "helpful": false},
+  "boundary": {"assessment": "better", "note": "补充了取舍", "helpful": true}
+}
+```
+
+- `assessment` 只允许 `better`、`same`、`worse`；`note` 最长 500 字符；`helpful=true` 时必须写明具体变化，否则 422。成功返回更新后的重答，重答不存在、跨问题或不可见时返回 404。
+- 这是用户对照原回答或上一次重答填写的自评，不是系统自动语义判断。前端 `/review/[questionId]` 提供重答与三维度对比表单，并可从 `/review` 进入；重答后通过 `POST /api/v1/questions/{question_id}/review` 更新掌握状态，不新增另一套状态。
 
 ### 4.14 复习任务
 
@@ -384,7 +415,7 @@ queued
 - `result` 必填；`self_rating` 可选，范围 1–5，且只允许随 `completed` 提交，否则 422。未知或已删除的问题返回 404；活动问题还没有任务时按需补建一条再应用本次更新。
 - `completed` 记录 `last_reviewed_at`、将 `due_at` 设为一天后，并写入当次 `last_self_rating`；`skipped` 记录 `last_reviewed_at`、将 `due_at` 设为一天后并清空上次自评；`pending` 把 `due_at` 设回当前时刻，保留上次复习时间与自评。`interval_days` 固定为 1，不做递增调度。
 - 成功返回带来源摘要的复习任务。导入新问题自动创建 `pending` 任务；迁移为既有问题回填。软删除的问题组或问题暂时不出现在队列，恢复后原任务与状态仍保留。
-- 当前不含重答、复习历史、跨场次重复主题或自适应间隔算法；首页“待复习问题”和“本周已掌握”由真实任务统计，`/review` 页可按状态与问题类型筛选、随机抽一道待复习题并标记状态。
+- 复习任务本身不含复习历史、跨场次重复主题或自适应间隔算法；首页“待复习问题”和“本周已掌握”由真实任务统计，`/review` 页可按状态与问题类型筛选、随机抽一道待复习题、标记状态并进入文字重答工作区；重答与三维度自评见 4.13（D021）。
 
 ### 4.15 成本与调用记录
 

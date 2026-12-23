@@ -259,15 +259,18 @@ erDiagram
 | id | UUID | 主键 |
 | question_id | UUID | 所属问题 |
 | attempt_no | integer | 第几次重答 |
-| audio_reference | text | 私有录音引用，可空 |
-| answer_text | text | 重答转写 |
-| summary | text | 重答摘要 |
-| comparison | jsonb | 与上次回答的结构化对比 |
+| audio_reference | text | 私有录音引用，可空；当前仅预留，不写入 |
+| answer_text | text | 重答内容，必填；去除首尾空白后 1–50000 字符 |
+| summary | text | 重答摘要，可空；最长 500 字符 |
+| comparison | jsonb | 可空的用户自评对比；结论、证据、边界三个维度均有值后才视为已填写 |
 | created_at | timestamptz | 创建时间 |
+| updated_at | timestamptz | 更新时间 |
 
 约束：
 
-- 同一问题的 `attempt_no` 唯一。
+- `question_id` 外键级联到问题并建索引；同一问题的 `attempt_no` 唯一。服务端按现有最大序号加一分配，并发冲突返回 409，原 `Answer` 不改写。
+- `comparison` 由用户显式提交，不自动生成。每个维度含 `assessment`（`better`、`same`、`worse`）、可空 `note`（最长 500 字符）和 `helpful`；`helpful=true` 时必须写明具体变化。空对比不伪装成已完成分析。
+- 问题或所属组软删除时不返回重答，恢复后重答仍按序号可见。当前没有重答删除、历史对比编辑、多次评估轨迹、语音重答或自动语义评分。
 
 ### 3.13 ReviewTask
 

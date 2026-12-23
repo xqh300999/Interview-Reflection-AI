@@ -3,7 +3,7 @@
 - 更新时间：2026-12-23
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组与单题软删除/恢复、场次 Markdown 导出、待复习队列最小版已闭环，课程两周 MVP 进行中
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组与单题软删除/恢复、场次 Markdown 导出、待复习队列最小版、文字重答与用户自评对比已闭环，课程两周 MVP 进行中
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 1. 新聊天启动
@@ -103,7 +103,23 @@
 - 本轮边界：没有实现重答、`RetryAnswer`、跨场次重复主题、复查历史、自适应间隔、通知、真实 LLM/ASR 或付费调用。未读取私有参考样本、未调用真实付费模型、未 push 或创建 PR/Release。
 - Git：功能提交 `8035471`（`feat: add persisted review queue workflow`）；随后文档同步提交使 `feat/project-scaffold` 领先 `origin/feat/project-scaffold` 10 个提交；未推送。
 
-## 8. 本地运行与复核
+## 8. 2026-12-23 已完成的文字重答与用户自评对比闭环
+
+范围选择依据 D021：补齐 FR-07 的文字重答与对比最小路径；不接真实 LLM/ASR，不伪造自动质量评分，也不改已有原回答。
+
+- 数据模型：新增 `RetryAnswer`（问题级联删除、`(question_id, attempt_no)` 唯一、`answer_text` 必填、`summary`/`audio_reference`/`comparison` 可空、含 `created_at`/`updated_at`），并在 `Question.retry_answers` 暴露关系；Alembic 迁移 `e4b8c1d5f2a6` 从 `d2a7e5b91c44` 升级。`audio_reference` 仅为语音能力预留，当前没有音频上传或 ASR。
+- API：`GET /api/v1/questions/{question_id}/retries` 返回活动问题的工作区（问题/问题组/场次摘要、原回答文本、按 `attempt_no` 升序的重答）；`POST .../retries` 用 `answer_text`（trim 后 1–50000 字符）和可选 `summary`（≤500）保存下一条重答并返回 201；`PATCH .../retries/{retry_id}/comparison` 保存结论、证据、边界三维度，每项含 `assessment`（`better`/`same`/`worse`）、`note`、`helpful`，`helpful=true` 时 `note` 必填，成功返回更新后的重答。问题或所属组已软删除时 404，缺维度或非法值 422；原 `Answer` 不改写。
+- 前端：新增 `/review/[questionId]` 重答工作区，保留原回答并可逐次切换重答；先保存重答，再填写“结论 / 证据 / 边界与取舍”三维度并勾选“比基准更有帮助”；页面明确说明这是用户自评，不是自动 AI 评分，并提供返回 `/review` 更新掌握状态的入口；`/review` 的每个任务卡有“重答并对比”链接。
+- 开发库：`backend/runtime/dev.db` 已从 `d2a7e5b91c44` 升级到 `e4b8c1d5f2a6`。升级前后仍为 2 个场次、60 个问题组、79 个问题、78 个回答、218 条原始发言，79 条复习任务保留，`retry_answers` 当前 0 条；`integrity_check=ok`，外键检查 0 项。迁移前保留忽略的本地备份 `backend/runtime/dev.db.pre-e4b8c1d5f2a6.bak`。
+- 后端验证：在 `E:\软件工程-ai面试\backend` 执行 `.\.venv\Scripts\python.exe -m pytest -q`，结果 **40 passed, 2 warnings**（既有的 Starlette/httpx 弃用和 pytest 缓存访问警告）；执行 `.\.venv\Scripts\python.exe -m ruff check app tests`，结果 **All checks passed!**。
+- 真实 HTTP 验收：复制已迁移的 `dev.db` 到临时 `backend/runtime/e2e_retry.db`，在 8001 端口启动独立后端。验证 `GET` 空工作区 → 保存第 1 次文字重答 → `PATCH` 三维度对比 → 保存第 2 次重答 → 再读工作区有 2 条且对比已持久化；缺失维度返回 422，来源 `http://localhost:3000` 的跨域请求得到允许头。第一次验收脚本因 PowerShell 数组包装导致问题 id 被拼接而返回 422；改用直接标量后通过。验收后已停掉 8001 并删除临时库。
+- 预览检查：真实 8000 后端和 3000 前端启动后，`GET /api/v1/health`、`/review`、一个待复习问题的 `/api/v1/questions/{id}/retries` 和 `/review/{question_id}` 均返回 200；检查后两个预览进程已停止。
+- 前端验证：在 `E:\软件工程-ai面试\frontend` 使用交接中的 Node 执行 `eslint .` 通过；执行 `next build` 成功（Next.js 16.4.6，TypeScript 通过，7 个页面生成，含动态路由 `/review/[questionId]`）。
+- 未验证：真实浏览器点击重答和对比未执行（本轮 CUA `getApp('MSEdge')` 再次超时）；前端证据为 lint、build、类型检查和 HTTP 200，不等同于浏览器 E2E；Docker、PostgreSQL 仍未验证。
+- 本轮边界：没有实现自动语义对比/评分、语音重答、重答删除、历史对比编辑、多次评估轨迹、复习历史或自适应间隔；未读取私有参考样本、未调用真实付费模型、未 push 或创建 PR/Release。
+- Git：功能提交 `cf986fa`（`feat: add retry answers and self comparison`）；文档同步提交完成后更新本行，尚未推送。
+
+## 9. 本地运行与复核
 
 后端（PowerShell，工作目录 `E:\软件工程-ai面试\backend`）：
 
@@ -127,15 +143,15 @@ $node = 'C:\Users\MR\.dsh\dsh-runtimes\dsh-next-primary-runtime\dependencies\nod
 
 验证写入功能时优先复制 `backend/runtime/dev.db` 到临时文件并给新进程设置独立的 `DATABASE_URL`，不要用临时验收请求污染开发库；验收结束删除自己创建的副本。不要删除、覆盖或重置现有 `dev.db`。
 
-## 9. 下一步与需要决策的点
+## 10. 下一步与需要决策的点
 
-1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）和待复习队列最小闭环（D020）均已闭环。后续可在“整场软删除”“编辑历史/更多字段编辑”、复习闭环的下一片（重答/复习历史/跨场次弱点）和转向其他 P0 之间选一个；整场删除仍不得直接做成硬删除。
-2. 剩余 P0 仍包括真实 LLM Provider、结构化输出校验、单场 token/耗时/成本记录、语音反思与转写、重答与前后对比、自动评估脚本和 Docker 验证。待复习队列目前只有持久化任务、筛选、随机抽题和状态/自评；重答、复习历史、自适应间隔和跨场次汇总未完成。数据删除与导出只完成活动问题卡 Markdown 导出；整场删除、永久擦除、全量/JSON/原始转写导出尚未实现。
+1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）和文字重答/用户自评对比（D021）均已闭环。后续可在“整场软删除”“编辑历史/更多字段编辑”、复习闭环的下一片（复习历史/跨场次弱点/自动对比）和转向其他 P0 之间选一个；整场删除仍不得直接做成硬删除。
+2. 剩余 P0 仍包括真实 LLM Provider、结构化输出校验、单场 token/耗时/成本记录、语音反思与转写、自动语义对比（文字重答与用户自评基础版已完成）、自动评估脚本和 Docker 验证。待复习队列已有持久化任务、筛选、随机抽题、状态/自评和重答入口；复习历史、自适应间隔和跨场次汇总未完成。数据删除与导出只完成活动问题卡 Markdown 导出；整场删除、永久擦除、全量/JSON/原始转写导出尚未实现。
 3. 真实 LLM/ASR 需用户确认供应商、API Key、预算与单场调用上限；未确认前继续使用 Mock，不产生费用。
 4. 自动浏览器 E2E 需要可用的桌面访问授权；本轮未完成，不能写成已验证。
 5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节，目前尚未达到；不能把问题卡编辑完成等同于整个 MVP 完成。
 
-## 10. 交接规则
+## 11. 交接规则
 
 - 每完成一个可验证小闭环，更新本文件、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`，并运行相关测试/构建。
 - 关键决策写 `docs/02-decision-log.md`；文档中的路径和阶段必须与当前磁盘、Git、测试一致，旧内容要核实、修正并保留决策来源，不能静默忽略。
