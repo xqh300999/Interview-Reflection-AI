@@ -473,7 +473,7 @@ queued
 
 尚未实现：
 
-整场永久擦除、跨场次/全库导出、导出导入恢复和保留期策略尚未实现。真正擦除时应清理：
+整场永久擦除、导出导入恢复和保留期策略尚未实现（全库只读备份见 4.18）。真正擦除时应清理：
 
 - 原始文本。
 - 录音和视频。
@@ -494,6 +494,18 @@ queued
 - `min_sessions` 默认 2，`limit` 默认 6；两者范围均为 1–20，非法值返回 422。`min_sessions=1` 可用于查看单场结果；默认只看至少出现在两个活动场次的代码。
 - 响应项为 `{code, label, question_count, session_count}`；`question_count` 是活动问题数，`session_count` 是包含该代码的不同活动场次数。结果按 `question_count` 降序、`session_count` 降序、`code` 升序排序。已知代码使用问题卡的 7 个中文标签，未知代码回退为代码本身。
 - 这是意图标签的跨场次频次汇总，不包含掌握度、复习任务状态、时间窗口或弱项诊断。前端 `/review` 页的“跨场次高频主题”区展示加载、错误、空数据和主题列表；失败时可手动重新统计。
+
+### 4.18 全库 JSON 备份导出
+
+已实现（D028）：
+
+`GET /api/v1/export?include_deleted=true|false`
+
+- 只读接口。`include_deleted` 默认 `true`，因此默认包含已软删除场次；传 `false` 只打包活动场次。每个被纳入的场次仍保留其已软删除的问题组/问题等子项，与单场 JSON 一致。
+- 200 返回 `application/json; charset=utf-8` 和 `Content-Disposition: attachment; filename="interview-reflection-export-<UTC 时间戳>.json"`。顶层字段为 `export_version`（当前 1）、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`。
+- `sessions` 按 `created_at` 倒序、同时间按 `id` 倒序；每项包含 `session`、`transcript_turns`、`question_groups`、`model_usages`，字段与单场 JSON 的对应字段一致。它包含原始发言、转写、软删除内容和模型调用统计，仅用于本地备份，不是公开分享格式。
+- 不修改数据库，不新增模型、迁移或依赖；没有导出导入恢复、永久擦除、保留期或加密，也不包含系统密钥或本机路径。
+- 首页“数据备份”区提供“导出全库 JSON 备份”和“仅活动场次”两个下载链接，并明确包含软删除范围和隐私边界。单场 Markdown/JSON 的既有语义不变。
 
 ## 5. AI 调用流程与预算
 
