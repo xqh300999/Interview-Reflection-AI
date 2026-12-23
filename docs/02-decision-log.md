@@ -497,3 +497,15 @@
 - 交互与状态机：开始录音后显示录音/暂停状态和计时，支持暂停、继续、停止并转写，以及放弃本次录音后重新录制；停止后把浏览器内存中的音频通过同一转写接口发送，结果只填入可编辑的“反思文字”。录音期间禁用保存、删除、上传和表单字段，避免状态交叉；离开面板、卸载组件或放弃录音时停止录音器并释放麦克风轨道。
 - 边界：录音 MIME 优先选择浏览器支持的 `audio/webm;codecs=opus`，并回退到 `audio/mp4`/`audio/ogg` 等浏览器实际支持的值；后端继续做类型、10MB 大小、空文件和预算校验。录音不写入数据库、不保存对象存储地址、不提供回放，也不记录音频或转写内容到日志。权限拒绝、找不到麦克风、浏览器不支持或停止后无数据时显示中文可操作错误，不调用 Provider；是否支持录音以运行时能力检测为准。
 - 验证（2026-12-23，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **86 passed, 3 warnings**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。在隔离 SQLite 副本上启动 8000/3000，用 headless Edge、CDP 真实点击和 Chrome fake media device 验证：页面加载时未申请麦克风，点击“开始录音”后 `getUserMedia` 调用数从 0 变为 1；计时从 00:00 到 00:01，暂停后保持 00:01，继续后到 00:02，重录后清零并重新计时且没有发送转写；停止后只发送 1 个 multipart POST（`reflection-recording-*.webm`，大于 1KB），stub 返回文本后填入可编辑 textarea。注入 `NotAllowedError` 时显示中文“未获得麦克风权限”，回到“开始录音”且没有“暂停”。未捕获异常 0、console error 0。E2E 使用独立副本与 stub，不调用真实 ASR、不保存音频，未写入开发库；未在真实物理麦克风上评估录音质量。未新增后端接口或迁移。
+
+## D034：记录并展示复习历史
+
+- 日期：2026-12-23
+- 状态：接受
+- 决策：补齐 P0 待复习队列“只保留最新状态”的缺口。新增 `ReviewEvent` 只追加事件表，每次成功调用 `POST /api/v1/questions/{question_id}/review`（包括自动创建首个任务的请求）都写入一条事件；新增只读 `GET /api/v1/review/history?limit=20`，返回最近的成功复习动作；在 `/review` 页展示最近历史。历史不替代现有 `ReviewTask`，不会改变到期时间、间隔或状态机。
+- 数据：`ReviewEvent` 保存 `question_id`（外键、随问题删除）、本次 `result`、实际 `self_rating`（仅 completed）、记录时的 `due_at` 与 `interval_days` 快照、`reviewed_at`。事件不复用/不覆盖；API 复用现有 question/group/session 三个响应 schema。仅成功的更新产生事件，404/422 不产生；因组/题/场次软删除被排除而按现有规则不显示，恢复后再显示。非法请求或删除操作不写历史。额度、时间单位与时间序列沿用现有 UTC 约定。
+- 查询：默认/最大 `limit` 分别 20/50，按 `reviewed_at` 倒序、`id` 倒序；返回最多 `limit` 条，不提供分页或编辑/删除历史。迁移只建新表，不伪造旧事件：开发库目前 0 个 `last_reviewed_at` 非空任务；从 D034 起记录，避免把无法确认的历史状态当成真实动作。
+- 原因：`ReviewTask.last_reviewed_at`、`last_self_rating` 和 `status` 只保存最后一次结果，连续做 completed→skipped→pending 后无法回看。独立事件表是后续间隔重复/效果评估的基础，且比给任务加 JSON 数组更易查询和迁移。
+- 影响：新增一个 Alembic 迁移、`ReviewEvent` 模型、`ReviewHistoryEntryResponse`、`GET /review/history` 和 `/review` 上的历史卡片；`ReviewQueue` 在成功更新后通知历史刷新。不引入定时任务、自动调难度、账号或同步。
+- 不纳入本轮：修改间隔算法、按题统计正确率/薄弱度、把重答纳入复习历史、历史删除/导出、历史回填、复习提醒。
+- 验证（2026-12-23，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **89 passed, 3 warnings in 19.44s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `backend/tests/test_review_history_api.py` 2 项，覆盖每次成功标记追加事件、completed/skipped/pending 的字段和顺序、limit 校验、未知或已删除的问题不写事件以及软删除过滤；`test_migrations.py` 增加 `f7dc23021300` 升降级与旧数据保留断言。隔离 SQLite 副本上用 headless Edge + CDP 验证：从 79 条任务、空历史开始，点击“标记已掌握”后同页出现 1 条历史、任务状态仍在且未整页刷新；同时历史 API 返回 1 条、completed 任务为 1 条。开发库备份后从 `d59b07b94084` 升级到 `f7dc23021300`，数据计数不变且 `integrity_check=ok`、外键违例 0。E2E 使用隔离副本与 stub，不调用 LLM/ASR，未保存音频。未验证大数据量分页、历史导出或删除、并发。

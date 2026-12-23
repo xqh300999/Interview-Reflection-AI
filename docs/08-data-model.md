@@ -36,6 +36,7 @@ erDiagram
     QUESTION ||--o{ REFLECTION : reflected_by
     QUESTION ||--o{ RETRY_ANSWER : retried_by
     QUESTION ||--o{ REVIEW_TASK : reviewed_by
+    QUESTION ||--o{ REVIEW_EVENT : logs
     DEFENSE_SESSION ||--o{ MODEL_USAGE : consumes
     PROJECT_PROFILE ||--o{ EVIDENCE_ITEM : contains
 ```
@@ -300,9 +301,27 @@ erDiagram
 
 - `question_id` 唯一并以外键级联到问题，每个问题最多一条复习任务；`status` 默认 `pending`，`interval_days` 默认 1，`due_at`、`created_at`、`updated_at` 有默认值。
 - 导入新问题时自动创建 `pending` 任务，迁移为既有问题回填；软删除的问题组或问题只从队列隐藏，不删除任务，恢复后原状态保留。
-- `completed` 记录 `last_reviewed_at` 并把 `due_at` 设为一天后，可写 1–5 的 `last_self_rating`；`skipped` 同样记录上次复习时间并把 `due_at` 设为一天后，同时清空上次自评；`pending` 只把 `due_at` 设为当前时刻，不覆盖上次复习时间和自评。当前不建多次评估历史，也不做间隔递增调度。
+- `completed` 记录 `last_reviewed_at` 并把 `due_at` 设为一天后，可写 1–5 的 `last_self_rating`；`skipped` 同样记录上次复习时间并把 `due_at` 设为一天后，同时清空上次自评；`pending` 只把 `due_at` 设为当前时刻，不覆盖上次复习时间和自评。每次成功更新的只追加轨迹见 3.14 `ReviewEvent`；仍不做间隔递增调度。
 
-### 3.14 EvidenceItem
+### 3.14 ReviewEvent
+
+只追加的复习动作历史，不替代 `ReviewTask` 的当前状态。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | UUID | 主键 |
+| question_id | UUID | 所属问题，外键随问题级联删除 |
+| result | varchar(30) | pending、completed、skipped |
+| self_rating | integer | 当次“已掌握”自评，1 到 5，仅 completed 非空 |
+| due_at | timestamptz | 记录时本次任务的到期时间快照 |
+| interval_days | integer | 记录时的复习间隔快照 |
+| reviewed_at | timestamptz | 记录该次动作的 UTC 时间，带索引 |
+
+- 每次成功的 `POST /api/v1/questions/{question_id}/review`（含自动补建首个任务）插入一条新事件，不覆盖旧事件；404/422 不写。
+- `GET /api/v1/review/history?limit=20` 默认 20、范围 1–50，按 `reviewed_at` 倒序、`id` 倒序，返回复用 question/group/session 摘要的条目。
+- 事件与问题/组/场次的可见性保持一致：父级软删除时隐藏，恢复后仍可见；没有历史回填，不包含重答事件。D034 未把历史纳入单场/全库 JSON 导出。
+
+### 3.15 EvidenceItem
 
 用户项目中的证据材料，用于回答和重答。
 
@@ -318,7 +337,7 @@ erDiagram
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
 
-### 3.15 ModelUsage
+### 3.16 ModelUsage
 
 记录模型调用和成本。
 
@@ -344,7 +363,7 @@ erDiagram
 
 实现说明（2026-12-23，D023；D029、D032 更新）：`session_id` 随场次硬删除级联；可空的 `session_id` 让尚未创建场次的导入失败也能留痕。SQLite 当前实现使用 `numeric(12,6)` 保存费用，默认 `0`，状态为 `success` 或 `failed`，失败信息可空。每次成功导入只写一条提取记录：默认 `provider="mock"`、`model_name="mock-rule-v1"` 使用启发式 token；当 `LLM_PROVIDER=bailian` 时，D029 的真实 provider 按百炼返回的实际 prompt/completion tokens 和本地配置单价（本轮 2 / 8 元每百万）计算 `estimated_cost`，并记录 provider、模型和延迟。模型输出非法、超时或 HTTP 失败返回 502，不写半成品场次；D032 起，已经进入 Provider 调用后的提取/ASR 失败写一条 `status="failed"` 的 `ModelUsage`（0 tokens、0 估算费用、可读错误、耗时；导入失败 `session_id=NULL`，ASR 失败关联当前场次）。未发起调用的缺失密钥、音频校验失败和预算 429 不记录。迁移 `d59b07b94084` 将 `session_id` 放宽为可空。不保存输入正文、提示词、模型原始输出或密钥。D027 的预算字段在 `DefenseSession.budget_limit`，它只是已记录调用估算费用合计的观测阈值，不是供应商账单，也不是调用前硬拦截。
 
-### 3.16 MediaAsset
+### 3.17 MediaAsset
 
 保存音频、视频或反思录音的元数据，实际文件放在私有对象存储。
 
@@ -363,7 +382,7 @@ erDiagram
 | created_at | timestamptz | 创建时间 |
 | deleted_at | timestamptz | 删除时间，可空 |
 
-### 3.17 ProcessingJob
+### 3.18 ProcessingJob
 
 保存转写、问题提取、问题分析和导出等异步任务状态。
 
@@ -391,7 +410,7 @@ erDiagram
 
 - `idempotency_key` 唯一。
 
-### 3.18 TranscriptCorrection
+### 3.19 TranscriptCorrection
 
 保存 AI 或用户对原始转写的修正建议和确认结果。
 
@@ -410,7 +429,7 @@ erDiagram
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
 
-### 3.19 跨场次高频主题响应（无独立表，D026）
+### 3.20 跨场次高频主题响应（无独立表，D026）
 
 跨场次高频主题不是持久化实体，也不新增数据表。当前直接读取 `Question.intent_codes`，只统计场次、问题组和问题均未软删除的数据；每个问题对同一意图代码至多计一次。该字段当前是问题卡上的标签列表；`IntentLabel` / `QuestionIntent` 仍是更完整的标签规范化设计，不在本切片范围内。
 
@@ -482,6 +501,8 @@ pending
 → completed
 或 skipped
 ```
+
+每次成功提交状态（包括 `completed`、`skipped`、`pending`）都向 `review_events` 追加当次结果、自评快照、到期时间与间隔，供 `/review` 的“最近复习记录”追溯；当前任务的 `last_reviewed_at`、`last_self_rating` 仍只表示最后一次结果（D034）。
 
 ## 6. 数据保留与隐私
 
