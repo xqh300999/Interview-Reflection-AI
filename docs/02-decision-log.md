@@ -509,3 +509,15 @@
 - 影响：新增一个 Alembic 迁移、`ReviewEvent` 模型、`ReviewHistoryEntryResponse`、`GET /review/history` 和 `/review` 上的历史卡片；`ReviewQueue` 在成功更新后通知历史刷新。不引入定时任务、自动调难度、账号或同步。
 - 不纳入本轮：修改间隔算法、按题统计正确率/薄弱度、把重答纳入复习历史、历史删除/导出、历史回填、复习提醒。
 - 验证（2026-12-23，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **89 passed, 3 warnings in 19.44s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `backend/tests/test_review_history_api.py` 2 项，覆盖每次成功标记追加事件、completed/skipped/pending 的字段和顺序、limit 校验、未知或已删除的问题不写事件以及软删除过滤；`test_migrations.py` 增加 `f7dc23021300` 升降级与旧数据保留断言。隔离 SQLite 副本上用 headless Edge + CDP 验证：从 79 条任务、空历史开始，点击“标记已掌握”后同页出现 1 条历史、任务状态仍在且未整页刷新；同时历史 API 返回 1 条、completed 任务为 1 条。开发库备份后从 `d59b07b94084` 升级到 `f7dc23021300`，数据计数不变且 `integrity_check=ok`、外键违例 0。E2E 使用隔离副本与 stub，不调用 LLM/ASR，未保存音频。未验证大数据量分页、历史导出或删除、并发。
+
+## D035：修复 Docker 启动路径并排除构建上下文中的本地敏感文件
+
+- 日期：2026-12-23
+- 状态：接受
+- 问题：`infra/docker-compose.yml` 文档的启动方式直接运行 API 镜像，但旧 `backend/Dockerfile` 没有复制 `alembic.ini`/`alembic/`，也没有在启动前迁移；全新的 PostgreSQL 因而没有业务表。Next 的 `NEXT_PUBLIC_API_URL` 在构建时内联，旧 compose 只在运行时传递，覆盖会被忽略（当前回退值恰好是 localhost）。后端 `.dockerignore` 也未排除 `.env`、运行时数据库目录和本地密钥文件，后端曾明确依赖本地 `.env`。
+- 决策：后端镜像显式复制 Alembic 配置与迁移，增加 `/usr/local/bin/docker-entrypoint.sh` 先执行 `alembic upgrade head` 再 `exec` uvicorn；只对数据库暂时不可用的迁移失败做有上限的重试，重试耗尽或真实迁移错误以非零退出。compose 等后端健康检查通过后再启动 web；前端以 Docker build arg 注入 `NEXT_PUBLIC_API_URL`，运行时变量不能代替构建时值。
+- 构建上下文：`.dockerignore` 排除 `.env*`（保留 `.env.example`）、`*.enc`、运行时数据和缓存，前端排除 `runtime` 与本地环境文件，避免把本地开发密钥、浏览器配置或数据库副本送进构建上下文。默认仍用 Mock Provider；不把真实密钥写入镜像或 compose 文件，不增加新的服务或云依赖。
+- 范围：属于课程 MVP 的“能通过 Docker 启动”交付前置工作；不会把没有任何容器引擎时的静态检查说成容器已启动。可行时用项目内的临时 PostgreSQL 实例验证迁移与 API 启动，Docker/PG 的最终容器验证仍需容器引擎。
+- 验证（2026-12-23，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **93 passed, 3 warnings in 26.50s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `backend/tests/test_deployment_artifacts.py` 4 项，覆盖迁移文件与启动顺序、compose 的健康依赖与构建参数、前端构建期内联和 `.dockerignore` 排除项。
+- 入口验证：在隔离空 SQLite 库上运行真实的 `docker-entrypoint.sh`：先以 `alembic upgrade head` 从空库迁到 `f7dc23021300 (head)`，再执行传入命令，输出 `entrypoint-real-ok` 且退出码为 0。验证时用项目 venv 的 Alembic 控制台入口（本轮重装该入口已修复其静默退出），没有修改运行应用代码绕过启动脚本。
+- 未验证与边界：本机没有 Docker 引擎，未构建镜像、未启动三服务容器，也未验证迁移暂时失败后的重试等待时间；SQLite 入口验证不等于 PostgreSQL 或 Docker 容器启动成功。未改动开发库，未新增 LLM/ASR 调用，未读取私有样本，未 push。功能提交 `8bbedde`。

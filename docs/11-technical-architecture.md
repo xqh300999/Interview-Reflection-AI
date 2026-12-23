@@ -329,6 +329,12 @@ MAX_MODEL_COST_PER_SESSION
 5. 转写校对和 AI 修正建议。
 6. Docker 部署、测试和演示。
 
+### Docker 启动约定（D035）
+
+- `backend/Dockerfile` 复制 Alembic 配置、迁移和 `docker-entrypoint.sh`；入口脚本先执行 `alembic upgrade head`，成功后才 `exec` 容器命令。默认迁移最多重试 30 次、每次间隔 2 秒，可由 `DB_MIGRATION_MAX_ATTEMPTS`、`DB_MIGRATION_RETRY_SECONDS` 调整。
+- `infra/docker-compose.yml` 以 PostgreSQL 健康为 API 的前置条件，以 `/api/v1/health` 健康为 Web 的前置条件；前端镜像通过 `NEXT_PUBLIC_API_URL` build arg 在构建期注入 API 地址。前后端 `.dockerignore` 排除本地 `.env*`、`*.enc` 和 `runtime`。
+- 本机没有 Docker 引擎，尚未完成镜像构建、三服务容器启动和 PostgreSQL 验证。隔离 SQLite 空库上的真实 Alembic 入口验证只覆盖迁移顺序，不等于容器已启动或 PostgreSQL 迁移成功。
+
 ## 15. 首版不采用的方案
 
 - 微服务拆分。
@@ -345,7 +351,7 @@ MAX_MODEL_COST_PER_SESSION
 - 任务轮询在任务量增大后需要升级。
 - 当前只支持单用户或简单账户。
 - 初始评估集只有少量样本。
-- 真实 ASR 和模型成本尚未完成实测。
+- 真实 ASR 单价、供应商账单对账和跨场次成本看板尚未完成。
 
 ## 17. 技术选择标准
 
