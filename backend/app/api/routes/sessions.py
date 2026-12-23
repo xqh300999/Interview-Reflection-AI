@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from decimal import Decimal
+from time import perf_counter
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -38,7 +39,7 @@ from app.services.model_budget import (
     get_total_estimated_cost,
     model_budget_block_reason,
 )
-from app.services.model_usage import build_extraction_usage
+from app.services.model_usage import build_extraction_usage, build_failed_usage
 from app.services.session_export import render_session_json, render_session_markdown
 from app.services.transcript_parser import count_question_turns, parse_transcript
 
@@ -133,8 +134,24 @@ async def import_session(
         ) from exc
 
     try:
-        extraction = await build_question_extractor(settings).extract(turns)
+        extractor = build_question_extractor(settings)
     except QuestionExtractionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    started_at = perf_counter()
+    try:
+        extraction = await extractor.extract(turns)
+    except QuestionExtractionError as exc:
+        db.add(
+            build_failed_usage(
+                task_type="extraction",
+                provider=getattr(extractor, "provider_name", settings.llm_provider),
+                model_name=getattr(extractor, "model_name", settings.llm_model),
+                latency_ms=round((perf_counter() - started_at) * 1000),
+                error_message=str(exc),
+            )
+        )
+        await db.commit()
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     drafts = extraction.groups
     if not drafts:

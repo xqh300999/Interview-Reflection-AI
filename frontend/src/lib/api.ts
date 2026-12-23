@@ -85,6 +85,7 @@ export type SessionListItem = Omit<SessionResponse, "question_groups">;
 
 export type ModelUsageRecord = {
   id: string;
+  session_id: string | null;
   task_type: string;
   provider: string;
   model_name: string;
@@ -115,6 +116,11 @@ export type SessionUsageResponse = {
   next_model_call_allowed: boolean;
   next_model_call_block_reason: string | null;
   calls: ModelUsageRecord[];
+};
+
+export type ModelUsageFailureListResponse = {
+  total: number;
+  failures: ModelUsageRecord[];
 };
 
 export type ReviewStatus = "pending" | "completed" | "skipped";
@@ -309,6 +315,21 @@ export async function getSessionUsage(
   }
 
   return response.json() as Promise<SessionUsageResponse>;
+}
+
+export async function getModelUsageFailures(
+  limit = 5,
+): Promise<ModelUsageFailureListResponse> {
+  const response = await fetch(
+    `${apiBaseUrl}/model-usage/failures?limit=${limit}`,
+    { cache: "no-store" },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "获取模型调用失败记录失败"));
+  }
+
+  return response.json() as Promise<ModelUsageFailureListResponse>;
 }
 
 export async function updateSessionBudget(

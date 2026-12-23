@@ -1,4 +1,5 @@
 import mimetypes
+from time import perf_counter
 from typing import Annotated
 from uuid import UUID
 
@@ -19,7 +20,7 @@ from app.services.model_budget import (
     ModelBudgetExceeded,
     ensure_model_call_allowed,
 )
-from app.services.model_usage import build_asr_usage
+from app.services.model_usage import build_asr_usage, build_failed_usage
 
 router = APIRouter()
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
@@ -190,8 +191,25 @@ async def transcribe_reflection(
         ) from exc
 
     try:
-        result = await build_transcriber(settings).transcribe(audio_bytes, media_type)
+        transcriber = build_transcriber(settings)
     except AudioTranscriptionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    started_at = perf_counter()
+    try:
+        result = await transcriber.transcribe(audio_bytes, media_type)
+    except AudioTranscriptionError as exc:
+        db.add(
+            build_failed_usage(
+                session_id=session_id,
+                task_type="asr_transcription",
+                provider=getattr(transcriber, "provider_name", "bailian"),
+                model_name=getattr(transcriber, "model_name", settings.asr_model),
+                latency_ms=round((perf_counter() - started_at) * 1000),
+                error_message=str(exc),
+            )
+        )
+        await db.commit()
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     usage = build_asr_usage(result)
     usage.session_id = session_id

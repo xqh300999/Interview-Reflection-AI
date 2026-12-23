@@ -11,7 +11,8 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "44f77705f015"
 EDIT_METADATA_REVISION = "8d3f6a2b7c10"
 GROUP_SOFT_DELETE_REVISION = "b7e2c4d9a1f3"
-HEAD_REVISION = "b97021ef319e"
+BUDGET_REVISION = "b97021ef319e"
+HEAD_REVISION = "d59b07b94084"
 TABLES = [
     "defense_sessions",
     "question_groups",
@@ -205,6 +206,12 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
             "error_message",
             "created_at",
         } <= usage_columns
+        usage_session_column = next(
+            column
+            for column in inspector.get_columns("model_usages")
+            if column["name"] == "session_id"
+        )
+        assert usage_session_column["nullable"] is True
         assert inspector.has_table("reflections")
         reflection_columns = {
             column["name"] for column in inspector.get_columns("reflections")
@@ -481,6 +488,65 @@ def test_question_thread_migration_backfills_existing_linear_chains(
                 QUESTION_ID,
                 CHILD_QUESTION_IDS[0],
             ]
+    finally:
+        sync_engine.dispose()
+        get_settings.cache_clear()
+
+
+def test_model_usage_failure_migration_and_downgrade(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database_path = tmp_path / "model-usage-failure-migration.db"
+    config = _alembic_config(database_path, monkeypatch)
+    sync_engine = create_engine(f"sqlite+pysqlite:///{database_path.as_posix()}")
+
+    try:
+        command.upgrade(config, BUDGET_REVISION)
+        command.upgrade(config, "head")
+        with sync_engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO model_usages
+                        (id, session_id, task_type, provider, model_name,
+                         input_tokens, output_tokens, estimated_cost, latency_ms,
+                         status, error_message, created_at)
+                    VALUES
+                        (:id, NULL, 'extraction', 'bailian',
+                         'deepseek-v4.1-flash-1214', 0, 0, 0, 12,
+                         'failed', '测试失败', '2026-12-23 10:00:00')
+                    """
+                ),
+                {"id": "00000000000000000000000000000008"},
+            )
+
+        with sync_engine.connect() as connection:
+            assert connection.execute(
+                text("SELECT COUNT(*) FROM model_usages")
+            ).scalar_one() == 1
+            session_column = next(
+                column
+                for column in inspect(connection).get_columns("model_usages")
+                if column["name"] == "session_id"
+            )
+            assert session_column["nullable"] is True
+
+        sync_engine.dispose()
+        command.downgrade(config, BUDGET_REVISION)
+
+        with sync_engine.connect() as connection:
+            assert connection.execute(
+                text("SELECT COUNT(*) FROM model_usages")
+            ).scalar_one() == 0
+            session_column = next(
+                column
+                for column in inspect(connection).get_columns("model_usages")
+                if column["name"] == "session_id"
+            )
+            assert session_column["nullable"] is False
+
+        command.upgrade(config, "head")
     finally:
         sync_engine.dispose()
         get_settings.cache_clear()

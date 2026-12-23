@@ -12,6 +12,7 @@ import { SystemHealth } from "@/components/system-health";
 import { RecentSessions } from "@/components/recent-sessions";
 import { ReviewMetrics } from "@/components/review-metrics";
 import { DeletedSessions } from "@/components/deleted-sessions";
+import { ModelFailurePanel } from "@/components/model-failure-panel";
 
 export default function Home() {
   return (
@@ -100,6 +101,7 @@ export default function Home() {
                 </a>
               </div>
             </div>
+            <ModelFailurePanel />
             <Link
               href="/review"
               className="group flex items-center justify-between rounded-lg border border-slate-200 bg-white p-5 transition hover:border-teal-300"

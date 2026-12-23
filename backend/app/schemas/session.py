@@ -135,6 +135,7 @@ class ModelUsageResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    session_id: UUID | None
     task_type: str
     provider: str
     model_name: str
@@ -165,6 +166,11 @@ class SessionUsageResponse(BaseModel):
     next_model_call_allowed: bool
     next_model_call_block_reason: str | None
     calls: list[ModelUsageResponse]
+
+
+class ModelUsageFailureListResponse(BaseModel):
+    total: int
+    failures: list[ModelUsageResponse]
 
 
 class SessionBudgetUpdateRequest(BaseModel):

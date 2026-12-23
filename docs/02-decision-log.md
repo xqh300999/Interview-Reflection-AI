@@ -477,3 +477,14 @@
 - 记录口径：成功 ASR 调用以 `task_type="asr_transcription"` 写入 `ModelUsage`，provider/model/延迟来自实际结果，token 取上游 `usage`（缺失记 0），估算费用因没有用户确认的 ASR 单价而记 0。这样单场调用次数包含问题提取和语音转写；ASR 尚未计入真实费用。本轮仍不记录上游失败调用。
 - API：`GET /sessions/{id}/usage` 增加 `model_call_limit`、`model_cost_limit`、`total_demo_budget`、`total_demo_estimated_cost`、`next_model_call_allowed`、`next_model_call_block_reason`；现有 `budget_limit` 与 `budget_exceeded` 字段保留原语义。
 - 验证（2026-12-23）：新增 `backend/tests/test_model_budget_api.py` 6 项，并调整 `backend/tests/test_asr_provider.py` 断言上游 token 用量；全量后端 `82 passed, 3 warnings in 21.89s`，`ruff check app tests alembic` 通过。新增 `backend/app/services/model_budget.py`，导入和转写的 429 均在调用 Provider 前发生，全库费用检查包含已软删除场次；手动 `budget_limit` 两个字段保持原语义。前端 `SessionUsageResponse` 与调用统计组件显示下一次调用是否允许、硬上限和阻断原因，ESLint 无错误输出、`next build` 成功（Next.js 16.4.6，7 个页面）。开发库不需要迁移，Alembic `current`/`heads` 仍为 `b97021ef319e`，2 场次/60 组/79 题/78 答/218 转写/79 复习/0 重答/0 模型调用/0 反思，完整性检查通过、外键违例 0。未做独立 HTTP 预览或交互式浏览器点击，未新增付费调用，未读取私有样本、未 push。
+
+## D032：记录失败的模型调用，补齐失败调用的观测
+
+- 日期：2026-12-23
+- 状态：接受
+- 决策：补齐 FR-09 的“显示处理耗时和失败调用”。问题提取或 ASR 已经进入 provider 调用后抛出的用户可读错误，写入 `ModelUsage(status="failed")`；`ModelUsage.session_id` 改为可空，使尚未创建场次的导入失败也能保留一条全局失败记录。未配置密钥、音频为空/超限/格式不支持等尚未发起模型调用的前置错误不记录为模型失败。仍返回 502，仍不保存半成品场次或反思。
+- 记录口径：成功/失败沿用同一个 `ModelUsage` 表和计数；失败记录保留实际 `task_type`、provider、模型名、耗时、用户可读错误，`input_tokens`/`output_tokens`/`estimated_cost` 记为 0（失败时可能拿不到上游用量，不把未知当已发生费用）。错误信息只使用现有用户可读文案，不保存原始发言、提示词、音频、密钥或上游响应。ASR 失败还会关联当前场次，因此单场 `calls`、`failed_count` 和调用次数能显示它；其 0 费用不改变估算费用与硬预算合计。
+- 查询：新增 `GET /api/v1/model-usage/failures?limit=5`，返回 `{ total, failures }`；按 `created_at`、`id` 倒序，`limit` 允许 1–20。客户端可将没有场次的导入失败也展示出来；场次详情继续用原 usage 接口。
+- 影响：新增一个 Alembic 迁移（`model_usages.session_id` 可空，撤销迁移时先清理无场次的失败记录以保证旧约束可恢复），新增只读失败列表路由、响应 schema 和首页“最近模型调用失败”面板；导入/转写路由在已尝试 provider 的异常分支记录失败后再返回 502。
+- 不纳入本轮：真实供应商请求 ID、自动重试/幂等、失败账单对账、预付下一次费用、客户端取消、取消后的延迟保存、浏览器录音。
+- 验证（2026-12-23）：新增 `backend/tests/test_model_failure_observability.py` 3 项（导入提取失败全局记录且不创建场次、ASR 失败关联当前场次、全局列表倒序与 limit 校验），迁移测试新增成功升级/降级且降级清理无场次失败记录；更新旧预算测试与迁移 HEAD。后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **86 passed, 3 warnings in 16.41s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。开发库先备份为忽略文件 `backend/runtime/dev.db.pre-d59b07b94084.bak`，再从 `b97021ef319e` 升级到 `d59b07b94084`；仍为 2 场次/60 组/79 题/78 答/218 转写/79 复习/0 重答/0 模型调用/0 反思，`integrity_check=ok`、外键违例 0，`model_usages.session_id` 允许 NULL。未做独立 HTTP 预览或交互式浏览器验证，未新增付费调用，未读取私有样本、未 push。

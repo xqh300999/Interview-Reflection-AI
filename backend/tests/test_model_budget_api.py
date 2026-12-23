@@ -35,6 +35,9 @@ def _import_session(client: TestClient) -> tuple[str, str]:
 
 
 class _StubTranscriber:
+    provider_name = "bailian"
+    model_name = "qwen3-asr-flash"
+
     def __init__(
         self,
         *,
@@ -222,7 +225,7 @@ def test_successful_asr_call_records_tokens_and_zero_cost(
     assert Decimal(str(asr["estimated_cost"])) == Decimal("0.000000")
 
 
-def test_failed_asr_call_does_not_add_usage(
+def test_failed_asr_call_records_failed_usage(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -233,5 +236,20 @@ def test_failed_asr_call_does_not_add_usage(
     response = _transcribe(client, question_id)
     assert response.status_code == 502
     usage = client.get(f"/api/v1/sessions/{session_id}/usage").json()
-    assert usage["call_count"] == 1
-    assert usage["calls"][0]["task_type"] == "extraction"
+    assert usage["call_count"] == 2
+    assert usage["success_count"] == 1
+    assert usage["failed_count"] == 1
+    assert any(call["task_type"] == "extraction" for call in usage["calls"])
+    failed = next(
+        call
+        for call in usage["calls"]
+        if call["task_type"] == "asr_transcription"
+    )
+    assert failed["task_type"] == "asr_transcription"
+    assert failed["provider"] == "bailian"
+    assert failed["model_name"] == "qwen3-asr-flash"
+    assert failed["status"] == "failed"
+    assert failed["error_message"] == "语音识别服务暂时不可用。"
+    assert failed["input_tokens"] == 0
+    assert failed["output_tokens"] == 0
+    assert Decimal(str(failed["estimated_cost"])) == Decimal("0.000000")

@@ -1,5 +1,6 @@
 import json
 from decimal import ROUND_HALF_UP, Decimal
+from uuid import UUID
 
 from app.models.session import ModelUsage
 from app.providers.asr import TranscriptionResult
@@ -84,4 +85,30 @@ def build_asr_usage(result: TranscriptionResult) -> ModelUsage:
         ),
         latency_ms=max(0, result.latency_ms),
         status="success",
+    )
+
+
+def build_failed_usage(
+    *,
+    task_type: str,
+    provider: str,
+    model_name: str,
+    latency_ms: int,
+    error_message: str,
+    session_id: UUID | None = None,
+) -> ModelUsage:
+    return ModelUsage(
+        session_id=session_id,
+        task_type=task_type,
+        provider=provider,
+        model_name=model_name,
+        input_tokens=0,
+        output_tokens=0,
+        estimated_cost=Decimal("0").quantize(
+            COST_QUANTUM,
+            rounding=ROUND_HALF_UP,
+        ),
+        latency_ms=max(0, latency_ms),
+        status="failed",
+        error_message=error_message,
     )

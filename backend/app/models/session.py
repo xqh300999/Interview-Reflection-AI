@@ -293,10 +293,11 @@ class ModelUsage(Base):
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
-    session_id: Mapped[UUID] = mapped_column(
+    session_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("defense_sessions.id", ondelete="CASCADE"),
         index=True,
+        nullable=True,
     )
     task_type: Mapped[str] = mapped_column(String(50))
     provider: Mapped[str] = mapped_column(String(50))
@@ -315,4 +316,4 @@ class ModelUsage(Base):
         default=utc_now, server_default=func.now()
     )
 
-    session: Mapped[DefenseSession] = relationship(back_populates="model_usages")
+    session: Mapped[DefenseSession | None] = relationship(back_populates="model_usages")
