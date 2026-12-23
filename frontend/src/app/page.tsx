@@ -9,6 +9,7 @@ import {
 import { SystemHealth } from "@/components/system-health";
 import { RecentSessions } from "@/components/recent-sessions";
 import { ReviewMetrics } from "@/components/review-metrics";
+import { DeletedSessions } from "@/components/deleted-sessions";
 
 export default function Home() {
   return (
@@ -86,6 +87,8 @@ export default function Home() {
             </Link>
           </div>
         </section>
+
+        <DeletedSessions />
       </div>
     </main>
   );

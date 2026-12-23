@@ -11,7 +11,7 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "44f77705f015"
 EDIT_METADATA_REVISION = "8d3f6a2b7c10"
 GROUP_SOFT_DELETE_REVISION = "b7e2c4d9a1f3"
-HEAD_REVISION = "e4b8c1d5f2a6"
+HEAD_REVISION = "f5a1c3e7d9b2"
 TABLES = [
     "defense_sessions",
     "question_groups",
@@ -155,6 +155,10 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
         }
         assert "parent_question_id" in question_columns
         assert "deleted_at" in question_columns
+        session_columns = {
+            column["name"] for column in inspector.get_columns("defense_sessions")
+        }
+        assert "deleted_at" in session_columns
         assert inspector.has_table("review_tasks")
         review_columns = {
             column["name"] for column in inspector.get_columns("review_tasks")
@@ -202,6 +206,10 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
                 text("SELECT deleted_at FROM question_groups")
             ).scalar_one()
             assert deleted_at is None
+            session_deleted_at = connection.execute(
+                text("SELECT deleted_at FROM defense_sessions")
+            ).scalar_one()
+            assert session_deleted_at is None
             parent_question_id = connection.execute(
                 text(
                     "SELECT parent_question_id FROM questions WHERE id = :id"
@@ -283,6 +291,10 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
             column["name"] for column in inspector.get_columns("question_groups")
         }
         assert "deleted_at" in group_columns
+        session_columns = {
+            column["name"] for column in inspector.get_columns("defense_sessions")
+        }
+        assert "deleted_at" not in session_columns
 
         command.downgrade(config, EDIT_METADATA_REVISION)
         _assert_rows_preserved(sync_engine)
@@ -311,6 +323,9 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
         inspector.clear_cache()
         assert inspector.has_table("review_tasks")
         assert inspector.has_table("retry_answers")
+        assert "deleted_at" in {
+            column["name"] for column in inspector.get_columns("defense_sessions")
+        }
     finally:
         sync_engine.dispose()
         get_settings.cache_clear()

@@ -77,6 +77,7 @@ export type SessionResponse = {
   session_type: string;
   status: string;
   created_at: string;
+  deleted_at: string | null;
   question_groups: QuestionGroupResponse[];
 };
 
@@ -193,8 +194,11 @@ export async function importSession(
   return response.json() as Promise<SessionResponse>;
 }
 
-export async function getSessions(): Promise<SessionListItem[]> {
-  const response = await fetch(`${apiBaseUrl}/sessions`, {
+export async function getSessions(
+  includeDeleted = false,
+): Promise<SessionListItem[]> {
+  const query = includeDeleted ? "?include_deleted=true" : "";
+  const response = await fetch(`${apiBaseUrl}/sessions${query}`, {
     cache: "no-store",
   });
 
@@ -216,6 +220,36 @@ export async function getSession(
 
   if (!response.ok) {
     throw new Error("获取复盘详情失败");
+  }
+
+  return response.json() as Promise<SessionResponse>;
+}
+
+export async function deleteSession(sessionId: string): Promise<SessionResponse> {
+  const response = await fetch(
+    `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}`,
+    {
+      method: "DELETE",
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "删除复盘场次失败"));
+  }
+
+  return response.json() as Promise<SessionResponse>;
+}
+
+export async function restoreSession(sessionId: string): Promise<SessionResponse> {
+  const response = await fetch(
+    `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}/restore`,
+    {
+      method: "POST",
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "恢复复盘场次失败"));
   }
 
   return response.json() as Promise<SessionResponse>;

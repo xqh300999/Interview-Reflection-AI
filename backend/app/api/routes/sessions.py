@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -47,6 +48,16 @@ def _session_load_options(include_deleted: bool = False) -> tuple:
         ),
         group_loader,
     )
+
+
+async def _reload_session(db: AsyncSession, session_id: UUID) -> DefenseSession:
+    result = await db.execute(
+        select(DefenseSession)
+        .where(DefenseSession.id == session_id)
+        .options(*_session_load_options())
+        .execution_options(populate_existing=True)
+    )
+    return result.scalar_one()
 
 
 @router.post("/preview-text", response_model=TranscriptPreviewResponse)
@@ -148,8 +159,12 @@ async def import_session(
 @router.get("", response_model=list[SessionListItem])
 async def list_sessions(
     db: DbSession,
+    include_deleted: bool = False,
 ) -> list[DefenseSession]:
-    result = await db.execute(select(DefenseSession).order_by(DefenseSession.created_at.desc()))
+    statement = select(DefenseSession).order_by(DefenseSession.created_at.desc())
+    if not include_deleted:
+        statement = statement.where(DefenseSession.deleted_at.is_(None))
+    result = await db.execute(statement)
     return list(result.scalars().all())
 
 
@@ -162,7 +177,10 @@ async def export_session(
     del format
     result = await db.execute(
         select(DefenseSession)
-        .where(DefenseSession.id == session_id)
+        .where(
+            DefenseSession.id == session_id,
+            DefenseSession.deleted_at.is_(None),
+        )
         .options(*_session_load_options())
     )
     session = result.scalar_one_or_none()
@@ -185,10 +203,53 @@ async def get_session(
 ) -> DefenseSession:
     result = await db.execute(
         select(DefenseSession)
-        .where(DefenseSession.id == session_id)
+        .where(
+            DefenseSession.id == session_id,
+            DefenseSession.deleted_at.is_(None),
+        )
         .options(*_session_load_options(include_deleted=include_deleted))
     )
     session = result.scalar_one_or_none()
     if not session:
         raise HTTPException(status_code=404, detail="复盘场次不存在。")
     return session
+
+
+@router.delete("/{session_id}", response_model=SessionResponse)
+async def delete_session(session_id: UUID, db: DbSession) -> DefenseSession:
+    result = await db.execute(
+        select(DefenseSession)
+        .where(DefenseSession.id == session_id)
+        .options(*_session_load_options())
+    )
+    session = result.scalar_one_or_none()
+    if session is None:
+        raise HTTPException(status_code=404, detail="复盘场次不存在。")
+    if session.deleted_at is not None:
+        return session
+
+    now = datetime.now(UTC)
+    session.deleted_at = now
+    session.updated_at = now
+    await db.commit()
+    return await _reload_session(db, session.id)
+
+
+@router.post("/{session_id}/restore", response_model=SessionResponse)
+async def restore_session(session_id: UUID, db: DbSession) -> DefenseSession:
+    result = await db.execute(
+        select(DefenseSession)
+        .where(DefenseSession.id == session_id)
+        .options(*_session_load_options())
+    )
+    session = result.scalar_one_or_none()
+    if session is None:
+        raise HTTPException(status_code=404, detail="复盘场次不存在。")
+    if session.deleted_at is None:
+        return session
+
+    now = datetime.now(UTC)
+    session.deleted_at = None
+    session.updated_at = now
+    await db.commit()
+    return await _reload_session(db, session.id)

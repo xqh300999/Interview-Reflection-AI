@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.session import get_db_session
-from app.models.session import Question, QuestionGroup, ReviewTask
+from app.models.session import DefenseSession, Question, QuestionGroup, ReviewTask
 from app.schemas.review import ReviewStatus, ReviewTaskResponse, ReviewUpdateRequest
 
 router = APIRouter()
@@ -28,7 +28,9 @@ def _active_tasks_statement():
         select(ReviewTask)
         .join(ReviewTask.question)
         .join(Question.group)
+        .join(QuestionGroup.session)
         .where(
+            DefenseSession.deleted_at.is_(None),
             Question.deleted_at.is_(None),
             QuestionGroup.deleted_at.is_(None),
         )
@@ -72,8 +74,10 @@ async def update_review_task(
     question_result = await db.execute(
         select(Question)
         .join(Question.group)
+        .join(QuestionGroup.session)
         .where(
             Question.id == question_id,
+            DefenseSession.deleted_at.is_(None),
             Question.deleted_at.is_(None),
             QuestionGroup.deleted_at.is_(None),
         )

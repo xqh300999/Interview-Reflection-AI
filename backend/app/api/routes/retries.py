@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.session import get_db_session
-from app.models.session import Question, QuestionGroup, RetryAnswer
+from app.models.session import DefenseSession, Question, QuestionGroup, RetryAnswer
 from app.schemas.retry import (
     RetryAnswerResponse,
     RetryComparisonRequest,
@@ -40,8 +40,10 @@ async def _load_active_question(
     result = await db.execute(
         select(Question)
         .join(Question.group)
+        .join(QuestionGroup.session)
         .where(
             Question.id == question_id,
+            DefenseSession.deleted_at.is_(None),
             Question.deleted_at.is_(None),
             QuestionGroup.deleted_at.is_(None),
         )
@@ -130,9 +132,11 @@ async def save_retry_comparison(
         select(RetryAnswer)
         .join(RetryAnswer.question)
         .join(Question.group)
+        .join(QuestionGroup.session)
         .where(
             RetryAnswer.id == retry_id,
             RetryAnswer.question_id == question_id,
+            DefenseSession.deleted_at.is_(None),
             Question.deleted_at.is_(None),
             QuestionGroup.deleted_at.is_(None),
         )

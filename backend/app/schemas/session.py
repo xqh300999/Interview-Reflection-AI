@@ -115,6 +115,7 @@ class SessionResponse(BaseModel):
     session_type: str
     status: str
     created_at: datetime
+    deleted_at: datetime | None
     question_groups: list[QuestionGroupResponse]
 
 
@@ -126,3 +127,4 @@ class SessionListItem(BaseModel):
     session_type: str
     status: str
     created_at: datetime
+    deleted_at: datetime | None

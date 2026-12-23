@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Download, LoaderCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { AlertCircle, ArrowLeft, Download, LoaderCircle, Trash2 } from "lucide-react";
 
 import {
+  deleteSession,
   getSession,
   sessionExportUrl,
   type QuestionGroupResponse,
@@ -14,8 +16,12 @@ import { DeletedQuestionGroupRow } from "./deleted-question-group-row";
 import { QuestionGroupCard } from "./question-group-card";
 
 export function SessionDetail({ sessionId }: { sessionId: string }) {
+  const router = useRouter();
   const [session, setSession] = useState<SessionResponse | null>(null);
   const [error, setError] = useState("");
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   useEffect(() => {
     getSession(sessionId, true)
@@ -64,6 +70,23 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
     );
   }
 
+  async function handleDeleteSession(targetSessionId: string) {
+    setIsDeleting(true);
+    setDeleteError("");
+    try {
+      await deleteSession(targetSessionId);
+      router.replace("/");
+    } catch (requestError: unknown) {
+      setDeleteError(
+        requestError instanceof Error
+          ? requestError.message
+          : "删除复盘场次失败，请检查后端服务后重试。",
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+
   return (
     <main className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
@@ -81,16 +104,86 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
               <h1 className="mt-1 text-xl font-semibold text-slate-950">{session.title}</h1>
             </div>
           </div>
-          <a
-            href={sessionExportUrl(session.id)}
-            download
-            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-          >
-            <Download className="size-4" aria-hidden="true" />
-            导出 Markdown
-          </a>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteError("");
+                setIsConfirmingDelete(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-700 transition hover:bg-red-50"
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+              删除本场
+            </button>
+            <a
+              href={sessionExportUrl(session.id)}
+              download
+              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            >
+              <Download className="size-4" aria-hidden="true" />
+              导出 Markdown
+            </a>
+          </div>
         </div>
       </header>
+
+      {isConfirmingDelete && (
+        <section
+          aria-labelledby="delete-session-heading"
+          className="border-b border-red-100 bg-red-50/70"
+        >
+          <div className="mx-auto flex max-w-5xl items-start gap-3 px-6 py-4">
+            <AlertCircle
+              className="mt-0.5 size-5 shrink-0 text-red-600"
+              aria-hidden="true"
+            />
+            <div className="min-w-0 flex-1">
+              <h2
+                id="delete-session-heading"
+                className="font-semibold text-slate-900"
+              >
+                删除整场复盘？
+              </h2>
+              <p className="mt-1 text-sm leading-6 text-slate-600">
+                场次会从最近复盘、导出、复习队列和重答入口隐藏。问题、回答、原始转写、重答和复习状态都会保留，可在首页“已删除的场次”中恢复。这不是永久擦除。
+              </p>
+              {deleteError && (
+                <p role="alert" className="mt-2 text-sm text-red-700">
+                  {deleteError}
+                </p>
+              )}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleDeleteSession(session.id)}
+                  disabled={isDeleting}
+                  className="inline-flex items-center gap-2 rounded-md bg-red-700 px-3 py-2 text-sm font-medium text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isDeleting && (
+                    <LoaderCircle
+                      className="size-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {isDeleting ? "正在删除…" : "确认删除本场"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsConfirmingDelete(false);
+                    setDeleteError("");
+                  }}
+                  disabled={isDeleting}
+                  className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  取消
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       <div className="mx-auto max-w-5xl px-6 py-8">
         <p className="mb-4 text-xs text-slate-500">

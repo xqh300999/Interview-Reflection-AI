@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.session import get_db_session
-from app.models.session import Answer, Question, QuestionGroup
+from app.models.session import Answer, DefenseSession, Question, QuestionGroup
 from app.schemas.session import QuestionGroupResponse, QuestionGroupUpdateRequest
 
 router = APIRouter(prefix="/question-groups")
@@ -29,9 +29,11 @@ async def _load_group(
 ) -> QuestionGroup | None:
     statement = (
         select(QuestionGroup)
+        .join(QuestionGroup.session)
         .where(QuestionGroup.id == group_id)
         .options(*_load_options())
     )
+    statement = statement.where(DefenseSession.deleted_at.is_(None))
     if not include_deleted:
         statement = statement.where(QuestionGroup.deleted_at.is_(None))
     result = await db.execute(statement)
