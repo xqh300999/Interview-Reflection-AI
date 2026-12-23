@@ -158,6 +158,12 @@ class SessionUsageResponse(BaseModel):
     total_latency_ms: int
     budget_limit: Decimal | None = None
     budget_exceeded: bool | None = None
+    model_call_limit: int
+    model_cost_limit: Decimal
+    total_demo_budget: Decimal
+    total_demo_estimated_cost: Decimal
+    next_model_call_allowed: bool
+    next_model_call_block_reason: str | None
     calls: list[ModelUsageResponse]
 
 

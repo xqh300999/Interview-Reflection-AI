@@ -108,6 +108,12 @@ export type SessionUsageResponse = {
   total_latency_ms: number;
   budget_limit: string | null;
   budget_exceeded: boolean | null;
+  model_call_limit: number;
+  model_cost_limit: string;
+  total_demo_budget: string;
+  total_demo_estimated_cost: string;
+  next_model_call_allowed: boolean;
+  next_model_call_block_reason: string | null;
   calls: ModelUsageRecord[];
 };
 

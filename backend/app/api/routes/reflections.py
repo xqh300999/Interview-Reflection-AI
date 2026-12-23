@@ -15,6 +15,11 @@ from app.schemas.reflection import (
     ReflectionSaveRequest,
     ReflectionTranscriptionResponse,
 )
+from app.services.model_budget import (
+    ModelBudgetExceeded,
+    ensure_model_call_allowed,
+)
+from app.services.model_usage import build_asr_usage
 
 router = APIRouter()
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
@@ -171,10 +176,27 @@ async def transcribe_reflection(
             detail="音频文件超过 10MB 限制。",
         )
 
+    session_id = await db.scalar(
+        select(QuestionGroup.session_id).where(QuestionGroup.id == question.group_id)
+    )
+    if session_id is None:
+        raise HTTPException(status_code=404, detail=QUESTION_NOT_FOUND)
+    try:
+        await ensure_model_call_allowed(db, settings, session_id=session_id)
+    except ModelBudgetExceeded as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+        ) from exc
+
     try:
         result = await build_transcriber(settings).transcribe(audio_bytes, media_type)
     except AudioTranscriptionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    usage = build_asr_usage(result)
+    usage.session_id = session_id
+    db.add(usage)
+    await db.commit()
     return ReflectionTranscriptionResponse(
         transcript=result.transcript,
         provider=result.provider,

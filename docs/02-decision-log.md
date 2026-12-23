@@ -466,3 +466,14 @@
 - 真实调用与数据：用 Windows System.Speech 合成的约 10.9 秒 WAV（新写、无私有内容）在隔离 SQLite 的 TestClient 路径走 `POST /api/v1/questions/{question_id}/reflection/transcribe`，返回 200，provider/model 为 `bailian` / `qwen3-asr-flash`，`latency_ms=1032`；转写文本填入输入框但 GET 仍为 `null`（不自动保存），音频在请求后即丢弃。`backend/runtime/dev.db` 从 `1d6e97460f73` 升级到 `b97021ef319e`，升级前后 2 场次/60 组/79 题/78 答/218 转写/79 复习/0 重答/0 模型调用不变，`reflections` 为空，`integrity_check=ok`、外键违例 0；迁移前备份 `backend/runtime/dev.db.pre-b97021ef319e.bak` 保留且被忽略。
 - 本轮边界：没有实现浏览器内麦克风录音/暂停重录、音频保存与回放、异步 ASR、低置信度建议和 ASR 费用/预算记录；“上传音频转写后可编辑、保存、删除文字反思”已闭环，但 FR-06 的浏览器录音体验仍未完成。
 - Git：功能提交 `00e6882`（`feat: add voice reflection and ASR transcription`）；未 push。
+
+## D031：模型调用前执行配额与估算成本硬上限
+
+- 日期：2026-12-23
+- 状态：接受
+- 决策：把用户给出的 `MAX_MODEL_CALLS_PER_SESSION=5`、`MAX_MODEL_COST_PER_SESSION=1`、`TOTAL_DEMO_BUDGET=20` 作为后端的调用前硬上限，而不是只作展示阈值。三项从环境变量写入 `Settings`，代码默认值与用户确认值一致；不新增表或迁移。
+- 调用前检查：`POST /sessions/import` 在调用问题提取模型前检查全库估算费用合计（此时新场次还没有调用记录）；`POST /questions/{id}/reflection/transcribe` 在调用 ASR 前同时检查本场已有调用次数、本场估算费用合计和全库估算费用合计。阈值用 `>=`，达到上限就返回 429 并停止，不调用 provider。全库合计包括已软删除场次的记录，避免先删除再调用绕过预算。
+- 边界：检查使用已记录的累计值，不预付/预估下一次费用；因此在阈值下方发起的最后一次调用仍可能把估算费用推过阈值，下一次会被拒绝。手填的 `DefenseSession.budget_limit` 继续按 D027 作为展示/观测阈值，不参与硬阻断；环境级硬上限另有显示。
+- 记录口径：成功 ASR 调用以 `task_type="asr_transcription"` 写入 `ModelUsage`，provider/model/延迟来自实际结果，token 取上游 `usage`（缺失记 0），估算费用因没有用户确认的 ASR 单价而记 0。这样单场调用次数包含问题提取和语音转写；ASR 尚未计入真实费用。本轮仍不记录上游失败调用。
+- API：`GET /sessions/{id}/usage` 增加 `model_call_limit`、`model_cost_limit`、`total_demo_budget`、`total_demo_estimated_cost`、`next_model_call_allowed`、`next_model_call_block_reason`；现有 `budget_limit` 与 `budget_exceeded` 字段保留原语义。
+- 验证（2026-12-23）：新增 `backend/tests/test_model_budget_api.py` 6 项，并调整 `backend/tests/test_asr_provider.py` 断言上游 token 用量；全量后端 `82 passed, 3 warnings in 21.89s`，`ruff check app tests alembic` 通过。新增 `backend/app/services/model_budget.py`，导入和转写的 429 均在调用 Provider 前发生，全库费用检查包含已软删除场次；手动 `budget_limit` 两个字段保持原语义。前端 `SessionUsageResponse` 与调用统计组件显示下一次调用是否允许、硬上限和阻断原因，ESLint 无错误输出、`next build` 成功（Next.js 16.4.6，7 个页面）。开发库不需要迁移，Alembic `current`/`heads` 仍为 `b97021ef319e`，2 场次/60 组/79 题/78 答/218 转写/79 复习/0 重答/0 模型调用/0 反思，完整性检查通过、外键违例 0。未做独立 HTTP 预览或交互式浏览器点击，未新增付费调用，未读取私有样本、未 push。

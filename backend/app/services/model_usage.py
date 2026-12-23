@@ -2,6 +2,7 @@ import json
 from decimal import ROUND_HALF_UP, Decimal
 
 from app.models.session import ModelUsage
+from app.providers.asr import TranscriptionResult
 from app.providers.schemas import ExtractionResult, QuestionGroupDraft
 from app.schemas.transcript import TranscriptTurnPreview
 
@@ -62,6 +63,22 @@ def build_extraction_usage(
         input_tokens=result.input_tokens,
         output_tokens=result.output_tokens,
         estimated_cost=result.estimated_cost.quantize(
+            COST_QUANTUM,
+            rounding=ROUND_HALF_UP,
+        ),
+        latency_ms=max(0, result.latency_ms),
+        status="success",
+    )
+
+
+def build_asr_usage(result: TranscriptionResult) -> ModelUsage:
+    return ModelUsage(
+        task_type="asr_transcription",
+        provider=result.provider,
+        model_name=result.model_name,
+        input_tokens=result.input_tokens,
+        output_tokens=result.output_tokens,
+        estimated_cost=Decimal("0").quantize(
             COST_QUANTUM,
             rounding=ROUND_HALF_UP,
         ),

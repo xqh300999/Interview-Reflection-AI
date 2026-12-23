@@ -32,6 +32,12 @@ from app.schemas.transcript import (
     TranscriptPreviewRequest,
     TranscriptPreviewResponse,
 )
+from app.services.model_budget import (
+    ModelBudgetExceeded,
+    ensure_model_call_allowed,
+    get_total_estimated_cost,
+    model_budget_block_reason,
+)
 from app.services.model_usage import build_extraction_usage
 from app.services.session_export import render_session_json, render_session_markdown
 from app.services.transcript_parser import count_question_turns, parse_transcript
@@ -117,8 +123,17 @@ async def import_session(
     if not turns:
         raise HTTPException(status_code=422, detail="没有识别到有效发言。")
 
+    settings = get_settings()
     try:
-        extraction = await build_question_extractor(get_settings()).extract(turns)
+        await ensure_model_call_allowed(db, settings)
+    except ModelBudgetExceeded as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+        ) from exc
+
+    try:
+        extraction = await build_question_extractor(settings).extract(turns)
     except QuestionExtractionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     drafts = extraction.groups
@@ -259,6 +274,14 @@ async def _session_usage_response(
     budget_exceeded = (
         None if session.budget_limit is None else estimated_cost > session.budget_limit
     )
+    settings = get_settings()
+    total_estimated_cost = await get_total_estimated_cost(db)
+    block_reason = model_budget_block_reason(
+        settings,
+        session_call_count=len(usages),
+        session_estimated_cost=estimated_cost,
+        total_estimated_cost=total_estimated_cost,
+    )
     return SessionUsageResponse(
         session_id=session.id,
         call_count=len(usages),
@@ -270,6 +293,12 @@ async def _session_usage_response(
         total_latency_ms=sum(usage.latency_ms for usage in usages),
         budget_limit=session.budget_limit,
         budget_exceeded=budget_exceeded,
+        model_call_limit=settings.max_model_calls_per_session,
+        model_cost_limit=settings.max_model_cost_per_session,
+        total_demo_budget=settings.total_demo_budget,
+        total_demo_estimated_cost=total_estimated_cost,
+        next_model_call_allowed=block_reason is None,
+        next_model_call_block_reason=block_reason,
         calls=usages,
     )
 

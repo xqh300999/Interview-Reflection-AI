@@ -2,6 +2,7 @@ from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,6 +35,9 @@ class Settings(BaseSettings):
     asr_model: str = "qwen3-asr-flash"
     asr_timeout_seconds: float = 90.0
     asr_max_audio_bytes: int = 10_000_000
+    max_model_calls_per_session: int = Field(default=5, ge=0)
+    max_model_cost_per_session: Decimal = Field(default=Decimal("1"), ge=0)
+    total_demo_budget: Decimal = Field(default=Decimal("20"), ge=0)
 
 
 @lru_cache

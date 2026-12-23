@@ -17,6 +17,20 @@ class TranscriptionResult:
     model_name: str
     transcript: str
     latency_ms: int
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+def _usage_token_count(body: object, key: str) -> int:
+    if not isinstance(body, dict):
+        return 0
+    usage = body.get("usage")
+    if not isinstance(usage, dict):
+        return 0
+    value = usage.get(key)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return 0
+    return value
 
 
 class BailianASRProvider:
@@ -101,6 +115,8 @@ class BailianASRProvider:
             model_name=self.model_name,
             transcript=content.strip(),
             latency_ms=latency_ms,
+            input_tokens=_usage_token_count(body, "prompt_tokens"),
+            output_tokens=_usage_token_count(body, "completion_tokens"),
         )
 
 

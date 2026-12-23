@@ -167,9 +167,20 @@ export function SessionUsage({ sessionId }: { sessionId: string }) {
             记录每次调用的 token、耗时和估算费用，不保存提示词、转写原文或模型原始输出。
           </p>
         </div>
-        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600">
-          预算：{budgetLabel}
-        </span>
+        <div className="flex flex-wrap gap-2">
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600">
+            预算：{budgetLabel}
+          </span>
+          <span
+            className={`rounded-full px-3 py-1 text-xs ${
+              usage.next_model_call_allowed
+                ? "bg-teal-50 text-teal-700"
+                : "bg-red-50 text-red-700"
+            }`}
+          >
+            下一次调用：{usage.next_model_call_allowed ? "允许" : "已阻止"}
+          </span>
+        </div>
       </div>
 
       <form
@@ -218,7 +229,7 @@ export function SessionUsage({ sessionId }: { sessionId: string }) {
           id="session-budget-help"
           className="mt-2 text-xs leading-5 text-slate-500"
         >
-          按已记录调用的估算费用（记账单位）比较，严格大于上限才标记“已超出”。这是预算观测阈值，不会自动停止调用，也不是供应商账单。
+          按已记录调用的估算费用（记账单位）比较，严格大于上限才标记“已超出”。这是手动观测阈值，不参与调用前硬性拦截；调用前硬上限见下方。
         </p>
         {budgetError && (
           <p role="alert" className="mt-2 text-xs text-red-700">
@@ -231,6 +242,25 @@ export function SessionUsage({ sessionId }: { sessionId: string }) {
           </p>
         )}
       </form>
+
+      <div className="mt-4 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+        <p className="font-medium text-slate-900">调用前硬上限</p>
+        <p className="mt-1 text-xs leading-5 text-slate-600">
+          本场调用 {usage.call_count} / {usage.model_call_limit} 次；本场估算费用{" "}
+          {formatCost(usage.estimated_cost)} / {formatCost(usage.model_cost_limit)}
+          ；演示累计 {formatCost(usage.total_demo_estimated_cost)} /{" "}
+          {formatCost(usage.total_demo_budget)}。
+        </p>
+        {!usage.next_model_call_allowed &&
+          usage.next_model_call_block_reason && (
+            <p
+              role="status"
+              className="mt-2 text-xs font-medium text-red-700"
+            >
+              {usage.next_model_call_block_reason}
+            </p>
+          )}
+      </div>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-md border border-slate-200 p-4">
@@ -247,21 +277,21 @@ export function SessionUsage({ sessionId }: { sessionId: string }) {
           <p className="mt-2 text-2xl font-semibold text-slate-950">
             {usage.input_tokens} / {usage.output_tokens}
           </p>
-          <p className="mt-1 text-xs text-slate-500">字符启发式估算</p>
+          <p className="mt-1 text-xs text-slate-500">按调用来源记录</p>
         </div>
         <div className="rounded-md border border-slate-200 p-4">
           <p className="text-xs text-slate-500">累计耗时</p>
           <p className="mt-2 text-2xl font-semibold text-slate-950">
             {formatDuration(usage.total_latency_ms)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">仅统计 Mock 提取函数</p>
+          <p className="mt-1 text-xs text-slate-500">问题提取与转写记录</p>
         </div>
         <div className="rounded-md border border-slate-200 p-4">
           <p className="text-xs text-slate-500">估算费用（记账单位）</p>
           <p className="mt-2 text-2xl font-semibold text-slate-950">
             {formatCost(usage.estimated_cost)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">Mock 调用未产生费用</p>
+          <p className="mt-1 text-xs text-slate-500">按本地单价估算，非账单</p>
         </div>
       </div>
 
@@ -328,9 +358,9 @@ export function SessionUsage({ sessionId }: { sessionId: string }) {
       )}
 
       <p className="mt-4 text-xs leading-5 text-slate-500">
-        当前调用来自 Mock 规则提取（mock-rule-v1）。Token
-        按字符启发式估算，不是供应商 tokenizer 的精确计数；估算费用固定为
-        0.000000，未产生真实扣费。预算阈值已可设置；真实供应商计费与调用前强制拦截尚未接入。
+        调用记录包含问题提取和语音反思转写。真实调用 token 取上游 usage，
+        ASR 暂无单价故费用记 0；Mock 提取为字符启发式估算。触发硬上限后，
+        下一次问题提取或转写会在调用前收到 429。估算费用不是供应商账单。
       </p>
     </section>
   );

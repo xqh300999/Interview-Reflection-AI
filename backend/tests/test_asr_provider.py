@@ -41,7 +41,8 @@ def test_bailian_asr_provider_sends_audio_and_returns_transcript() -> None:
             json={
                 "choices": [
                     {"message": {"role": "assistant", "content": "  我补充了边界。 "}}
-                ]
+                ],
+                "usage": {"prompt_tokens": 321, "completion_tokens": 12},
             },
         )
 
@@ -55,6 +56,8 @@ def test_bailian_asr_provider_sends_audio_and_returns_transcript() -> None:
     assert result.model_name == "qwen3-asr-flash"
     assert result.transcript == "我补充了边界。"
     assert result.latency_ms >= 0
+    assert result.input_tokens == 321
+    assert result.output_tokens == 12
 
 
 def test_bailian_asr_provider_requires_api_key() -> None:
