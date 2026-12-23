@@ -3,7 +3,7 @@
 - 更新时间：2026-12-23
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、场次 Markdown 导出、待复习队列最小版、文字重答与用户自评对比、Mock 模型调用统计已闭环，课程两周 MVP 进行中
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、场次 Markdown/JSON 导出、待复习队列最小版、文字重答与用户自评对比、Mock 模型调用统计已闭环，课程两周 MVP 进行中
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 1. 新聊天启动
@@ -150,7 +150,22 @@
 - 未验证：真实人工点击/键盘的交互式浏览器 E2E 未完成（headless Edge 仅做渲染断言，不是点击验收）；真实 LLM 供应商、tokenizer、供应商计费/预算、失败重试与幂等、跨场次成本看板及 PostgreSQL/Docker 未验证。未读取私有参考样本，未调用真实付费模型，未 push 或创建 PR/Release。
 - Git：功能提交 `18f8b3d`（`feat: record mock model usage and session costs`）；文档同步后分支仍在本地领先 `origin/feat/project-scaffold`（未推送），具体数量以 `git status` 为准。
 
-## 11. 本地运行与复核
+## 11. 2026-12-23 已完成的单场完整 JSON 数据导出
+
+范围选择依据 D024：在已有场次导出端点上增加 `format=json`，让用户带走同一场次的完整机器可读数据；不改默认 Markdown 复习报告的“只含活动问题卡”语义，不做永久擦除、跨场次/全库导出或导入恢复。
+
+- API：`GET /api/v1/sessions/{session_id}/export?format=json`，只允许导出活动场次；未知或已软删除场次返回 404。200 返回 `application/json; charset=utf-8` 和 `Content-Disposition: attachment; filename="session-<场次 UUID>.json"`，接口只读。
+- 导出内容：顶层为 `export_version`（当前 1）、`exported_at`、`includes_deleted`（true）、`session`、`transcript_turns`、`question_groups`、`model_usages`。包含该场次的原始 `raw_text`、逐字保留的组织化转写、问题组与问题（包括软删除项的 `deleted_at`）、回答、人工修订标记、显式父链、复习任务、重答与用户自评、Mock 调用统计；按显式字段白名单序列化，不含系统密钥或本机路径。
+- 前端：场次详情页保留“导出 Markdown”并新增“导出 JSON 备份”下载链接，正文说明 Markdown 只含当前活动问题卡，JSON 包含原始转写、已删除问题组/问题及学习记录，不应当作公开分享文本。
+- 数据模型与迁移：没有新增模型、迁移或依赖，最新 Alembic head 仍为 `a7c4e2f8b6d1`。
+- 后端验证：在 `E:\软件工程-ai面试\backend` 执行 `.\.venv\Scripts\python.exe -m pytest -q`，结果 **47 passed, 2 warnings**（既有 Starlette/httpx 弃用和 pytest 缓存访问警告）；执行 `.\.venv\Scripts\python.exe -m ruff check app tests`，结果 **All checks passed!**。`test_session_export_api.py` 的 5 项测试覆盖完整字段、原始文本/转写逐字保留、软删除组与问题、复习任务、重答与三维度自评、调用统计、未知/已删除场次、非法格式和 Markdown 回归。
+- 前端验证：在 `E:\软件工程-ai面试\frontend` 执行 `node node_modules\eslint\bin\eslint.js .` 无错误输出；执行 `node node_modules\next\dist\bin\next build` 成功（Next.js 16.4.6，7 个页面）。
+- 真实 HTTP 冒烟：对当前 `backend/runtime/dev.db` 启动只读的 8014 端口后端，对一个活动场次请求 `format=json`，得到 200、`application/json; charset=utf-8`、`session-aa1fda8b-6a46-49c9-9486-a1c0c2417e84.json` 下载头，响应 194333 字节；解析确认 `export_version=1`、`includes_deleted=true`、20 个问题组、78 条转写、0 条 Mock 调用且场次 ID 匹配。未打印或保存响应正文，未写入数据库，服务已停止。
+- 未验证：真实浏览器点击 JSON 下载、超长单场、并发、PostgreSQL 与 Docker 仍未验证。未读取私有参考样本、未调用真实付费模型、未 push 或创建 PR/Release。
+- 本轮边界：没有跨场次/全库打包、导出导入恢复、永久擦除、保留期、音频媒体导出或真实 LLM/ASR；JSON 含原始文本与已删除记录，是本地备份载体，不是公开分享格式。
+- Git：功能提交 `16ca300`（`feat: add complete session JSON export`）；文档同步后分支仍在本地领先 `origin/feat/project-scaffold`（未推送），具体数量以 `git status` 为准。
+
+## 12. 本地运行与复核
 
 后端（PowerShell，工作目录 `E:\软件工程-ai面试\backend`）：
 
@@ -174,15 +189,15 @@ node 'node_modules\next\dist\bin\next' start --hostname 127.0.0.1 --port 3000
 
 验证写入功能时优先复制 `backend/runtime/dev.db` 到临时文件并给新进程设置独立的 `DATABASE_URL`，不要用临时验收请求污染开发库；验收结束删除自己创建的副本。不要删除、覆盖或重置现有 `dev.db`。
 
-## 12. 下一步与需要决策的点
+## 13. 下一步与需要决策的点
 
-1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）和 Mock 模型调用统计（D023）均已闭环。后续可在“编辑历史/更多字段编辑”、复习闭环的下一片（复习历史/跨场次弱点/自动对比）和转向其他 P0 之间选一个；整场永久擦除仍不得直接做成普通界面操作。
-2. 剩余 P0 仍包括真实 LLM Provider、真实供应商计费与预算、结构化输出校验、语音反思与转写、自动语义对比（文字重答与用户自评基础版已完成）、自动评估脚本和 Docker 验证。模型调用记录与单场摘要已用 Mock 打通（D023）；待复习队列已有持久化任务、筛选、随机抽题、状态/自评和重答入口；复习历史、自适应间隔和跨场次汇总未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复；整场永久擦除、全量/JSON/原始转写导出尚未实现。
+1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）和单场完整 JSON 导出（D024）均已闭环。后续可在“编辑历史/更多字段编辑”、复习闭环的下一片（复习历史/跨场次弱点/自动对比）和转向其他 P0 之间选一个；整场永久擦除仍不得直接做成普通界面操作。
+2. 剩余 P0 仍包括真实 LLM Provider、真实供应商计费与预算、结构化输出校验、语音反思与转写、自动语义对比（文字重答与用户自评基础版已完成）、自动评估脚本和 Docker 验证。模型调用记录与单场摘要已用 Mock 打通（D023）；待复习队列已有持久化任务、筛选、随机抽题、状态/自评和重答入口；复习历史、自适应间隔和跨场次汇总未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复和单场完整 JSON 导出（D024）；整场永久擦除、跨场次/全库导出、导出导入恢复与保留期尚未实现。
 3. 真实 LLM/ASR 需用户确认供应商、API Key、预算与单场调用上限；未确认前继续使用 Mock，不产生费用。
 4. 自动浏览器 E2E 需要可用的桌面访问授权；本轮未完成，不能写成已验证。
 5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节，目前尚未达到；不能把问题卡编辑完成等同于整个 MVP 完成。
 
-## 13. 交接规则
+## 14. 交接规则
 
 - 每完成一个可验证小闭环，更新本文件、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`，并运行相关测试/构建。
 - 关键决策写 `docs/02-decision-log.md`；文档中的路径和阶段必须与当前磁盘、Git、测试一致，旧内容要核实、修正并保留决策来源，不能静默忽略。

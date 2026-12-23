@@ -451,19 +451,21 @@ queued
 - 删除/恢复不级联改写问题组、问题、回答、原始转写、重答或复习任务，也不移动数据；恢复场次后，此前单独软删除的问题组/问题仍保持删除。
 - 前端在场次详情页提供“删除本场”二次确认，成功后返回首页；首页“已删除的场次”区读取 `include_deleted=true` 的列表并提供恢复按钮。
 
-已实现（D019）：
+已实现（D019 / D024）：
 
-`GET /api/v1/sessions/{session_id}/export?format=markdown`
+`GET /api/v1/sessions/{session_id}/export?format=markdown|json`
 
-- `format` 默认 `markdown`，其他值返回 422；未知场次返回 404。
+- `format` 支持 `markdown`（默认）和 `json`，其他值返回 422；未知或已软删除场次返回 404。
 - 200 返回 `text/markdown; charset=utf-8` 和 `Content-Disposition: attachment; filename="session-<场次 UUID>.md"`，不修改场次、更新时间或数据库。
 - 只导出当前活动的问题组和问题（包含标题、活动计数、人工修订标记、标题层级、问题和回答文本，空回答有占位说明）；不包含已删除组/题、`raw_text`/原始转写、内部标识（下载文件名中的场次 UUID 除外）或密钥。
 - 没有任何活动组时仍返回 200 和“没有可导出的活动问题组。”说明。该接口输出的是当前复习页可见的问题卡报告，不是全量备份或隐私意义上的彻底删除。
 - 前端在 `/sessions/{session_id}` 标题右侧提供“导出 Markdown”链接，并在正文说明导出范围。
+- JSON 导出只允许活动场次：200 返回 `application/json; charset=utf-8` 和 `Content-Disposition: attachment; filename="session-<场次 UUID>.json"`。顶层为 `export_version`（当前 1）、`exported_at`、`includes_deleted`（true）、`session`、`transcript_turns`、`question_groups`、`model_usages`；包含原始 `raw_text`、组织化转写、问题组与问题（含软删除项的 `deleted_at`）、回答、人工修订标记、父链、复习任务、重答与三维度自评、Mock 调用统计。仅按显式字段白名单序列化，不含系统密钥或本机路径。它用于本地完整备份，不是公开分享格式。
+- 前端在 `/sessions/{session_id}` 同时提供“导出 Markdown”和“导出 JSON 备份”链接，并说明 Markdown 只含活动问题卡、JSON 包含原始转写和已删除内容。D024 的这一切片没有新增模型、迁移或依赖。
 
 尚未实现：
 
-整场永久擦除以及 JSON/原始转写导出、彻底擦除和保留期策略尚未实现。真正擦除时应清理：
+整场永久擦除、跨场次/全库导出、导出导入恢复和保留期策略尚未实现。真正擦除时应清理：
 
 - 原始文本。
 - 录音和视频。
