@@ -28,11 +28,12 @@
 - `/review` 页可从真实任务中筛选、随机抽题、标记已掌握/先跳过/重新待复习并提供可选 1–5 自评；首页“待复习问题”“本周已掌握”改读真实任务。全量后端 **37 passed**，前端 lint 和 build 通过。
 - 文字重答与用户自评对比（D021）：新增 `RetryAnswer`、迁移 `e4b8c1d5f2a6`、工作区/创建/对比三个 API 和 `/review/[questionId]` 重答工作区；原回答不改写，多次重答独立保存，三维度自评与“更有帮助”标记由用户显式提交，并可从重答返回复习。全量后端 **40 passed**，前端 lint 和 build 通过。
 - 整场复盘软删除与恢复（D022）：`DefenseSession.deleted_at`、迁移 `f5a1c3e7d9b2`、幂等 DELETE/restore API、默认隐藏与 `include_deleted` 列表、场次过期子资源统一 404；首页已删除场次区可恢复，场次详情页有删除二次确认。全量后端 **42 passed**，前端 lint 和 build 通过。
+- Mock 模型调用统计（D023）：新增 `ModelUsage`、迁移 `a7c4e2f8b6d1` 和 `GET /api/v1/sessions/{session_id}/usage`；成功导入写一条 `mock-rule-v1` 提取记录（启发式 tokens、耗时和 0.000000 费用，不存正文/提示词/原始输出），场次详情与首页显示真实汇总；全量后端 **45 passed**，前端 lint/build 通过，并完成隔离库 HTTP 与 headless Edge 渲染检查。
 
 ### Changed
 
 - 以 `E:\软件工程-ai面试` 和当前 `feat/project-scaffold` 分支为准，修正 README、AGENTS、上下文交接和 Git 工作流中的旧路径、Sprint 0 阶段描述与计划目录。
-- 同步数据模型、API 流程、项目状态路线图与交接文档；问题卡编辑、整组/单题/整场软删除与恢复、活动问题卡 Markdown 导出、待复习队列最小版、文字重答与用户自评对比已闭环；整场永久擦除、全量导出、自动语义对比、语音重答、复习历史、真实 LLM、ASR、Docker 验证仍待后续完成。
+- 同步数据模型、API 流程、项目状态路线图与交接文档；问题卡编辑、整组/单题/整场软删除与恢复、活动问题卡 Markdown 导出、待复习队列最小版、文字重答与用户自评对比和 Mock 模型调用统计已闭环；整场永久擦除、全量导出、自动语义对比、语音重答、复习历史、真实 LLM 计费、ASR、Docker 验证仍待后续完成。
 
 ### Security
 

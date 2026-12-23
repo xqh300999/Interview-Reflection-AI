@@ -430,6 +430,13 @@ queued
 - 失败任务。
 - 是否超过用户设置的单场预算。
 
+当前实现（D023，2026-12-23）：
+
+- `GET /api/v1/sessions/{session_id}/usage` 对未知场次或已软删除场次返回 404；响应包含 `session_id`、`call_count`、`success_count`、`failed_count`、`input_tokens`、`output_tokens`、`estimated_cost`、`total_latency_ms`、`budget_limit`、`budget_exceeded` 和 `calls`。`calls` 按 `created_at`、`id` 倒序，每条记录带任务/供应商/模型、tokens、估算费用、耗时、状态、可空 `error_message` 和创建时间。
+- 每次成功导入新增一条 `extraction` 调用记录：`provider="mock"`、`model_name="mock-rule-v1"`、`status="success"`、`estimated_cost=0.000000`。token 使用确定性启发式估算（非 ASCII 约 1 token/字，ASCII 约 4 字符/token），不是供应商精确 tokenizer；耗时只测 Mock 提取函数，不含解析、校验或写库。
+- 当前没有预算设置接口，两个预算字段均返回 `null`；没有调用记录的历史场次返回零条 `calls`，不补写不可追溯的数据；不记录完整提示词、输入正文、模型原始输出或密钥。解析失败或没有识别到问题时不会创建场次，也不会写调用记录。
+- 这是 Mock 提取的可观测性闭环；真实供应商计费、失败重试/幂等、跨场次成本看板和预算上限尚未实现。场次详情页展示调用记录与估算费用，首页第三张指标卡读取最近活动场次的真实汇总。
+
 ### 4.16 删除和导出
 
 已实现（D022）：整场复盘软删除与恢复

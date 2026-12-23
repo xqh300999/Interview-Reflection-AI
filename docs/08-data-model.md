@@ -337,6 +337,8 @@ erDiagram
 - `(session_id, created_at)`
 - `(task_type, status)`
 
+实现说明（2026-12-23，D023）：`session_id` 随场次硬删除级联；SQLite 当前实现使用 `numeric(12,6)` 保存费用，默认 `0`，状态为 `success` 或 `failed`，失败信息可空。每次成功导入只写一条 Mock 提取记录（`provider="mock"`、`model_name="mock-rule-v1"`）；不保存输入正文、提示词、模型原始输出或密钥。真实 LLM 的价目表和预算字段尚未接入。
+
 ### 3.16 MediaAsset
 
 保存音频、视频或反思录音的元数据，实际文件放在私有对象存储。
