@@ -1,4 +1,6 @@
+from decimal import Decimal
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -21,6 +23,14 @@ class Settings(BaseSettings):
         "http://localhost:3000",
         "http://127.0.0.1:3000",
     ]
+    llm_provider: Literal["mock", "bailian"] = "mock"
+    llm_model: str = "deepseek-v4.1-flash-1214"
+    llm_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    dashscope_api_key: str | None = None
+    llm_timeout_seconds: float = 60.0
+    llm_max_output_tokens: int = 4096
+    llm_input_price_per_million: Decimal = Decimal("2")
+    llm_output_price_per_million: Decimal = Decimal("8")
 
 
 @lru_cache

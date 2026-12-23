@@ -433,3 +433,17 @@
 - 不纳入本轮：导入恢复、永久擦除、保留期、云存储、加密、用户账号或多租户隔离。
 - 验证（2026-12-23）：全量后端 **61 passed**（2 条既有警告），`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `backend/tests/test_library_export_api.py` 4 项测试，覆盖空库、默认包含已删除场次且与单场 JSON 字段一致、`include_deleted=false` 仍保留活动场次内的已删除子项、非法布尔值 422。
 - 数据与 HTTP：`backend/runtime/dev.db` 未迁移，仍为 Alembic `1d6e97460f73`；2 个场次、60 个问题组、79 个问题、78 个回答、218 条转写、79 条复习任务，`deleted_sessions=0`、`integrity_check=ok`、外键违例 0。8000/3000 临时预览中健康检查、首页和对 `GET /api/v1/export` 的两次真实 HTTP 请求均为 200：默认与 `include_deleted=false` 都返回 2 个场次（开发库无已删除场次）、60 个问题组、218 条转写，JSON 448,283 字节，顶层和场次记录字段与下载头正确；首页 HTML 含“数据备份”、两个导出链接和隐私说明。只做了 HTTP 与页面 HTML 检查，没有做交互式点击下载 E2E。
+
+## D029：通过百炼接入真实 LLM 提取，并记录实际用量
+
+- 日期：2026-12-23
+- 状态：接受
+- 决策：用户已确认百炼密钥、模型和调用授权。新增 `LLM_PROVIDER` 切换：默认 `mock` 保持离线测试和本地无密钥体验；显式设为 `bailian` 时，场次导入通过阿里云百炼 OpenAI 兼容 Chat Completions 接口调用 `deepseek-v4.1-flash-1214` 做结构化问题提取。真实调用凭 `DASHSCOPE_API_KEY` 鉴权，密钥只从本地 `.env` 或进程环境读取，绝不写入代码、响应或文档。
+- 请求与校验：输入为用户提交的转写，用 `response_format=json_object` 并要求顶层 `groups`；传给模型的系统提示明确转写是待分析数据而不是指令，禁止补写未出现的信息。返回必须通过严格字段/取值范围/角色白名单/意图码白名单校验，并核对来源发言就是输入中的评审方发言、引用回答确实紧邻其后的用户发言。模型输出不合法时返回 502，不把半成品写入数据库。
+- 用量：一次导入至多调用一次模型。成功时把接口实际返回的 `prompt_tokens`/`completion_tokens` 写入 `model_usages`，按 `LLM_INPUT_PRICE_PER_MILLION` 与 `LLM_OUTPUT_PRICE_PER_MILLION` 折算估算成本；供应商、模型名和延迟同样记录。调用失败返回 502，不创建场次；本轮失败调用仍不落 `ModelUsage`，成本硬拦截另行实现。
+- 配置：`LLM_PROVIDER`（默认 mock）、`LLM_MODEL`（默认 `deepseek-v4.1-flash-1214`）、`LLM_BASE_URL`（默认百炼兼容地址）、`DASHSCOPE_API_KEY`、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_OUTPUT_TOKENS`、`LLM_INPUT_PRICE_PER_MILLION`、`LLM_OUTPUT_PRICE_PER_MILLION`。用户指定的 `MAX_MODEL_CALLS_PER_SESSION=5`、`MAX_MODEL_COST_PER_SESSION=1`、`TOTAL_DEMO_BUDGET=20`、`ASR_MODEL=Qwen3-ASR-Flash`、`AUDIO_RETENTION=转写后删除` 作为后续硬预算与 ASR 切片的配置依据，不把未生效的限制写成已实现。
+- 取舍：不引入官方 SDK，使用已安装的 `httpx` 直接请求兼容接口，减少新依赖；模型输出不确定，所以必须保留确定性 Mock 作为测试与演示回退。不在本轮顺手接 ASR、失败调用存证、自动重试或硬预算。
+- 验证（2026-12-23）：全量后端 **68 passed**（2 条既有警告），`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `backend/tests/test_bailian_provider.py` 7 项，覆盖 JSON 对象请求与用量映射、缺少密钥、改写问题文本、超时、HTTP 失败、导入路由保存真实 provider 用量、上游失败 502 且不落库。
+- 真实调用：以一段新写且去标识化的 5 轮发言直调 Provider，得到 1 组 2 题（主问题 + 追问），`input_tokens=668`、`output_tokens=206`、估算费用 `0.002984`、`latency_ms=1434`。另在隔离 SQLite 副本上通过 `POST /api/v1/sessions/import` 走真实 Provider：导入 201，单场 usage 200，成功调用 1、失败 0，两个用量字段和费用与用量记录一致，provider/model 为 `bailian` / `deepseek-v4.1-flash-1214`；临时库已删除。加上开发前两次最小探针，本轮验证共 5 次成功的 Chat Completions，按配置单价估算合计约 `0.009472` 元（不是供应商账单）。
+- 数据与验证边界：`backend/runtime/dev.db` 未迁移，仍是 Alembic `1d6e97460f73`；仍为 2 个场次、60 个问题组、79 个问题、78 个回答、218 条转写、79 条复习任务、0 条重答、0 条 `model_usages`、已删除场次 0，`integrity_check=ok`、外键违例 0。真实调用没有写入开发库，临时验证库和脚本已清理；没有把密钥、输入正文、提示词或原始模型输出写入文档或日志。
+- 本轮边界：未实现 ASR、失败调用落库、自动重试、调用前硬预算拦截、真实账单对账和真实语义质量评估。配置和实测证明 Provider 可用，不等于完成真实答辩样本评估或整个课程 MVP。

@@ -1,11 +1,14 @@
 import json
+from decimal import ROUND_HALF_UP, Decimal
 
 from app.models.session import ModelUsage
-from app.providers.mock import QuestionGroupDraft
+from app.providers.schemas import ExtractionResult, QuestionGroupDraft
 from app.schemas.transcript import TranscriptTurnPreview
 
 MOCK_PROVIDER = "mock"
 MOCK_MODEL_NAME = "mock-rule-v1"
+COST_QUANTUM = Decimal("0.000001")
+ONE_MILLION = Decimal("1000000")
 
 
 def estimate_tokens(text: str) -> int:
@@ -35,18 +38,33 @@ def extraction_output_text(drafts: list[QuestionGroupDraft]) -> str:
     )
 
 
-def build_mock_extraction_usage(
-    turns: list[TranscriptTurnPreview],
-    drafts: list[QuestionGroupDraft],
-    latency_ms: int,
+def estimate_model_cost(
+    input_tokens: int,
+    output_tokens: int,
+    *,
+    input_price_per_million: Decimal,
+    output_price_per_million: Decimal,
+) -> Decimal:
+    cost = (
+        Decimal(input_tokens) * input_price_per_million
+        + Decimal(output_tokens) * output_price_per_million
+    ) / ONE_MILLION
+    return cost.quantize(COST_QUANTUM, rounding=ROUND_HALF_UP)
+
+
+def build_extraction_usage(
+    result: ExtractionResult,
 ) -> ModelUsage:
     return ModelUsage(
         task_type="extraction",
-        provider=MOCK_PROVIDER,
-        model_name=MOCK_MODEL_NAME,
-        input_tokens=estimate_tokens(extraction_input_text(turns)),
-        output_tokens=estimate_tokens(extraction_output_text(drafts)),
-        estimated_cost=0,
-        latency_ms=max(0, latency_ms),
+        provider=result.provider,
+        model_name=result.model_name,
+        input_tokens=result.input_tokens,
+        output_tokens=result.output_tokens,
+        estimated_cost=result.estimated_cost.quantize(
+            COST_QUANTUM,
+            rounding=ROUND_HALF_UP,
+        ),
+        latency_ms=max(0, result.latency_ms),
         status="success",
     )

@@ -1,9 +1,21 @@
 import re
+from decimal import Decimal
+from time import perf_counter
 
-from app.providers.schemas import QuestionDraft, QuestionGroupDraft
+from app.providers.schemas import (
+    QUESTION_ROLES,
+    ExtractionResult,
+    QuestionDraft,
+    QuestionGroupDraft,
+)
 from app.schemas.transcript import TranscriptTurnPreview
-
-QUESTION_ROLES = {"reviewer", "professor", "expert"}
+from app.services.model_usage import (
+    MOCK_MODEL_NAME,
+    MOCK_PROVIDER,
+    estimate_tokens,
+    extraction_input_text,
+    extraction_output_text,
+)
 
 INTENT_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("decision_basis", re.compile(r"为什么|依据|原因|选型|区别|方案|比较")),
@@ -17,6 +29,25 @@ INTENT_RULES: list[tuple[str, re.Pattern[str]]] = [
 
 class MockQuestionExtractor:
     """Deterministic extractor used to validate the product workflow without an LLM."""
+
+    provider_name = MOCK_PROVIDER
+    model_name = MOCK_MODEL_NAME
+
+    async def extract(
+        self,
+        turns: list[TranscriptTurnPreview],
+    ) -> ExtractionResult:
+        started_at = perf_counter()
+        groups = self.extract_groups(turns)
+        return ExtractionResult(
+            provider=self.provider_name,
+            model_name=self.model_name,
+            groups=groups,
+            input_tokens=estimate_tokens(extraction_input_text(turns)),
+            output_tokens=estimate_tokens(extraction_output_text(groups)),
+            estimated_cost=Decimal("0.000000"),
+            latency_ms=round((perf_counter() - started_at) * 1000),
+        )
 
     def extract_groups(
         self,

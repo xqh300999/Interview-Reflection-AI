@@ -1,6 +1,5 @@
 from datetime import UTC, datetime
 from decimal import Decimal
-from time import perf_counter
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -9,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, with_loader_criteria
 
+from app.core.config import get_settings
 from app.db.session import get_db_session
 from app.models.session import (
     Answer,
@@ -19,7 +19,8 @@ from app.models.session import (
     ReviewTask,
     TranscriptTurn,
 )
-from app.providers.mock import MockQuestionExtractor
+from app.providers.base import QuestionExtractionError
+from app.providers.factory import build_question_extractor
 from app.schemas.session import (
     SessionBudgetUpdateRequest,
     SessionImportRequest,
@@ -31,7 +32,7 @@ from app.schemas.transcript import (
     TranscriptPreviewRequest,
     TranscriptPreviewResponse,
 )
-from app.services.model_usage import build_mock_extraction_usage
+from app.services.model_usage import build_extraction_usage
 from app.services.session_export import render_session_json, render_session_markdown
 from app.services.transcript_parser import count_question_turns, parse_transcript
 
@@ -116,9 +117,11 @@ async def import_session(
     if not turns:
         raise HTTPException(status_code=422, detail="没有识别到有效发言。")
 
-    started_at = perf_counter()
-    drafts = MockQuestionExtractor().extract_groups(turns)
-    latency_ms = round((perf_counter() - started_at) * 1000)
+    try:
+        extraction = await build_question_extractor(get_settings()).extract(turns)
+    except QuestionExtractionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    drafts = extraction.groups
     if not drafts:
         raise HTTPException(status_code=422, detail="没有识别到可复盘的问题。")
 
@@ -128,9 +131,7 @@ async def import_session(
         status="ready",
         raw_text=payload.raw_text,
     )
-    session.model_usages.append(
-        build_mock_extraction_usage(turns, drafts, latency_ms)
-    )
+    session.model_usages.append(build_extraction_usage(extraction))
     session.turns = [
         TranscriptTurn(
             sequence_no=turn.sequence_no,
