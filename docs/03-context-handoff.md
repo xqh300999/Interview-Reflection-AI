@@ -3,7 +3,7 @@
 - 更新时间：2026-12-23
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、场次 Markdown/JSON 导出、待复习队列最小版、文字重答与用户自评对比、Mock 模型调用统计已闭环，课程两周 MVP 进行中
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、场次 Markdown/JSON 导出、待复习队列最小版、文字重答与用户自评对比、Mock 模型调用统计和提取规则离线评估基线已闭环，课程两周 MVP 进行中
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 1. 新聊天启动
@@ -165,7 +165,19 @@
 - 本轮边界：没有跨场次/全库打包、导出导入恢复、永久擦除、保留期、音频媒体导出或真实 LLM/ASR；JSON 含原始文本与已删除记录，是本地备份载体，不是公开分享格式。
 - Git：功能提交 `16ca300`（`feat: add complete session JSON export`）；文档同步后分支仍在本地领先 `origin/feat/project-scaffold`（未推送），具体数量以 `git status` 为准。
 
-## 12. 本地运行与复核
+## 12. 2026-12-23 已完成的提取规则离线评估基线
+
+范围选择依据 D025：在剩余 P0 中，先完成不依赖真实供应商、付费服务、私有样本或 Docker 的自动评估最小闭环。该基线只衡量现有 Mock 提取规则在固定合成样本上的一致性，不代表真实答辩、真实 LLM 或语义质量。
+
+- 固定数据：`backend/evaluation/extraction_cases.json` 有 3 份新写、去标识化的合成文字，覆盖结构化问答、单追问组和无组编号发言；共 10 个期望问题，其中 4 个追问。期望包含问题文本、组号、主问题/追问、层级、意图集合、严重度、回答文本和可空父题；父题必须在同一期望组且层级更浅。
+- 入口与基线：`backend/app/evaluation/extraction.py` 从 `parse_transcript` 与 `MockQuestionExtractor` 的真实输出计算报告，不绕过解析或写死结果；`backend/app/evaluation/__main__.py` 支持从 `backend/` 执行 `.\.venv\Scripts\python.exe -m app.evaluation`。`--write-baseline` 写入 `backend/evaluation/extraction_baseline.json`；报告无时间戳、随机数或绝对路径。
+- 指标：问题召回率、精确率、F1、组编号命中率、追问链命中率、回答关联准确率、意图集合完全一致率和严重度准确率；附缺失的期望问题及意外提取问题。分母为零的比率写 `null`，不把未测项写成 1。追问链要求父题和追问都匹配、父题在同一预测组且是更浅的紧邻前序，深度也与期望一致。
+- 修复：首跑时“为什么把预约冲突控制放在数据库事务里？”被 `evidence` 正则中的 `数据` 误命中；规则改为 `数据(?!库)`，`backend/tests/test_mock_extractor.py` 新增回归测试。重新运行后 3/3 样本、10/10 问题、4/4 条追问链通过，八项比率均为 1.0，重新生成基线。
+- 测试与构建：`backend/tests/test_extraction_eval.py` 共 5 项（基线一致、删去期望时指标真实下降、意外问题、非法父题、CLI），全量后端 **53 passed**（2 条既有警告）；`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。未新增模型、迁移、API 或依赖；Alembic head 仍为 `a7c4e2f8b6d1`，`dev.db` 仍为 2 个场次、60 个问题组、79 个问题、78 个回答、218 条转写、79 条复习任务、0 条重答、0 条 Mock 调用，`integrity_check=ok`，外键违例 0。
+- 未验证：真实答辩/真实 LLM/语义质量、与复制给通用 AI 的基线对照、人工标注平台、Web 仪表盘、CI、Docker、交互式浏览器 E2E 和演示视频。未读取私有样本、未调用真实付费服务、未 push 或创建 PR/Release。
+- Git：功能提交 `4804308`（`feat: add offline extraction evaluation baseline`）；文档同步后分支仍未推送，以 `git status` 为准。
+
+## 13. 本地运行与复核
 
 后端（PowerShell，工作目录 `E:\软件工程-ai面试\backend`）：
 
@@ -173,8 +185,11 @@
 .\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m ruff check app tests alembic
+.\.venv\Scripts\python.exe -m app.evaluation
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
+
+只有有意更新固定期望和审查差异时才运行 `.\.venv\Scripts\python.exe -m app.evaluation --write-baseline`；不要用它覆盖基线来让失败的验证通过。
 
 前端（工作目录 `E:\软件工程-ai面试\frontend`）：
 
@@ -189,15 +204,15 @@ node 'node_modules\next\dist\bin\next' start --hostname 127.0.0.1 --port 3000
 
 验证写入功能时优先复制 `backend/runtime/dev.db` 到临时文件并给新进程设置独立的 `DATABASE_URL`，不要用临时验收请求污染开发库；验收结束删除自己创建的副本。不要删除、覆盖或重置现有 `dev.db`。
 
-## 13. 下一步与需要决策的点
+## 14. 下一步与需要决策的点
 
-1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）和单场完整 JSON 导出（D024）均已闭环。后续可在“编辑历史/更多字段编辑”、复习闭环的下一片（复习历史/跨场次弱点/自动对比）和转向其他 P0 之间选一个；整场永久擦除仍不得直接做成普通界面操作。
-2. 剩余 P0 仍包括真实 LLM Provider、真实供应商计费与预算、结构化输出校验、语音反思与转写、自动语义对比（文字重答与用户自评基础版已完成）、自动评估脚本和 Docker 验证。模型调用记录与单场摘要已用 Mock 打通（D023）；待复习队列已有持久化任务、筛选、随机抽题、状态/自评和重答入口；复习历史、自适应间隔和跨场次汇总未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复和单场完整 JSON 导出（D024）；整场永久擦除、跨场次/全库导出、导出导入恢复与保留期尚未实现。
+1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）、单场完整 JSON 导出（D024）和提取规则离线评估基线（D025）均已闭环。后续可在“编辑历史/更多字段编辑”、复习闭环的下一片（复习历史/跨场次弱点/自动对比）和转向其他 P0 之间选一个；整场永久擦除仍不得直接做成普通界面操作。
+2. 剩余 P0 仍包括真实 LLM Provider、真实供应商计费与预算、结构化输出校验、语音反思与转写、自动语义对比（文字重答与用户自评基础版已完成）和 Docker 验证。模型调用记录与单场摘要已用 Mock 打通（D023）；待复习队列已有持久化任务、筛选、随机抽题、状态/自评和重答入口；复习历史、自适应间隔和跨场次汇总未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复和单场完整 JSON 导出（D024）；整场永久擦除、跨场次/全库导出、导出导入恢复与保留期尚未实现。D025 只完成 Mock 提取在固定合成样本上的离线回归，不能替代真实模型、语义质量或“复制给通用 AI”的对照评估。
 3. 真实 LLM/ASR 需用户确认供应商、API Key、预算与单场调用上限；未确认前继续使用 Mock，不产生费用。
 4. 自动浏览器 E2E 需要可用的桌面访问授权；本轮未完成，不能写成已验证。
 5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节，目前尚未达到；不能把问题卡编辑完成等同于整个 MVP 完成。
 
-## 14. 交接规则
+## 15. 交接规则
 
 - 每完成一个可验证小闭环，更新本文件、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`，并运行相关测试/构建。
 - 关键决策写 `docs/02-decision-log.md`；文档中的路径和阶段必须与当前磁盘、Git、测试一致，旧内容要核实、修正并保留决策来源，不能静默忽略。
