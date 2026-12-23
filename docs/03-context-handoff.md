@@ -236,7 +236,7 @@
 - 后端验证：在 `E:\软件工程-ai面试\backend` 运行 `.\.venv\Scripts\python.exe -m pytest -q`，结果 **76 passed, 3 warnings**（13.46 秒）；`ruff check app tests alembic` 通过。新增 `backend/tests/test_asr_provider.py` 4 项与 `backend/tests/test_reflections_api.py` 4 项；迁移测试覆盖 reflections 的表结构/唯一索引/外键和回退再升级。
 - 真实调用与数据：隔离 SQLite 副本用 TestClient 上传新写的约 10.9 秒合成 WAV，经 `POST .../reflection/transcribe` 返回 200，`provider=bailian`、`model=qwen3-asr-flash`、`latency_ms=1032`；转写只填入界面文本，GET 仍为 `null`，未自动保存。`backend/runtime/dev.db` 已从 `1d6e97460f73` 升级到 `b97021ef319e`，升级前后计数为 2 场次/60 组/79 题/78 答/218 转写/79 复习/0 重答/0 模型调用，`reflections` 为空，`integrity_check=ok`、外键违例 0；迁移前备份 `runtime/dev.db.pre-b97021ef319e.bak` 被忽略。
 - 前端验证：ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。未做交互式浏览器点击上传 E2E，Docker/PostgreSQL 仍未验证；未读取私有样本、未将密钥写入文档或日志、未 push。
-- Git：功能提交 `d3e54f2` 之后的 D030 提交见 `git log`；未 push。
+- Git：功能提交 `00e6882`（`feat: add voice reflection and ASR transcription`）；未 push。
 
 ## 18. 本地运行与复核
 

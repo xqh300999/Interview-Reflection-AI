@@ -15,7 +15,7 @@
 - 前端：新增 `frontend/src/components/reflection-panel.tsx` 并嵌入活动问题卡；可选择本地音频并立即转写填入文本框，编辑转写、1–5 自评、关键原因和下一步，保存并二次确认删除。没有浏览器内录音或音频回放。
 - 已执行验证：后端 `pytest -q` 为 **76 passed**（3 条既有警告），`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `test_asr_provider.py` 4 项和 `test_reflections_api.py` 4 项，迁移测试覆盖升级/回退/数据保留。
 - 真实调用与数据：隔离 SQLite 副本经完整 HTTP 上传一份新写的约 10.9 秒合成 WAV，返回 200，`provider=bailian`、`model=qwen3-asr-flash`、`latency_ms=1032`，转写结果仅填入界面文本、GET 仍为 `null`，未自动保存。开发库从 `1d6e97460f73` 升级到 `b97021ef319e`，升级前后为 2 场次/60 组/79 题/78 答/218 转写/79 复习/0 重答/0 模型调用，`reflections` 表为空；迁移前备份 `backend/runtime/dev.db.pre-b97021ef319e.bak`（被忽略），`integrity_check=ok`、外键违例 0。
-- 边界与 Git：未做浏览器上传点击 E2E、Docker/PostgreSQL 或真实录音质量评估；未读取私有样本、未把密钥写入文档或日志、未 push。功能提交与未提交文档以 `git log`/`git status` 为准。
+- 边界与 Git：未做浏览器上传点击 E2E、Docker/PostgreSQL 或真实录音质量评估；未读取私有样本、未把密钥写入文档或日志、未 push。功能提交 `00e6882`（`feat: add voice reflection and ASR transcription`）。
 
 ### 2026-12-23 真实 LLM 结构化提取与用量（D029）
 

@@ -465,3 +465,4 @@
 - 验证（2026-12-23）：全量后端 **76 passed**（3 条警告，13.46 秒），`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `backend/tests/test_asr_provider.py` 4 项和 `backend/tests/test_reflections_api.py` 4 项；迁移测试覆盖 `reflections` 的升级/回滚、唯一索引和外键，并确认回退再升级后数据仍保留。
 - 真实调用与数据：用 Windows System.Speech 合成的约 10.9 秒 WAV（新写、无私有内容）在隔离 SQLite 的 TestClient 路径走 `POST /api/v1/questions/{question_id}/reflection/transcribe`，返回 200，provider/model 为 `bailian` / `qwen3-asr-flash`，`latency_ms=1032`；转写文本填入输入框但 GET 仍为 `null`（不自动保存），音频在请求后即丢弃。`backend/runtime/dev.db` 从 `1d6e97460f73` 升级到 `b97021ef319e`，升级前后 2 场次/60 组/79 题/78 答/218 转写/79 复习/0 重答/0 模型调用不变，`reflections` 为空，`integrity_check=ok`、外键违例 0；迁移前备份 `backend/runtime/dev.db.pre-b97021ef319e.bak` 保留且被忽略。
 - 本轮边界：没有实现浏览器内麦克风录音/暂停重录、音频保存与回放、异步 ASR、低置信度建议和 ASR 费用/预算记录；“上传音频转写后可编辑、保存、删除文字反思”已闭环，但 FR-06 的浏览器录音体验仍未完成。
+- Git：功能提交 `00e6882`（`feat: add voice reflection and ASR transcription`）；未 push。
