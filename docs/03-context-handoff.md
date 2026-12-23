@@ -3,7 +3,7 @@
 - 更新时间：2026-12-23
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取和语音反思上传/转写已闭环，课程两周 MVP 进行中
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写和调用前配额/估算成本硬上限已闭环，课程两周 MVP 进行中
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 1. 新聊天启动
@@ -238,7 +238,19 @@
 - 前端验证：ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。未做交互式浏览器点击上传 E2E，Docker/PostgreSQL 仍未验证；未读取私有样本、未将密钥写入文档或日志、未 push。
 - Git：功能提交 `00e6882`（`feat: add voice reflection and ASR transcription`）；未 push。
 
-## 18. 本地运行与复核
+## 18. 2026-12-23 已完成的模型调用前配额与估算成本硬上限
+
+范围选择依据 D031：用户给出的单场调用次数、单场估算费用与演示总预算已经在 D029/D030 之后可观测，但还没有阻止下一次调用。本轮把三项阈值接到调用前后端，不新增模型、迁移或依赖。
+
+- 配置：`backend/app/core/config.py` 的 `Settings` 新增 `max_model_calls_per_session`（默认 5）、`max_model_cost_per_session`（默认 1）、`total_demo_budget`（默认 20），对应 `MAX_MODEL_CALLS_PER_SESSION`、`MAX_MODEL_COST_PER_SESSION`、`TOTAL_DEMO_BUDGET`；均以 Decimal/int 校验，非负。
+- 后端：新增 `backend/app/services/model_budget.py` 统计本场与全库已记录的估算费用、给出中文阻断原因。`POST /api/v1/sessions/import` 在调用问题提取 Provider 前检查全库累计费用；`POST /api/v1/questions/{question_id}/reflection/transcribe` 在 ASR 前检查本场调用次数、本场估算费用和全库估算费用。达到（`>=`）即 429、不调用 Provider；全库合计包含已软删除场次；不预付下一次调用。手动 `budget_limit` 仍是 D027 的观测阈值。
+- 用量与接口：成功 ASR 调用记录为 `ModelUsage(task_type="asr_transcription")`，provider/model/延迟来自结果，token 取上游 `usage`（缺失为 0），费用暂记 0。`GET /api/v1/sessions/{session_id}/usage` 新增 `model_call_limit`、`model_cost_limit`、`total_demo_budget`、`total_demo_estimated_cost`、`next_model_call_allowed`、`next_model_call_block_reason` 六个字段；原 `budget_limit` / `budget_exceeded` 保留。
+- 前端：`frontend/src/lib/api.ts` 补充六个响应字段，`frontend/src/components/session-usage.tsx` 显示下一次调用“允许/已阻止”、本场硬上限、演示累计和阻断原因；手动预算阈值表单与说明保留。
+- 后端验证：在 `E:\软件工程-ai面试\backend` 执行 `.\.venv\Scripts\python.exe -m pytest -q`，结果 **82 passed, 3 warnings in 21.89s**；`ruff check app tests alembic` 通过。新增 `backend/tests/test_model_budget_api.py` 6 项，覆盖默认上限、达到次数或费用 429 且不调用 Provider、全库含已删除场次、成功 ASR usage 记录 tokens/零费用、失败不新增 usage；`test_asr_provider.py` 增加上游 usage tokens 断言。
+- 数据与边界：`backend/runtime/dev.db` 不需要迁移，Alembic `current`/`heads` 为 `b97021ef319e`，2 个场次、60 个问题组、79 个问题、78 个回答、218 条转写、79 条复习任务、0 条重答、0 条模型调用、0 条反思；`integrity_check=ok`、外键违例 0。前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）；未做独立 HTTP 预览或交互式浏览器点击，未读取私有样本、未 push。
+- Git：功能提交 `446f3e6`（`feat: enforce model call and cost budgets`）；未 push。
+
+## 19. 本地运行与复核
 
 后端（PowerShell，工作目录 `E:\软件工程-ai面试\backend`）：
 
@@ -256,6 +268,8 @@
 
 语音反思转写复用同一个 `DASHSCOPE_API_KEY`；`ASR_MODEL` 默认 `qwen3-asr-flash`，可用 `ASR_TIMEOUT_SECONDS` 与 `ASR_MAX_AUDIO_BYTES` 配置超时和大小上限。只有上传音频才会调用百炼，音频不落盘；测试使用 stub，不访问真实服务。详见 `docs/02-decision-log.md` 的 D030。
 
+调用前硬上限通过本地环境变量 `MAX_MODEL_CALLS_PER_SESSION`、`MAX_MODEL_COST_PER_SESSION`、`TOTAL_DEMO_BUDGET` 配置（默认 5 / 1 / 20）；达到上限时导入或转写返回 429，不调用 Provider。详见 `docs/02-decision-log.md` 的 D031。
+
 前端（工作目录 `E:\软件工程-ai面试\frontend`）：
 
 ```powershell
@@ -269,15 +283,15 @@ node 'node_modules\next\dist\bin\next' start --hostname 127.0.0.1 --port 3000
 
 验证写入功能时优先复制 `backend/runtime/dev.db` 到临时文件并给新进程设置独立的 `DATABASE_URL`，不要用临时验收请求污染开发库；验收结束删除自己创建的副本。不要删除、覆盖或重置现有 `dev.db`。
 
-## 19. 下一步与需要决策的点
+## 20. 下一步与需要决策的点
 
-1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）、单场完整 JSON 导出（D024）、提取规则离线评估基线（D025）、跨场次高频主题汇总（D026）、单场估算预算上限（D027）、全库只读 JSON 备份（D028）、真实 LLM 结构化提取（D029）和语音反思上传/转写（D030）均已闭环。后续可在“编辑历史/更多字段编辑”、复习闭环的下一片（复习历史/弱项诊断/自动对比）和转向其他 P0 之间选一个；整场永久擦除仍不得直接做成普通界面操作。
-2. 剩余 P0 仍包括真实供应商调用前硬预算与失败调用落库、浏览器麦克风录音/暂停重录、自动语义对比（文字重答与用户自评基础版已完成）和 Docker 验证。真实 LLM Provider 与结构化输出校验已在 D029 完成；模型调用记录与单场摘要已覆盖 Mock 与真实提取（D023、D029），单场估算预算阈值已在 D027 完成但不做硬拦截；待复习队列已有持久化任务、筛选、随机抽题、状态/自评、重答入口及跨场次高频主题汇总（D026，只读意图标签频次）；复习历史、自适应间隔和更深弱项诊断未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复、单场完整 JSON 导出（D024）、全库只读 JSON 备份（D028）和 D030 语音反思文字；整场永久擦除、导出导入恢复与保留期尚未实现。D025 只完成 Mock 提取在固定合成样本上的离线回归，D029 只用合成文字验证了一次真实提取，仍不能替代真实答辩、语义质量或“复制给通用 AI”的对照评估。
-3. 用户已确认百炼 LLM、模型、单价与本地密钥，并允许安装 Docker 或使用其他部署验证方案；ASR 模型 `Qwen3-ASR-Flash` 与 `AUDIO_RETENTION=转写后删除` 已在 D030 落地为请求内存转写、不保存音频。`MAX_MODEL_CALLS_PER_SESSION=5`、`MAX_MODEL_COST_PER_SESSION=1`、`TOTAL_DEMO_BUDGET=20` 仍需实现为真正的调用前保护和汇总；不要写成已生效。
+1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）、单场完整 JSON 导出（D024）、提取规则离线评估基线（D025）、跨场次高频主题汇总（D026）、单场估算预算上限（D027）、全库只读 JSON 备份（D028）、真实 LLM 结构化提取（D029）、语音反思上传/转写（D030）和调用前配额/估算成本硬上限（D031）均已闭环。后续可在“编辑历史/更多字段编辑”、复习闭环的下一片（复习历史/弱项诊断/自动对比）和转向其他 P0 之间选一个；整场永久擦除仍不得直接做成普通界面操作。
+2. 剩余 P0 仍包括失败调用落库、真实供应商账单对账、浏览器麦克风录音/暂停重录、自动语义对比（文字重答与用户自评基础版已完成）和 Docker 验证。真实 LLM Provider 与结构化输出校验已在 D029 完成；模型调用记录与单场摘要已覆盖 Mock、真实提取和成功 ASR（D023、D029、D031），单场估算预算阈值已在 D027 完成；D031 已让三项用户硬上限在调用前生效（达到即 429）并把成功 ASR token 入账。待复习队列已有持久化任务、筛选、随机抽题、状态/自评、重答入口及跨场次高频主题汇总（D026，只读意图标签频次）；复习历史、自适应间隔和更深弱项诊断未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复、单场完整 JSON 导出（D024）、全库只读 JSON 备份（D028）和 D030 语音反思文字；整场永久擦除、导出导入恢复与保留期尚未实现。D025 只完成 Mock 提取在固定合成样本上的离线回归，D029 只用合成文字验证了一次真实提取，仍不能替代真实答辩、语义质量或“复制给通用 AI”的对照评估。
+3. 用户已确认百炼 LLM、模型、单价与本地密钥，并允许安装 Docker 或使用其他部署验证方案；ASR 模型 `Qwen3-ASR-Flash` 与 `AUDIO_RETENTION=转写后删除` 已在 D030 落地为请求内存转写、不保存音频。`MAX_MODEL_CALLS_PER_SESSION=5`、`MAX_MODEL_COST_PER_SESSION=1`、`TOTAL_DEMO_BUDGET=20` 已由 D031 实现为调用前保护；不要写成仍未生效。
 4. 交互式浏览器点击 E2E 仍未完成（D026、D027 做了 headless Edge DOM 渲染断言；D028 做了 HTTP 和首页 HTML 检查；D029 与 D030 只做测试和隔离库 HTTP，D030 未做浏览器上传点击），不能写成已验证。
 5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节，目前尚未达到；不能把问题卡编辑完成等同于整个 MVP 完成。
 
-## 20. 交接规则
+## 21. 交接规则
 
 - 每完成一个可验证小闭环，更新本文件、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`，并运行相关测试/构建。
 - 关键决策写 `docs/02-decision-log.md`；文档中的路径和阶段必须与当前磁盘、Git、测试一致，旧内容要核实、修正并保留决策来源，不能静默忽略。
