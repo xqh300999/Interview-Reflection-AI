@@ -152,7 +152,7 @@ erDiagram
 | id | UUID | 主键 |
 | group_id | UUID | 所属问题组 |
 | source_turn_id | UUID | 原始发言 |
-| parent_question_id | UUID | 上一个追问，可空 |
+| parent_question_id | UUID | 同组上一级问题（自引用外键，父题物理删除时 `SET NULL`），可空；线性追问链由迁移 `c9f4b7a2d6e1` 回填 |
 | depth | integer | 主问题为 0，追问依次增加 |
 | question_text | text | 结构化问题文本 |
 | asker_role | varchar(50) | 提问者角色 |
@@ -161,11 +161,15 @@ erDiagram
 | extraction_confidence | numeric(4,3) | 提取置信度 |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
+| deleted_at | timestamptz | 单题软删除时间，可空；非空时默认场次详情不返回该题，可恢复（D018） |
+
+`deleted_at` 只隐藏单题，不删除问题、回答或原始转写，也不改人工编辑标记。删除必须从没有活动追问的叶子开始；仍有活动子题时返回 409。恢复要求有父题的节点先有活动父题；删除或恢复一个节点都只更新该题和问题组的 `updated_at`，重复操作不再次更新时间。允许一个问题组的活动题列表为空，不自动软删该组。该列不是操作者审计或版本历史。
 
 索引：
 
 - `(group_id, depth)`
 - `(source_turn_id)`
+- `(parent_question_id)`（自引用追问链索引，迁移 `c9f4b7a2d6e1` 新增）
 
 ### 3.7 Answer
 
