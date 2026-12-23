@@ -17,7 +17,7 @@
 - 已执行验证：后端 `pytest -q` 为 **37 passed**（2 条既有警告），`ruff check app tests` 通过；前端 `eslint .` 通过，`next build` 成功（Next.js 16.4.6，6 个静态页）。对 `dev.db` 的隔离副本在 8012 端口完成真实 HTTP 验收：79 条任务与来源摘要、严重度排序、完成→待复习保留自评与时间→跳过清空自评、筛选、非法输入 422、未知问题 404、CORS 预检 200；原 `dev.db` 仍为 79 条 `pending`。真实 8000/3000 预览中健康检查、任务列表、首页和 `/review` 均返回 200，检查后已停止进程。
 - 未验证项：真实浏览器点击筛选、抽题和状态更新未执行；本轮没有调用桌面 CUA，前端证据是 lint、build、类型检查与 HTTP 200，不等同于浏览器 E2E。Docker、PostgreSQL 仍未验证。
 - 本轮边界：没有实现重答、`RetryAnswer`、跨场次重复主题、复习历史、间隔递增调度、通知、真实 LLM/ASR 或付费调用。
-- Git：功能与文档更新提交后记录精确哈希和分支状态；尚未推送。
+- Git：功能提交 `8035471`（`feat: add persisted review queue workflow`）；文档同步提交使 `feat/project-scaffold` 领先 `origin/feat/project-scaffold` 10 个提交；尚未推送。
 
 ### 2026-12-23 场次 Markdown 导出（D019）
 

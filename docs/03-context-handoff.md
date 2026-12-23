@@ -101,6 +101,7 @@
 - 前端验证：在 `E:\软件工程-ai面试\frontend` 使用交接中的 Node 绝对路径执行 `eslint .` 通过；执行 `next build` 成功（Next.js 16.4.6，TypeScript 通过，6 个静态页生成）。期间一次 lint 报 `react-hooks/set-state-in-effect`，已将重试时的 loading 状态移出 effect 并在点击重试时设置，复跑通过。
 - 未验证：真实浏览器点击筛选、随机抽题和状态更新未执行（本轮未调用桌面 CUA），以上前端证据为 lint、build、类型检查和 HTTP 200，不等同于浏览器 E2E；Docker、PostgreSQL 仍未验证。
 - 本轮边界：没有实现重答、`RetryAnswer`、跨场次重复主题、复查历史、自适应间隔、通知、真实 LLM/ASR 或付费调用。未读取私有参考样本、未调用真实付费模型、未 push 或创建 PR/Release。
+- Git：功能提交 `8035471`（`feat: add persisted review queue workflow`）；随后文档同步提交使 `feat/project-scaffold` 领先 `origin/feat/project-scaffold` 10 个提交；未推送。
 
 ## 8. 本地运行与复核
 
