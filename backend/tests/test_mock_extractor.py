@@ -66,3 +66,18 @@ def test_mock_extractor_builds_follow_up_chain() -> None:
     assert [question.depth for question in groups[0].questions] == [0, 1]
     assert groups[0].questions[1].question_type == "follow_up"
     assert groups[0].questions[1].answer_text == "因为统一接入成本更低。"
+
+
+def test_mock_extractor_does_not_treat_database_as_evidence() -> None:
+    turns = [
+        TranscriptTurnPreview(
+            sequence_no=1,
+            speaker_label="教授",
+            speaker_role="professor",
+            text="为什么把预约冲突控制放在数据库事务里？",
+        ),
+    ]
+
+    groups = MockQuestionExtractor().extract_groups(turns)
+
+    assert groups[0].questions[0].intent_codes == ["decision_basis"]

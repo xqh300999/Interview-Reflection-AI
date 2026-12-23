@@ -7,7 +7,7 @@ QUESTION_ROLES = {"reviewer", "professor", "expert"}
 
 INTENT_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("decision_basis", re.compile(r"为什么|依据|原因|选型|区别|方案|比较")),
-    ("evidence", re.compile(r"数据|测试|多少|阈值|指标|并发|延迟|样本")),
+    ("evidence", re.compile(r"数据(?!库)|测试|多少|阈值|指标|并发|延迟|样本")),
     ("ownership", re.compile(r"你|个人|负责|贡献|谁")),
     ("operations", re.compile(r"运维|SLA|巡检|维护|人力|值班")),
     ("failure_boundary", re.compile(r"故障|容灾|降级|单点|失败|兜底|恢复")),

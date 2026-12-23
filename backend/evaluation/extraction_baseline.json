@@ -1,0 +1,92 @@
+{
+  "report_version": 1,
+  "benchmark": "mock-extraction-regression",
+  "dataset_version": 1,
+  "dataset_description": "用于评估确定性 MockQuestionExtractor 的合成答辩片段；不是真实答辩或 LLM 质量基准。",
+  "interpretation": "合成固定样本上的确定性回归基线；不代表真实答辩、真实 LLM 或语义质量。",
+  "aggregate": {
+    "expected_total": 10,
+    "extracted_total": 10,
+    "matched_total": 10,
+    "question_recall": 1.0,
+    "question_precision": 1.0,
+    "question_f1": 1.0,
+    "group_label_accuracy": 1.0,
+    "follow_up_total": 4,
+    "follow_up_chain_accuracy": 1.0,
+    "answer_link_accuracy": 1.0,
+    "intent_exact_match_rate": 1.0,
+    "severity_accuracy": 1.0,
+    "cases_total": 3,
+    "cases_passed": 3,
+    "all_checks_passed": true
+  },
+  "cases": [
+    {
+      "id": "campus-marketplace",
+      "title": "校园二手交易平台（合成）",
+      "metrics": {
+        "expected_total": 4,
+        "extracted_total": 4,
+        "matched_total": 4,
+        "question_recall": 1.0,
+        "question_precision": 1.0,
+        "question_f1": 1.0,
+        "group_label_accuracy": 1.0,
+        "follow_up_total": 2,
+        "follow_up_chain_accuracy": 1.0,
+        "answer_link_accuracy": 1.0,
+        "intent_exact_match_rate": 1.0,
+        "severity_accuracy": 1.0,
+        "group_sets_match": true,
+        "all_checks_passed": true
+      },
+      "missing_expected_questions": [],
+      "unexpected_questions": []
+    },
+    {
+      "id": "lab-seat-booking",
+      "title": "实验室座位预约（合成）",
+      "metrics": {
+        "expected_total": 3,
+        "extracted_total": 3,
+        "matched_total": 3,
+        "question_recall": 1.0,
+        "question_precision": 1.0,
+        "question_f1": 1.0,
+        "group_label_accuracy": 1.0,
+        "follow_up_total": 2,
+        "follow_up_chain_accuracy": 1.0,
+        "answer_link_accuracy": 1.0,
+        "intent_exact_match_rate": 1.0,
+        "severity_accuracy": 1.0,
+        "group_sets_match": true,
+        "all_checks_passed": true
+      },
+      "missing_expected_questions": [],
+      "unexpected_questions": []
+    },
+    {
+      "id": "course-team-sync",
+      "title": "课程项目周报助手（合成）",
+      "metrics": {
+        "expected_total": 3,
+        "extracted_total": 3,
+        "matched_total": 3,
+        "question_recall": 1.0,
+        "question_precision": 1.0,
+        "question_f1": 1.0,
+        "group_label_accuracy": 1.0,
+        "follow_up_total": 0,
+        "follow_up_chain_accuracy": null,
+        "answer_link_accuracy": 1.0,
+        "intent_exact_match_rate": 1.0,
+        "severity_accuracy": 1.0,
+        "group_sets_match": true,
+        "all_checks_passed": true
+      },
+      "missing_expected_questions": [],
+      "unexpected_questions": []
+    }
+  ]
+}
