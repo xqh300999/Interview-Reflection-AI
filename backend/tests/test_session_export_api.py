@@ -108,6 +108,131 @@ def test_export_rejects_unknown_session_and_unsupported_format(
     session = _import_session(client)
     unsupported = client.get(
         f"/api/v1/sessions/{session['id']}/export",
-        params={"format": "json"},
+        params={"format": "yaml"},
     )
     assert unsupported.status_code == 422
+
+
+def test_json_export_is_a_complete_snapshot_with_deleted_records(
+    client: TestClient,
+) -> None:
+    session = _import_session(client)
+    deleted_group, remaining_group = session["question_groups"]
+    question = deleted_group["questions"][0]
+    retry = client.post(
+        f"/api/v1/questions/{question['id']}/retries",
+        json={"answer_text": "重答中先给结论，再说明证据和边界。", "summary": "重答摘要"},
+    )
+    assert retry.status_code == 201
+    retry_answer = retry.json()
+    comparison = client.patch(
+        f"/api/v1/questions/{question['id']}/retries/"
+        f"{retry_answer['id']}/comparison",
+        json={
+            "conclusion": {
+                "assessment": "better",
+                "note": "先给结论。",
+                "helpful": True,
+            },
+            "evidence": {"assessment": "same"},
+            "boundary": {"assessment": "worse"},
+        },
+    )
+    assert comparison.status_code == 200
+    reviewed = client.post(
+        f"/api/v1/questions/{question['id']}/review",
+        json={"result": "completed", "self_rating": 4},
+    )
+    assert reviewed.status_code == 200
+
+    remaining_question = remaining_group["questions"][0]
+    deleted_question = client.delete(
+        f"/api/v1/question-groups/{remaining_group['id']}/questions/"
+        f"{remaining_question['id']}"
+    )
+    assert deleted_question.status_code == 200
+    assert (
+        client.delete(f"/api/v1/question-groups/{deleted_group['id']}").status_code
+        == 200
+    )
+
+    response = client.get(
+        f"/api/v1/sessions/{session['id']}/export",
+        params={"format": "json"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/json; charset=utf-8"
+    assert (
+        response.headers["content-disposition"]
+        == f'attachment; filename="session-{session["id"]}.json"'
+    )
+    payload = response.json()
+    assert payload["export_version"] == 1
+    assert payload["includes_deleted"] is True
+    assert payload["exported_at"].endswith("Z")
+    assert set(payload) == {
+        "export_version",
+        "exported_at",
+        "includes_deleted",
+        "session",
+        "transcript_turns",
+        "question_groups",
+        "model_usages",
+    }
+    assert payload["session"]["id"] == session["id"]
+    assert payload["session"]["raw_text"] == EXPORT_RAW_TEXT
+    assert payload["session"]["deleted_at"] is None
+    assert len(payload["transcript_turns"]) == 5
+    first_turn = payload["transcript_turns"][0]
+    assert first_turn["speaker_role"] == "user"
+    assert first_turn["speaker_label"] == "用户"
+    assert first_turn["sequence_no"] == 1
+    assert first_turn["text"] in EXPORT_RAW_TEXT
+
+    exported_groups = {group["id"]: group for group in payload["question_groups"]}
+    exported_group = exported_groups[deleted_group["id"]]
+    assert exported_group["deleted_at"] is not None
+    assert exported_group["title"] == deleted_group["title"]
+    exported_question = exported_group["questions"][0]
+    assert exported_question["id"] == question["id"]
+    assert exported_question["question_text"] == question["question_text"]
+    assert exported_question["answer"]["answer_text"] == question["answer"]["answer_text"]
+    assert exported_question["review_task"]["status"] == "completed"
+    assert exported_question["review_task"]["last_self_rating"] == 4
+    assert len(exported_question["retry_answers"]) == 1
+    exported_retry = exported_question["retry_answers"][0]
+    assert exported_retry["answer_text"] == "重答中先给结论，再说明证据和边界。"
+    assert exported_retry["summary"] == "重答摘要"
+    assert exported_retry["comparison"]["conclusion"] == {
+        "assessment": "better",
+        "note": "先给结论。",
+        "helpful": True,
+    }
+
+    exported_deleted_question = next(
+        item
+        for item in exported_groups[remaining_group["id"]]["questions"]
+        if item["id"] == remaining_question["id"]
+    )
+    assert exported_deleted_question["deleted_at"] is not None
+    assert len(payload["model_usages"]) >= 1
+    assert {usage["session_id"] for usage in payload["model_usages"]} == {
+        session["id"]
+    }
+    assert isinstance(payload["model_usages"][0]["estimated_cost"], str)
+    assert "DATABASE_URL" not in response.text
+    assert '"api_key"' not in response.text
+
+
+def test_json_export_requires_an_active_session(client: TestClient) -> None:
+    session = _import_session(client)
+    assert client.delete(f"/api/v1/sessions/{session['id']}").status_code == 200
+
+    response = client.get(
+        f"/api/v1/sessions/{session['id']}/export",
+        params={"format": "json"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "复盘场次不存在。"

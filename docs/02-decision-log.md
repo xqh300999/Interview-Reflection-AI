@@ -350,3 +350,19 @@
   - 新增 `ModelUsage` 模型、迁移、schema、汇总路由和导入写入逻辑；API 响应包含调用次数、成功/失败次数、输入/输出 token、估算费用、总延迟以及每次调用记录。`budget_limit` 与 `budget_exceeded` 在尚无预算设置入口时返回 `null`。
   - 场次详情增加调用记录区；首页“最近场次模型调用”读取最近活动场次的真实汇总，不再显示固定占位。没有调用记录的历史场次明确显示零记录，不补写不可追溯的数据。
 - 验证（2026-12-23）：后端 `pytest -q` 为 **45 passed**（2 条既有警告），`ruff check app tests alembic` 通过；前端 `eslint .` 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。开发库已从 `f5a1c3e7d9b2` 升级到 `a7c4e2f8b6d1`，仍为 2 场复盘、60 个问题组、79 个问题、78 条原回答、218 条转写、79 条复习任务、0 条重答，新增 `model_usages` 当前 0 条，`integrity_check=ok` 且外键检查 0 项。隔离库在 8013 端口走通“导入 → usage 返回 1 次 Mock 提取、65 输入/100 输出 token、0.000000 费用 → 删除场次后 usage 404 → 恢复后 usage 200 且调用 id 不变 → 导出仍可用”；8000/3000 预览上 headless Edge 渲染出详情“模型调用与估算”和首页“最近场次模型调用 1、输入 65 / 输出 100 token、估算费用 0.000000”。未做真实人工点击/写操作的浏览器 E2E；这些结果已同步到 `docs/03-context-handoff.md`、`docs/13-project-status-and-roadmap.md` 与 `CHANGELOG.md`。
+
+## D024：提供单场完整 JSON 数据导出
+
+- 日期：2026-12-23
+- 状态：接受
+- 决策：在现有 `GET /api/v1/sessions/{session_id}/export` 上增加 `format=json`，导出一场复盘的完整、机器可读数据快照；`format=markdown` 保持只导出当前活动问题卡的复习报告，默认格式不变。JSON 是本场次的全量备份载体，用于 FR-10 的“导出 JSON”，不扩展为跨场次或全库导出。
+- 导出范围与语义：
+  - 只允许导出未软删除的场次；未知或已软删除场次返回 404，需先恢复场次再导出。
+  - JSON 始终导出该场次数据库中的全部子记录，包括软删除的问题组和问题（带 `deleted_at`），以及原始 `raw_text`、结构化转写、回答、复习任务、文字重答与用户自评、Mock 模型调用统计；`deleted_at` 用于标明可见状态，导出只读且不改动数据库。它与 Markdown 的“只含活动问题卡”语义不同，前端与文档必须写清。
+  - 顶层包含 `export_version`、`exported_at`、`includes_deleted`、`session`、`transcript_turns`、`question_groups` 和 `model_usages`；问题和问题组内保留 ID/父链/人工修订标记/时间等字段，问题下嵌套 `answer`、`review_task` 和 `retry_answers`。
+  - 只序列化明确的模型字段白名单；不读取环境文件，不包含系统密钥、对象存储凭据或本机路径。JSON 使用 `application/json; charset=utf-8`，下载文件名为 `session-<场次 UUID>.json`，不包含导出时间以外的动态状态。
+- 原因：
+  - FR-10 要求用户可以导出自己的数据，现有 Markdown 是展示用复习报告，缺原始转写、删除项与学习记录，不能用于完整备份；在考虑永久擦除前，先让用户能带走同一场次的完整数据。
+  - 复用现有导出端点可避免再造一个资源体系；保留 Markdown 的分享语义，以 `format=json` 明确区分备份语义，减少“已删除内容突然出现在复习报告”的风险。
+- 不纳入本轮：整场永久擦除、保留期、导出导入/恢复、多场次打包、音频文件或媒体导出（当前无音频数据）、自动评估、真实 LLM/ASR。
+- 实现与验证（2026-12-23）：扩展现有导出服务与路由，没有新增模型、迁移或依赖。JSON 从已加载的 ORM 对象按显式字段白名单序列化；`format=markdown` 保持原行为并仍为默认值。`test_session_export_api.py` 共 5 项测试，覆盖完整字段、原始文本与转写、已软删除问题组和问题、复习任务、重答与三维度自评、调用统计、活动/已删除场次、非法格式和 Markdown 回归；全量后端 **47 passed**（2 条既有警告），`ruff check app tests` 通过。前端 ESLint 无错误、Next.js 16.4.6 build 成功（7 个页面）；场次详情页新增“导出 JSON 备份”下载链接并说明两种格式的范围差异。对真实 `backend/runtime/dev.db` 的只读 HTTP 冒烟得到 200、`application/json; charset=utf-8`、`session-<UUID>.json` 下载头，响应 194333 字节，含 20 个问题组、78 条转写和 0 条 Mock 调用；未打印或保存响应正文，进程已停止。未验证真实浏览器点击下载、超长单场、并发和 PostgreSQL/Docker；未读取私有样本、未调用真实付费服务、未 push。

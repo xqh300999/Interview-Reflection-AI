@@ -1,6 +1,18 @@
+import json
 from collections.abc import Iterable
+from datetime import UTC, datetime
+from typing import Any
 
-from app.models.session import DefenseSession, Question, QuestionGroup
+from app.models.session import (
+    Answer,
+    DefenseSession,
+    ModelUsage,
+    Question,
+    QuestionGroup,
+    RetryAnswer,
+    ReviewTask,
+    TranscriptTurn,
+)
 
 
 def _inline(text: str) -> str:
@@ -74,3 +86,158 @@ def render_session_markdown(session: DefenseSession) -> str:
         for group in groups:
             lines.extend(_render_group(group))
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _iso_datetime(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _render_answer(answer: Answer) -> dict[str, Any]:
+    return {
+        "id": str(answer.id),
+        "question_id": str(answer.question_id),
+        "source_turn_no": answer.source_turn_no,
+        "answer_text": answer.answer_text,
+        "summary": answer.summary,
+        "metadata_json": answer.metadata_json,
+        "is_user_edited": answer.is_user_edited,
+        "updated_at": _iso_datetime(answer.updated_at),
+    }
+
+
+def _render_review_task(task: ReviewTask) -> dict[str, Any]:
+    return {
+        "id": str(task.id),
+        "question_id": str(task.question_id),
+        "status": task.status,
+        "due_at": _iso_datetime(task.due_at),
+        "last_reviewed_at": _iso_datetime(task.last_reviewed_at),
+        "last_self_rating": task.last_self_rating,
+        "interval_days": task.interval_days,
+        "created_at": _iso_datetime(task.created_at),
+        "updated_at": _iso_datetime(task.updated_at),
+    }
+
+
+def _render_retry_answer(retry: RetryAnswer) -> dict[str, Any]:
+    return {
+        "id": str(retry.id),
+        "question_id": str(retry.question_id),
+        "attempt_no": retry.attempt_no,
+        "audio_reference": retry.audio_reference,
+        "answer_text": retry.answer_text,
+        "summary": retry.summary,
+        "comparison": retry.comparison,
+        "created_at": _iso_datetime(retry.created_at),
+        "updated_at": _iso_datetime(retry.updated_at),
+    }
+
+
+def _render_question_json(question: Question) -> dict[str, Any]:
+    return {
+        "id": str(question.id),
+        "group_id": str(question.group_id),
+        "parent_question_id": (
+            str(question.parent_question_id)
+            if question.parent_question_id is not None
+            else None
+        ),
+        "source_turn_no": question.source_turn_no,
+        "depth": question.depth,
+        "question_text": question.question_text,
+        "asker_role": question.asker_role,
+        "question_type": question.question_type,
+        "intent_codes": list(question.intent_codes or []),
+        "severity": question.severity,
+        "is_user_edited": question.is_user_edited,
+        "updated_at": _iso_datetime(question.updated_at),
+        "deleted_at": _iso_datetime(question.deleted_at),
+        "answer": _render_answer(question.answer) if question.answer is not None else None,
+        "review_task": (
+            _render_review_task(question.review_task)
+            if question.review_task is not None
+            else None
+        ),
+        "retry_answers": [
+            _render_retry_answer(retry) for retry in question.retry_answers
+        ],
+    }
+
+
+def _render_group_json(group: QuestionGroup) -> dict[str, Any]:
+    return {
+        "id": str(group.id),
+        "session_id": str(group.session_id),
+        "group_no": group.group_no,
+        "title": group.title,
+        "severity": group.severity,
+        "status": group.status,
+        "is_user_edited": group.is_user_edited,
+        "updated_at": _iso_datetime(group.updated_at),
+        "deleted_at": _iso_datetime(group.deleted_at),
+        "questions": [
+            _render_question_json(question) for question in group.questions
+        ],
+    }
+
+
+def _render_transcript_turn(turn: TranscriptTurn) -> dict[str, Any]:
+    return {
+        "id": str(turn.id),
+        "session_id": str(turn.session_id),
+        "sequence_no": turn.sequence_no,
+        "speaker_role": turn.speaker_role,
+        "speaker_label": turn.speaker_label,
+        "text": turn.text,
+        "turn_type": turn.turn_type,
+    }
+
+
+def _render_model_usage(usage: ModelUsage) -> dict[str, Any]:
+    return {
+        "id": str(usage.id),
+        "session_id": str(usage.session_id),
+        "task_type": usage.task_type,
+        "provider": usage.provider,
+        "model_name": usage.model_name,
+        "input_tokens": usage.input_tokens,
+        "output_tokens": usage.output_tokens,
+        "estimated_cost": str(usage.estimated_cost),
+        "latency_ms": usage.latency_ms,
+        "status": usage.status,
+        "error_message": usage.error_message,
+        "created_at": _iso_datetime(usage.created_at),
+    }
+
+
+def render_session_json(session: DefenseSession) -> str:
+    """Render every record of one session as a versioned, read-only backup."""
+    payload = {
+        "export_version": 1,
+        "exported_at": _iso_datetime(datetime.now(UTC)),
+        "includes_deleted": True,
+        "session": {
+            "id": str(session.id),
+            "title": session.title,
+            "session_type": session.session_type,
+            "status": session.status,
+            "raw_text": session.raw_text,
+            "created_at": _iso_datetime(session.created_at),
+            "updated_at": _iso_datetime(session.updated_at),
+            "deleted_at": _iso_datetime(session.deleted_at),
+        },
+        "transcript_turns": [
+            _render_transcript_turn(turn) for turn in session.turns
+        ],
+        "question_groups": [
+            _render_group_json(group) for group in session.question_groups
+        ],
+        "model_usages": [
+            _render_model_usage(usage) for usage in session.model_usages
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"

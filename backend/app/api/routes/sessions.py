@@ -31,7 +31,7 @@ from app.schemas.transcript import (
     TranscriptPreviewResponse,
 )
 from app.services.model_usage import build_mock_extraction_usage
-from app.services.session_export import render_session_markdown
+from app.services.session_export import render_session_json, render_session_markdown
 from app.services.transcript_parser import count_question_turns, parse_transcript
 
 router = APIRouter(prefix="/sessions")
@@ -56,6 +56,22 @@ def _session_load_options(include_deleted: bool = False) -> tuple:
             include_aliases=True,
         ),
         group_loader,
+    )
+
+
+def _session_full_export_load_options() -> tuple:
+    return (
+        selectinload(DefenseSession.turns),
+        selectinload(DefenseSession.model_usages),
+        selectinload(DefenseSession.question_groups)
+        .selectinload(QuestionGroup.questions)
+        .selectinload(Question.answer),
+        selectinload(DefenseSession.question_groups)
+        .selectinload(QuestionGroup.questions)
+        .selectinload(Question.review_task),
+        selectinload(DefenseSession.question_groups)
+        .selectinload(QuestionGroup.questions)
+        .selectinload(Question.retry_answers),
     )
 
 
@@ -186,20 +202,35 @@ async def list_sessions(
 async def export_session(
     session_id: UUID,
     db: DbSession,
-    format: Literal["markdown"] = "markdown",
+    format: Literal["markdown", "json"] = "markdown",
 ) -> Response:
-    del format
+    options = (
+        _session_full_export_load_options()
+        if format == "json"
+        else _session_load_options()
+    )
     result = await db.execute(
         select(DefenseSession)
         .where(
             DefenseSession.id == session_id,
             DefenseSession.deleted_at.is_(None),
         )
-        .options(*_session_load_options())
+        .options(*options)
     )
     session = result.scalar_one_or_none()
     if not session:
         raise HTTPException(status_code=404, detail="复盘场次不存在。")
+
+    if format == "json":
+        return Response(
+            content=render_session_json(session),
+            media_type="application/json; charset=utf-8",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="session-{session.id}.json"'
+                )
+            },
+        )
 
     filename = f"session-{session.id}.md"
     return Response(

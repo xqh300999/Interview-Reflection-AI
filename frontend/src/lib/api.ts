@@ -298,8 +298,11 @@ export async function getSessionUsage(
   return response.json() as Promise<SessionUsageResponse>;
 }
 
-export function sessionExportUrl(sessionId: string): string {
-  return `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}/export?format=markdown`;
+export function sessionExportUrl(
+  sessionId: string,
+  format: "markdown" | "json" = "markdown",
+): string {
+  return `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}/export?format=${format}`;
 }
 
 async function readErrorDetail(response: Response, fallback: string): Promise<string> {

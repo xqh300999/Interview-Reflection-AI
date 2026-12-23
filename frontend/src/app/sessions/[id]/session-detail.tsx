@@ -125,6 +125,14 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
               <Download className="size-4" aria-hidden="true" />
               导出 Markdown
             </a>
+            <a
+              href={sessionExportUrl(session.id, "json")}
+              download
+              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            >
+              <Download className="size-4" aria-hidden="true" />
+              导出 JSON 备份
+            </a>
           </div>
         </div>
       </header>
@@ -188,7 +196,7 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
 
       <div className="mx-auto max-w-5xl px-6 py-8">
         <p className="mb-4 text-xs text-slate-500">
-          导出的 Markdown 只包含当前活动的问题组与问题；已删除内容、原始转写和内部标识不包含在内。
+          导出的 Markdown 只包含当前活动的问题组与问题；JSON 备份包含本场原始转写、全部问题（含已删除）、复习和重答记录，不包含密钥或本机配置。
         </p>
         <section className="mb-6 grid gap-4 sm:grid-cols-4">
           <div className="rounded-lg border border-slate-200 bg-white p-5">
