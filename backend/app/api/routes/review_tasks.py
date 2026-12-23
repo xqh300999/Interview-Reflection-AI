@@ -9,7 +9,13 @@ from sqlalchemy.orm import selectinload
 
 from app.db.session import get_db_session
 from app.models.session import DefenseSession, Question, QuestionGroup, ReviewTask
-from app.schemas.review import ReviewStatus, ReviewTaskResponse, ReviewUpdateRequest
+from app.schemas.review import (
+    ReviewStatus,
+    ReviewTaskResponse,
+    ReviewTopicResponse,
+    ReviewUpdateRequest,
+)
+from app.services.review_topics import summarize_review_topics
 
 router = APIRouter()
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
@@ -60,6 +66,30 @@ async def list_review_tasks(
     )
     result = await db.execute(statement)
     return list(result.scalars().all())
+
+
+@router.get("/review/topics", response_model=list[ReviewTopicResponse])
+async def list_review_topics(
+    db: DbSession,
+    min_sessions: int = Query(default=2, ge=1, le=20),
+    limit: int = Query(default=6, ge=1, le=20),
+) -> list[ReviewTopicResponse]:
+    statement = (
+        select(Question.intent_codes, QuestionGroup.session_id)
+        .join(Question.group)
+        .join(QuestionGroup.session)
+        .where(
+            DefenseSession.deleted_at.is_(None),
+            Question.deleted_at.is_(None),
+            QuestionGroup.deleted_at.is_(None),
+        )
+    )
+    result = await db.execute(statement)
+    return summarize_review_topics(
+        result.all(),
+        min_sessions=min_sessions,
+        limit=limit,
+    )
 
 
 @router.post(

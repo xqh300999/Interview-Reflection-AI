@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, BookOpenCheck } from "lucide-react";
 
 import { ReviewQueue } from "@/components/review-queue";
+import { ReviewTopics } from "@/components/review-topics";
 
 export default function ReviewPage() {
   return (
@@ -36,6 +37,7 @@ export default function ReviewPage() {
             </p>
           </div>
         </div>
+        <ReviewTopics />
         <ReviewQueue />
       </div>
     </main>

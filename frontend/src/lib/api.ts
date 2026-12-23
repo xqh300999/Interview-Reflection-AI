@@ -150,6 +150,13 @@ export type ReviewTask = {
   session: ReviewTaskSession;
 };
 
+export type ReviewTopic = {
+  code: string;
+  label: string;
+  question_count: number;
+  session_count: number;
+};
+
 export type ReviewUpdatePayload = {
   result: ReviewStatus;
   self_rating?: number | null;
@@ -457,6 +464,30 @@ export async function updateReviewTask(
   }
 
   return response.json() as Promise<ReviewTask>;
+}
+
+export async function getReviewTopics(options: {
+  minSessions?: number;
+  limit?: number;
+} = {}): Promise<ReviewTopic[]> {
+  const params = new URLSearchParams();
+  if (options.minSessions !== undefined) {
+    params.set("min_sessions", String(options.minSessions));
+  }
+  if (options.limit !== undefined) {
+    params.set("limit", String(options.limit));
+  }
+  const query = params.toString();
+  const response = await fetch(
+    `${apiBaseUrl}/review/topics${query ? `?${query}` : ""}`,
+    { cache: "no-store" },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "获取高频主题失败"));
+  }
+
+  return response.json() as Promise<ReviewTopic[]>;
 }
 
 export type RetryAssessment = "better" | "same" | "worse";

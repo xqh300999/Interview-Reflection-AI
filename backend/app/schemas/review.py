@@ -61,3 +61,10 @@ class ReviewUpdateRequest(BaseModel):
         if self.self_rating is not None and self.result != "completed":
             raise ValueError("只有标记已掌握时可填写自评。")
         return self
+
+
+class ReviewTopicResponse(BaseModel):
+    code: str
+    label: str
+    question_count: int
+    session_count: int
