@@ -16,7 +16,7 @@
 - 已执行验证：后端 `pytest -q --disable-warnings` 为 **32 passed**（2 条既有警告），`ruff check app tests alembic` 通过；前端 `eslint .` 通过，`next build` 成功（Next.js 16.4.6，6 个静态页）。对当前 `backend/runtime/dev.db` 启动 8011 端口的真实 HTTP 冒烟得到 200、正确媒体类型与下载头、允许 `http://localhost:3000` 的 CORS 头，`format=json` 返回 422，请求前后开发库 SHA-256 一致；未打印或保存导出正文。
 - 未验证项：真实浏览器点击下载未执行（本轮未调用桌面 CUA），前端证据为 lint、build 与 HTTP/API 验收；Docker、PostgreSQL 仍未验证。
 - 本轮边界：没有实现整场删除、彻底擦除、全量/JSON/原始转写导出、保留期策略、真实 LLM、ASR 或付费调用。
-- Git：本轮为本地提交，尚未推送；当前 HEAD 以 `git log -1 --oneline` 为准。
+- Git：功能提交 `db08e0a`（`feat: add session markdown export`）；随后文档同步提交使 `feat/project-scaffold` 领先 `origin/feat/project-scaffold` 8 个提交；尚未推送。
 
 ### 2026-12-23 单题软删除与恢复（D018）
 
