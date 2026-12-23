@@ -6,6 +6,7 @@ from app.models.session import (
     QuestionGroup,
     Reflection,
     RetryAnswer,
+    ReviewEvent,
     ReviewTask,
     TranscriptTurn,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "QuestionGroup",
     "Reflection",
     "RetryAnswer",
+    "ReviewEvent",
     "ReviewTask",
     "TranscriptTurn",
 ]

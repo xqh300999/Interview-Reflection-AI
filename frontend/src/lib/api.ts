@@ -162,6 +162,18 @@ export type ReviewTask = {
   session: ReviewTaskSession;
 };
 
+export type ReviewHistoryEntry = {
+  id: string;
+  result: ReviewStatus;
+  self_rating: number | null;
+  due_at: string;
+  interval_days: number;
+  reviewed_at: string;
+  question: ReviewTaskQuestion;
+  group: ReviewTaskGroup;
+  session: ReviewTaskSession;
+};
+
 export type ReviewTopic = {
   code: string;
   label: string;
@@ -492,6 +504,22 @@ export async function getReviewTasks(options: {
   }
 
   return response.json() as Promise<ReviewTask[]>;
+}
+
+export async function getReviewHistory(
+  limit: number = 20,
+): Promise<ReviewHistoryEntry[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  const response = await fetch(
+    `${apiBaseUrl}/review/history?${params.toString()}`,
+    { cache: "no-store" },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "获取复习历史失败"));
+  }
+
+  return response.json() as Promise<ReviewHistoryEntry[]>;
 }
 
 export async function updateReviewTask(

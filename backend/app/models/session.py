@@ -158,6 +158,10 @@ class Question(Base):
         cascade="all, delete-orphan",
         uselist=False,
     )
+    review_events: Mapped[list["ReviewEvent"]] = relationship(
+        back_populates="question",
+        cascade="all, delete-orphan",
+    )
     retry_answers: Mapped[list["RetryAnswer"]] = relationship(
         back_populates="question",
         cascade="all, delete-orphan",
@@ -219,6 +223,36 @@ class ReviewTask(Base):
     )
 
     question: Mapped[Question] = relationship(back_populates="review_task")
+
+    @property
+    def group(self) -> QuestionGroup:
+        return self.question.group
+
+    @property
+    def session(self) -> DefenseSession:
+        return self.question.group.session
+
+
+class ReviewEvent(Base):
+    __tablename__ = "review_events"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    question_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("questions.id", ondelete="CASCADE"),
+        index=True,
+    )
+    result: Mapped[str] = mapped_column(String(30))
+    self_rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    due_at: Mapped[datetime] = mapped_column()
+    interval_days: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    reviewed_at: Mapped[datetime] = mapped_column(
+        default=utc_now,
+        server_default=func.now(),
+        index=True,
+    )
+
+    question: Mapped[Question] = relationship(back_populates="review_events")
 
     @property
     def group(self) -> QuestionGroup:

@@ -8,8 +8,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.session import get_db_session
-from app.models.session import DefenseSession, Question, QuestionGroup, ReviewTask
+from app.models.session import (
+    DefenseSession,
+    Question,
+    QuestionGroup,
+    ReviewEvent,
+    ReviewTask,
+)
 from app.schemas.review import (
+    ReviewHistoryEntryResponse,
     ReviewStatus,
     ReviewTaskResponse,
     ReviewTopicResponse,
@@ -29,10 +36,32 @@ def _load_options() -> tuple:
     )
 
 
+def _load_event_options() -> tuple:
+    return (
+        selectinload(ReviewEvent.question)
+        .selectinload(Question.group)
+        .selectinload(QuestionGroup.session),
+    )
+
+
 def _active_tasks_statement():
     return (
         select(ReviewTask)
         .join(ReviewTask.question)
+        .join(Question.group)
+        .join(QuestionGroup.session)
+        .where(
+            DefenseSession.deleted_at.is_(None),
+            Question.deleted_at.is_(None),
+            QuestionGroup.deleted_at.is_(None),
+        )
+    )
+
+
+def _active_events_statement():
+    return (
+        select(ReviewEvent)
+        .join(ReviewEvent.question)
         .join(Question.group)
         .join(QuestionGroup.session)
         .where(
@@ -92,6 +121,21 @@ async def list_review_topics(
     )
 
 
+@router.get("/review/history", response_model=list[ReviewHistoryEntryResponse])
+async def list_review_history(
+    db: DbSession,
+    limit: int = Query(default=20, ge=1, le=50),
+) -> list[ReviewEvent]:
+    statement = (
+        _active_events_statement()
+        .options(*_load_event_options())
+        .order_by(ReviewEvent.reviewed_at.desc(), ReviewEvent.id.desc())
+        .limit(limit)
+    )
+    result = await db.execute(statement)
+    return list(result.scalars().all())
+
+
 @router.post(
     "/questions/{question_id}/review",
     response_model=ReviewTaskResponse,
@@ -136,6 +180,16 @@ async def update_review_task(
     elif payload.result == "skipped":
         task.last_self_rating = None
     task.updated_at = now
+    db.add(
+        ReviewEvent(
+            question_id=question_id,
+            result=payload.result,
+            self_rating=payload.self_rating if payload.result == "completed" else None,
+            due_at=task.due_at,
+            interval_days=task.interval_days,
+            reviewed_at=now,
+        )
+    )
     await db.commit()
 
     reloaded = await db.execute(

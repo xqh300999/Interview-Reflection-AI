@@ -211,7 +211,11 @@ function ReviewTaskCard({
   );
 }
 
-export function ReviewQueue() {
+type ReviewQueueProps = {
+  onReviewed?: () => void;
+};
+
+export function ReviewQueue({ onReviewed }: ReviewQueueProps = {}) {
   const [tasks, setTasks] = useState<ReviewTask[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -301,6 +305,7 @@ export function ReviewQueue() {
       if (updated.status !== "pending" && focusTaskId === updated.id) {
         setFocusTaskId(null);
       }
+      onReviewed?.();
       setNotice(
         `已将「${task.question.question_text.slice(0, 28)}${
           task.question.question_text.length > 28 ? "…" : ""

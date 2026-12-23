@@ -52,6 +52,20 @@ class ReviewTaskResponse(BaseModel):
     session: ReviewSessionResponse
 
 
+class ReviewHistoryEntryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    result: ReviewStatus
+    self_rating: int | None
+    due_at: datetime
+    interval_days: int
+    reviewed_at: datetime
+    question: ReviewQuestionResponse
+    group: ReviewGroupResponse
+    session: ReviewSessionResponse
+
+
 class ReviewUpdateRequest(BaseModel):
     result: ReviewStatus
     self_rating: int | None = Field(default=None, ge=1, le=5)

@@ -12,7 +12,8 @@ PREVIOUS_REVISION = "44f77705f015"
 EDIT_METADATA_REVISION = "8d3f6a2b7c10"
 GROUP_SOFT_DELETE_REVISION = "b7e2c4d9a1f3"
 BUDGET_REVISION = "b97021ef319e"
-HEAD_REVISION = "d59b07b94084"
+FAILURE_OBSERVABILITY_REVISION = "d59b07b94084"
+HEAD_REVISION = "f7dc23021300"
 TABLES = [
     "defense_sessions",
     "question_groups",
@@ -547,6 +548,78 @@ def test_model_usage_failure_migration_and_downgrade(
             assert session_column["nullable"] is False
 
         command.upgrade(config, "head")
+    finally:
+        sync_engine.dispose()
+        get_settings.cache_clear()
+
+
+def test_review_history_migration_and_downgrade(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database_path = tmp_path / "review-history-migration.db"
+    config = _alembic_config(database_path, monkeypatch)
+    sync_engine = create_engine(f"sqlite+pysqlite:///{database_path.as_posix()}")
+
+    try:
+        command.upgrade(config, FAILURE_OBSERVABILITY_REVISION)
+        _seed_previous_schema_rows(sync_engine)
+        command.upgrade(config, "head")
+        with sync_engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO review_events
+                        (id, question_id, result, self_rating, due_at,
+                         interval_days, reviewed_at)
+                    VALUES
+                        (:id, :question_id, 'completed', 4,
+                         '2026-12-24 10:00:00', 1, '2026-12-23 10:00:00')
+                    """
+                ),
+                {
+                    "id": "00000000000000000000000000000009",
+                    "question_id": QUESTION_ID,
+                },
+            )
+
+        with sync_engine.connect() as connection:
+            inspector = inspect(connection)
+            assert "review_events" in inspector.get_table_names()
+            columns = {
+                column["name"]: column
+                for column in inspector.get_columns("review_events")
+            }
+            assert set(columns) == {
+                "id",
+                "question_id",
+                "result",
+                "self_rating",
+                "due_at",
+                "interval_days",
+                "reviewed_at",
+            }
+            assert columns["self_rating"]["nullable"] is True
+            indexes = {
+                index["name"]: index["column_names"]
+                for index in inspector.get_indexes("review_events")
+            }
+            assert indexes["ix_review_events_question_id"] == ["question_id"]
+            assert indexes["ix_review_events_reviewed_at"] == ["reviewed_at"]
+            assert connection.execute(
+                text("SELECT COUNT(*) FROM review_events")
+            ).scalar_one() == 1
+
+        command.downgrade(config, FAILURE_OBSERVABILITY_REVISION)
+        with sync_engine.connect() as connection:
+            assert "review_events" not in inspect(connection).get_table_names()
+        _assert_rows_preserved(sync_engine)
+
+        command.upgrade(config, "head")
+        with sync_engine.connect() as connection:
+            assert connection.execute(
+                text("SELECT COUNT(*) FROM review_events")
+            ).scalar_one() == 0
     finally:
         sync_engine.dispose()
         get_settings.cache_clear()
