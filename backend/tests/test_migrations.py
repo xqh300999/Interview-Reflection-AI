@@ -2,10 +2,12 @@ from pathlib import Path
 
 import pytest
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import DateTime, create_engine, inspect, text
 
+import app.models  # noqa: F401
 from alembic import command
 from app.core.config import get_settings
+from app.db.base import Base
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "44f77705f015"
@@ -13,7 +15,7 @@ EDIT_METADATA_REVISION = "8d3f6a2b7c10"
 GROUP_SOFT_DELETE_REVISION = "b7e2c4d9a1f3"
 BUDGET_REVISION = "b97021ef319e"
 FAILURE_OBSERVABILITY_REVISION = "d59b07b94084"
-HEAD_REVISION = "f7dc23021300"
+HEAD_REVISION = "2f8937f32558"
 TABLES = [
     "defense_sessions",
     "question_groups",
@@ -623,3 +625,40 @@ def test_review_history_migration_and_downgrade(
     finally:
         sync_engine.dispose()
         get_settings.cache_clear()
+
+
+def test_all_datetime_model_columns_are_timezone_aware() -> None:
+    expected = {
+        ("defense_sessions", "created_at"),
+        ("defense_sessions", "updated_at"),
+        ("defense_sessions", "deleted_at"),
+        ("question_groups", "updated_at"),
+        ("question_groups", "deleted_at"),
+        ("questions", "updated_at"),
+        ("questions", "deleted_at"),
+        ("answers", "updated_at"),
+        ("review_tasks", "due_at"),
+        ("review_tasks", "last_reviewed_at"),
+        ("review_tasks", "created_at"),
+        ("review_tasks", "updated_at"),
+        ("review_events", "due_at"),
+        ("review_events", "reviewed_at"),
+        ("retry_answers", "created_at"),
+        ("retry_answers", "updated_at"),
+        ("reflections", "created_at"),
+        ("reflections", "updated_at"),
+        ("model_usages", "created_at"),
+    }
+    actual = {
+        (table.name, column.name)
+        for table in Base.metadata.sorted_tables
+        for column in table.columns
+        if isinstance(column.type, DateTime)
+    }
+    assert actual == expected
+    assert all(
+        column.type.timezone is True
+        for table in Base.metadata.sorted_tables
+        for column in table.columns
+        if isinstance(column.type, DateTime)
+    )

@@ -521,3 +521,13 @@
 - 验证（2026-12-23，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **93 passed, 3 warnings in 26.50s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `backend/tests/test_deployment_artifacts.py` 4 项，覆盖迁移文件与启动顺序、compose 的健康依赖与构建参数、前端构建期内联和 `.dockerignore` 排除项。
 - 入口验证：在隔离空 SQLite 库上运行真实的 `docker-entrypoint.sh`：先以 `alembic upgrade head` 从空库迁到 `f7dc23021300 (head)`，再执行传入命令，输出 `entrypoint-real-ok` 且退出码为 0。验证时用项目 venv 的 Alembic 控制台入口（本轮重装该入口已修复其静默退出），没有修改运行应用代码绕过启动脚本。
 - 未验证与边界：本机没有 Docker 引擎，未构建镜像、未启动三服务容器，也未验证迁移暂时失败后的重试等待时间；SQLite 入口验证不等于 PostgreSQL 或 Docker 容器启动成功。未改动开发库，未新增 LLM/ASR 调用，未读取私有样本，未 push。功能提交 `8bbedde`。
+
+## D036：把时间戳列改为带时区的 UTC（PostgreSQL 部署实测修复）
+
+- 日期：2026-12-23
+- 状态：接受
+- 问题：D035 的 PostgreSQL 16.6 干净库能迁到 `f7dc23021300`，但 `POST /api/v1/sessions/import` 返回 500：`asyncpg` 报 `can't subtract offset-naive and offset-aware datetimes`，INSERT 把 aware UTC 值绑到 `TIMESTAMP WITHOUT TIME ZONE` 列。SQLite 不暴露类型时区差异；实际 19 个时间列都是 `timestamp without time zone`，而 docs/08 已写成 `timestamptz`。
+- 决策：把模型里的时间列统一显式声明为 `DateTime(timezone=True)`，新增 Alembic 迁移把这 19 列从 PostgreSQL 的 `timestamp without time zone` 改为 `timestamp with time zone`；已有值按 UTC 解释（`USING "列名" AT TIME ZONE 'UTC'`），不丢失数据。降级反向转回 UTC 的 naive 值。API 字段名和业务语义不变，默认仍为 aware UTC `utc_now()`。SQLite 不保存时区，模型在 SQLite 上的读写行为保持兼容，迁移在该方言上不执行破坏性 DDL。
+- 范围：这是 D035 PostgreSQL 部署验证发现的兼容性缺陷修复，不改查询/排序语义，不新增接口或业务字段，不引入第三方依赖。涉及 `backend/app/models/session.py`、一个新 Alembic 迁移和迁移/数据库回归测试，并同步 docs/08、docs/13、docs/03、CHANGELOG 与部署验证记录。
+- 验证（2026-12-23，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **94 passed, 3 warnings in 29.06s**，`ruff check app tests alembic` 通过；新增迁移元数据断言检查 19 个时间列均为带时区类型。在临时 PostgreSQL 16.6 上，从空库升级 13 个迁移到 `2f8937f32558 (head)` 后 19 个时间列全部为 `timestamp with time zone`；`LLM_PROVIDER=mock` 下健康检查 200、合成文字导入 201、重答以外的既有路径可读、复习 `POST` 200 且历史返回带 `Z` 的 UTC 时间。降级到 `f7dc23021300` 后写入 naive `2026-12-23 10:00:00`，再升级读出 `2026-12-23 18:00:00+08`，证明按 UTC 转换且数据不丢失。SQLite 全量测试与迁移升降级、旧数据保留测试继续通过。
+- 未验证与边界：本机仍无 Docker 引擎，未构建镜像或启动三服务容器；临时 PostgreSQL 单实例验证不等同于 Docker、并发或长时间运行验证。开发库 `backend/runtime/dev.db` 未改动；未调用真实 LLM/ASR（使用 mock），未读取私有样本，未 push。

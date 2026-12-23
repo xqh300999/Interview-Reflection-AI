@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import (
     JSON,
     Boolean,
+    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -34,9 +35,13 @@ class DefenseSession(Base):
     session_type: Mapped[str] = mapped_column(String(50), default="defense")
     status: Mapped[str] = mapped_column(String(30), default="ready")
     raw_text: Mapped[str] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(default=utc_now)
-    updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)
-    deleted_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     budget_limit: Mapped[Decimal | None] = mapped_column(
         Numeric(12, 6),
         nullable=True,
@@ -100,9 +105,12 @@ class QuestionGroup(Base):
         Boolean, default=False, server_default=false()
     )
     updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
         default=utc_now, onupdate=utc_now, server_default=func.now()
     )
-    deleted_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     session: Mapped[DefenseSession] = relationship(back_populates="question_groups")
     questions: Mapped[list["Question"]] = relationship(
@@ -138,9 +146,12 @@ class Question(Base):
         Boolean, default=False, server_default=false()
     )
     updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
         default=utc_now, onupdate=utc_now, server_default=func.now()
     )
-    deleted_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     group: Mapped[QuestionGroup] = relationship(back_populates="questions")
     parent: Mapped["Question | None"] = relationship(
@@ -192,6 +203,7 @@ class Answer(Base):
         Boolean, default=False, server_default=false()
     )
     updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
         default=utc_now, onupdate=utc_now, server_default=func.now()
     )
 
@@ -211,14 +223,20 @@ class ReviewTask(Base):
     status: Mapped[str] = mapped_column(
         String(30), default="pending", server_default="pending"
     )
-    due_at: Mapped[datetime] = mapped_column(default=utc_now, server_default=func.now())
-    last_reviewed_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    due_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    last_reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     last_self_rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     interval_days: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
         default=utc_now, server_default=func.now()
     )
     updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
         default=utc_now, onupdate=utc_now, server_default=func.now()
     )
 
@@ -244,9 +262,10 @@ class ReviewEvent(Base):
     )
     result: Mapped[str] = mapped_column(String(30))
     self_rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    due_at: Mapped[datetime] = mapped_column()
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     interval_days: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     reviewed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
         default=utc_now,
         server_default=func.now(),
         index=True,
@@ -285,9 +304,11 @@ class RetryAnswer(Base):
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     comparison: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
         default=utc_now, server_default=func.now()
     )
     updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
         default=utc_now, onupdate=utc_now, server_default=func.now()
     )
 
@@ -310,9 +331,11 @@ class Reflection(Base):
     key_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     next_action: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
         default=utc_now, server_default=func.now()
     )
     updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
         default=utc_now, onupdate=utc_now, server_default=func.now()
     )
 
@@ -347,6 +370,7 @@ class ModelUsage(Base):
     )
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
         default=utc_now, server_default=func.now()
     )
 
