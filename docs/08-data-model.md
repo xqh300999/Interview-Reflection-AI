@@ -95,6 +95,7 @@ erDiagram
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
 | deleted_at | timestamptz | 整场软删除时间，可空（D022） |
+| budget_limit | numeric(12,6) | 单场估算调用费用上限，可空（D027） |
 
 索引：
 
@@ -102,6 +103,8 @@ erDiagram
 - `(status)`
 
 `deleted_at` 只标记整场软删除，不批量改写问题组、问题、回答、重答或复习任务；默认场次列表和所有子资源接口把已删除场次视为不存在，`include_deleted=true` 的列表用于恢复入口。恢复场次只清除自身的 `deleted_at`，此前单独软删除的问题组/问题不会自动复活（D022）。
+
+`budget_limit` 是 D027 增加的单场估算费用上限，可空；只与 `ModelUsage.estimated_cost` 的合计比较，严格大于才标记超额。软删除场次不清空该值，恢复后保留；不随子项删除改变，也不构成调用前硬性预算控制。
 
 ### 3.4 TranscriptTurn
 
@@ -337,7 +340,7 @@ erDiagram
 - `(session_id, created_at)`
 - `(task_type, status)`
 
-实现说明（2026-12-23，D023）：`session_id` 随场次硬删除级联；SQLite 当前实现使用 `numeric(12,6)` 保存费用，默认 `0`，状态为 `success` 或 `failed`，失败信息可空。每次成功导入只写一条 Mock 提取记录（`provider="mock"`、`model_name="mock-rule-v1"`）；不保存输入正文、提示词、模型原始输出或密钥。真实 LLM 的价目表和预算字段尚未接入。
+实现说明（2026-12-23，D023）：`session_id` 随场次硬删除级联；SQLite 当前实现使用 `numeric(12,6)` 保存费用，默认 `0`，状态为 `success` 或 `failed`，失败信息可空。每次成功导入只写一条 Mock 提取记录（`provider="mock"`、`model_name="mock-rule-v1"`）；不保存输入正文、提示词、模型原始输出或密钥。真实 LLM 的价目表尚未接入；D027 的预算字段在 `DefenseSession.budget_limit`，它限制的是已记录调用估算费用合计的观测阈值，不改变估算规则。
 
 ### 3.16 MediaAsset
 

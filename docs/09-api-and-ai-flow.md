@@ -434,8 +434,16 @@ queued
 
 - `GET /api/v1/sessions/{session_id}/usage` 对未知场次或已软删除场次返回 404；响应包含 `session_id`、`call_count`、`success_count`、`failed_count`、`input_tokens`、`output_tokens`、`estimated_cost`、`total_latency_ms`、`budget_limit`、`budget_exceeded` 和 `calls`。`calls` 按 `created_at`、`id` 倒序，每条记录带任务/供应商/模型、tokens、估算费用、耗时、状态、可空 `error_message` 和创建时间。
 - 每次成功导入新增一条 `extraction` 调用记录：`provider="mock"`、`model_name="mock-rule-v1"`、`status="success"`、`estimated_cost=0.000000`。token 使用确定性启发式估算（非 ASCII 约 1 token/字，ASCII 约 4 字符/token），不是供应商精确 tokenizer；耗时只测 Mock 提取函数，不含解析、校验或写库。
-- 当前没有预算设置接口，两个预算字段均返回 `null`；没有调用记录的历史场次返回零条 `calls`，不补写不可追溯的数据；不记录完整提示词、输入正文、模型原始输出或密钥。解析失败或没有识别到问题时不会创建场次，也不会写调用记录。
-- 这是 Mock 提取的可观测性闭环；真实供应商计费、失败重试/幂等、跨场次成本看板和预算上限尚未实现。场次详情页展示调用记录与估算费用，首页第三张指标卡读取最近活动场次的真实汇总。
+- 预算字段来自场次 `budget_limit` 与已记录 `calls` 的 `estimated_cost` 合计：未设置预算时两个字段均为 `null`；设置后仅当合计严格大于上限时 `budget_exceeded=true`（相等不算）。没有调用记录的历史场次返回零条 `calls`，不补写不可追溯的数据；不记录完整提示词、输入正文、模型原始输出或密钥。解析失败或没有识别到问题时不会创建场次，也不会写调用记录。
+- 这是 Mock 提取的可观测性闭环；真实供应商计费、失败重试/幂等、跨场次成本看板、调用前硬性拦截和自动停止尚未实现。场次详情页展示调用记录与估算费用，首页第三张指标卡读取最近活动场次的真实汇总。
+
+已实现（D027）：
+
+`PUT /api/v1/sessions/{session_id}/usage/budget`
+
+- 请求体 `{"budget_limit": "0.010000"}` 设置上限，`null` 清除；金额必须为非负、最多 6 位整数和 6 位小数，否则 422。未知或已软删除场次返回 404；设置或清除不会改动既有调用记录；软删除后恢复场次，上限保留。
+- 预算只比较已记录调用的 `estimated_cost` 合计，不是供应商账单，也不对尚未发生的调用作硬性拦截或自动停止。
+- 前端场次详情页提供预算表单、保存/清除按钮和超额状态，并说明估算口径；没有模型调用时仍可设置预算，合计按 0 比较。
 
 ### 4.16 删除和导出
 
