@@ -378,3 +378,109 @@ export async function updateReviewTask(
 
   return response.json() as Promise<ReviewTask>;
 }
+
+export type RetryAssessment = "better" | "same" | "worse";
+
+export type RetryComparisonDimension = {
+  assessment: RetryAssessment;
+  note: string;
+  helpful: boolean;
+};
+
+export type RetryComparison = {
+  conclusion: RetryComparisonDimension;
+  evidence: RetryComparisonDimension;
+  boundary: RetryComparisonDimension;
+};
+
+export type RetryAnswer = {
+  id: string;
+  question_id: string;
+  attempt_no: number;
+  audio_reference: string | null;
+  answer_text: string;
+  summary: string | null;
+  comparison: RetryComparison | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type RetryWorkspaceResponse = {
+  question: {
+    id: string;
+    question_text: string;
+    question_type: string;
+    severity: number;
+  };
+  group: {
+    id: string;
+    group_no: number;
+    title: string;
+  };
+  session: {
+    id: string;
+    title: string;
+  };
+  original_answer_text: string | null;
+  retries: RetryAnswer[];
+};
+
+export async function getRetryWorkspace(
+  questionId: string,
+): Promise<RetryWorkspaceResponse> {
+  const response = await fetch(
+    `${apiBaseUrl}/questions/${encodeURIComponent(questionId)}/retries`,
+    { cache: "no-store" },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "获取重答工作区失败"));
+  }
+
+  return response.json() as Promise<RetryWorkspaceResponse>;
+}
+
+export async function createRetryAnswer(
+  questionId: string,
+  payload: { answer_text: string; summary?: string },
+): Promise<RetryAnswer> {
+  const response = await fetch(
+    `${apiBaseUrl}/questions/${encodeURIComponent(questionId)}/retries`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "保存重答失败"));
+  }
+
+  return response.json() as Promise<RetryAnswer>;
+}
+
+export async function saveRetryComparison(
+  questionId: string,
+  retryId: string,
+  payload: RetryComparison,
+): Promise<RetryAnswer> {
+  const response = await fetch(
+    `${apiBaseUrl}/questions/${encodeURIComponent(questionId)}/retries/${encodeURIComponent(retryId)}/comparison`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "保存对比失败"));
+  }
+
+  return response.json() as Promise<RetryAnswer>;
+}

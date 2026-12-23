@@ -145,6 +145,11 @@ class Question(Base):
         cascade="all, delete-orphan",
         uselist=False,
     )
+    retry_answers: Mapped[list["RetryAnswer"]] = relationship(
+        back_populates="question",
+        cascade="all, delete-orphan",
+        order_by="RetryAnswer.attempt_no",
+    )
 
 
 class Answer(Base):
@@ -204,3 +209,34 @@ class ReviewTask(Base):
     @property
     def session(self) -> DefenseSession:
         return self.question.group.session
+
+
+class RetryAnswer(Base):
+    __tablename__ = "retry_answers"
+    __table_args__ = (
+        UniqueConstraint(
+            "question_id",
+            "attempt_no",
+            name="uq_retry_question_attempt",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    question_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("questions.id", ondelete="CASCADE"),
+        index=True,
+    )
+    attempt_no: Mapped[int] = mapped_column(Integer)
+    audio_reference: Mapped[str | None] = mapped_column(Text, nullable=True)
+    answer_text: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    comparison: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        default=utc_now, onupdate=utc_now, server_default=func.now()
+    )
+
+    question: Mapped[Question] = relationship(back_populates="retry_answers")

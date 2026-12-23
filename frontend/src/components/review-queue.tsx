@@ -140,6 +140,14 @@ function ReviewTaskCard({
         ) : null}
       </div>
 
+      <Link
+        href={`/review/${task.question.id}`}
+        className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800"
+      >
+        重答并对比
+        <ArrowRight className="size-3" aria-hidden="true" />
+      </Link>
+
       <div className="mt-5 flex flex-wrap items-center gap-2">
         {!isCompleted ? (
           <>
@@ -396,9 +404,9 @@ export function ReviewQueue() {
             随机抽一道待复习题
           </button>
         </div>
-        <p className="mt-3 text-xs text-slate-500">
-          显示 {filteredTasks.length} / {tasks.length} 个任务。当前只记录掌握状态和自评，
-          还不能在复习中心完成重答与前后对比。
+        <p className="mt-3 text-xs leading-5 text-slate-500">
+          显示 {filteredTasks.length} / {tasks.length} 个任务。需要重答时，从任务卡打开「重答并对比」；
+          对比来自你的自评，不是自动 AI 评分。
         </p>
       </section>
 

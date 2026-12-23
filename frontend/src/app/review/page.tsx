@@ -32,7 +32,7 @@ export default function ReviewPage() {
               把还没掌握的问题留下来
             </h2>
             <p className="mt-1 text-sm leading-6 text-slate-500">
-              按状态和问题类型整理复习任务，标记已掌握或先跳过。重答与前后对比尚未接入。
+              按状态和问题类型整理复习任务，标记已掌握或先跳过；打开一道题可以重新回答，并按结论、证据、边界记录前后变化。
             </p>
           </div>
         </div>

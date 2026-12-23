@@ -11,7 +11,7 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "44f77705f015"
 EDIT_METADATA_REVISION = "8d3f6a2b7c10"
 GROUP_SOFT_DELETE_REVISION = "b7e2c4d9a1f3"
-HEAD_REVISION = "d2a7e5b91c44"
+HEAD_REVISION = "e4b8c1d5f2a6"
 TABLES = [
     "defense_sessions",
     "question_groups",
@@ -169,6 +169,20 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
             "created_at",
             "updated_at",
         } <= review_columns
+        assert inspector.has_table("retry_answers")
+        retry_columns = {
+            column["name"] for column in inspector.get_columns("retry_answers")
+        }
+        assert {
+            "question_id",
+            "attempt_no",
+            "audio_reference",
+            "answer_text",
+            "summary",
+            "comparison",
+            "created_at",
+            "updated_at",
+        } <= retry_columns
 
         with sync_engine.connect() as connection:
             revision = connection.execute(
@@ -238,11 +252,28 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
             and foreign_key["referred_table"] == "questions"
             for foreign_key in review_foreign_keys
         )
+        retry_constraints = inspector.get_unique_constraints("retry_answers")
+        assert any(
+            constraint["column_names"] == ["question_id", "attempt_no"]
+            for constraint in retry_constraints
+        )
+        retry_indexes = inspector.get_indexes("retry_answers")
+        assert any(
+            index["column_names"] == ["question_id"]
+            for index in retry_indexes
+        )
+        retry_foreign_keys = inspector.get_foreign_keys("retry_answers")
+        assert any(
+            foreign_key["constrained_columns"] == ["question_id"]
+            and foreign_key["referred_table"] == "questions"
+            for foreign_key in retry_foreign_keys
+        )
 
         command.downgrade(config, GROUP_SOFT_DELETE_REVISION)
         _assert_rows_preserved(sync_engine)
         inspector.clear_cache()
         assert not inspector.has_table("review_tasks")
+        assert not inspector.has_table("retry_answers")
         question_columns = {
             column["name"] for column in inspector.get_columns("questions")
         }
@@ -279,6 +310,7 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
         _assert_rows_preserved(sync_engine)
         inspector.clear_cache()
         assert inspector.has_table("review_tasks")
+        assert inspector.has_table("retry_answers")
     finally:
         sync_engine.dispose()
         get_settings.cache_clear()
