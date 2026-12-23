@@ -37,6 +37,10 @@ class DefenseSession(Base):
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)
     deleted_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    budget_limit: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 6),
+        nullable=True,
+    )
 
     turns: Mapped[list["TranscriptTurn"]] = relationship(
         back_populates="session",

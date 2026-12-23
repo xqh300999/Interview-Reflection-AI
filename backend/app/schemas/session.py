@@ -159,3 +159,13 @@ class SessionUsageResponse(BaseModel):
     budget_limit: Decimal | None = None
     budget_exceeded: bool | None = None
     calls: list[ModelUsageResponse]
+
+
+class SessionBudgetUpdateRequest(BaseModel):
+    budget_limit: Decimal | None = Field(
+        ...,
+        ge=Decimal("0"),
+        max_digits=12,
+        decimal_places=6,
+        allow_inf_nan=False,
+    )

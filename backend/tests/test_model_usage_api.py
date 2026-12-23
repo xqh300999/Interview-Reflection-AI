@@ -38,7 +38,11 @@ def _get_usage(client: TestClient, session_id: str) -> dict:
     return response.json()
 
 
-def _add_failed_usage(client: TestClient, session_id: str) -> None:
+def _add_failed_usage(
+    client: TestClient,
+    session_id: str,
+    estimated_cost: Decimal = Decimal("0.000000"),
+) -> None:
     async def add_record() -> None:
         override = client.app.dependency_overrides[get_db_session]
         async for database in override():
@@ -50,7 +54,7 @@ def _add_failed_usage(client: TestClient, session_id: str) -> None:
                     model_name="mock-rule-v1",
                     input_tokens=120,
                     output_tokens=30,
-                    estimated_cost=Decimal("0.000000"),
+                    estimated_cost=estimated_cost,
                     latency_ms=17,
                     status="failed",
                     error_message="测试失败（脱敏）",
@@ -133,6 +137,60 @@ def test_usage_requires_an_active_session(client: TestClient) -> None:
     )
     restored = _get_usage(client, session_id)
     assert restored["call_count"] == 1
+
+
+def test_session_budget_can_be_set_and_marks_exceeded(client: TestClient) -> None:
+    session_id = _import_session(client)
+    budget_url = f"/api/v1/sessions/{session_id}/usage/budget"
+
+    response = client.put(budget_url, json={"budget_limit": "0.010000"})
+    assert response.status_code == 200
+    assert Decimal(str(response.json()["budget_limit"])) == Decimal("0.010000")
+    assert response.json()["budget_exceeded"] is False
+    assert response.json()["call_count"] == 1
+
+    _add_failed_usage(client, session_id, Decimal("0.006000"))
+    below = _get_usage(client, session_id)
+    assert Decimal(str(below["estimated_cost"])) == Decimal("0.006000")
+    assert below["budget_exceeded"] is False
+
+    equal = client.put(budget_url, json={"budget_limit": "0.006000"})
+    assert equal.status_code == 200
+    assert equal.json()["budget_exceeded"] is False
+
+    over = client.put(budget_url, json={"budget_limit": "0.005999"})
+    assert over.status_code == 200
+    assert over.json()["budget_exceeded"] is True
+
+    cleared = client.put(budget_url, json={"budget_limit": None})
+    assert cleared.status_code == 200
+    assert cleared.json()["budget_limit"] is None
+    assert cleared.json()["budget_exceeded"] is None
+
+    retained = client.put(budget_url, json={"budget_limit": "0.020000"})
+    assert retained.status_code == 200
+    assert client.delete(f"/api/v1/sessions/{session_id}").status_code == 200
+    assert client.put(budget_url, json={"budget_limit": "0.030000"}).status_code == 404
+    assert client.post(f"/api/v1/sessions/{session_id}/restore").status_code == 200
+    restored = _get_usage(client, session_id)
+    assert Decimal(str(restored["budget_limit"])) == Decimal("0.020000")
+    assert restored["budget_exceeded"] is False
+
+
+def test_session_budget_validates_input_and_requires_active_session(
+    client: TestClient,
+) -> None:
+    missing_url = f"/api/v1/sessions/{MISSING_ID}/usage/budget"
+    assert client.put(missing_url, json={"budget_limit": "0.010000"}).status_code == 404
+
+    session_id = _import_session(client)
+    budget_url = f"/api/v1/sessions/{session_id}/usage/budget"
+    for value in ("-0.000001", "1.1234567", "1000000000000", "abc"):
+        response = client.put(budget_url, json={"budget_limit": value})
+        assert response.status_code == 422, value
+
+    assert client.put(budget_url, json={}).status_code == 422
+    assert _get_usage(client, session_id)["budget_limit"] is None
 
 
 def test_token_estimator_is_deterministic_and_handles_cjk() -> None:

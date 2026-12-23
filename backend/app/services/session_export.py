@@ -225,6 +225,11 @@ def render_session_json(session: DefenseSession) -> str:
             "title": session.title,
             "session_type": session.session_type,
             "status": session.status,
+            "budget_limit": (
+                str(session.budget_limit)
+                if session.budget_limit is not None
+                else None
+            ),
             "raw_text": session.raw_text,
             "created_at": _iso_datetime(session.created_at),
             "updated_at": _iso_datetime(session.updated_at),

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { LoaderCircle } from "lucide-react";
 
 import {
   getSessionUsage,
+  updateSessionBudget,
   type ModelUsageRecord,
   type SessionUsageResponse,
 } from "@/lib/api";
@@ -47,6 +48,10 @@ function usageStatusLabel(status: ModelUsageRecord["status"]): string {
 export function SessionUsage({ sessionId }: { sessionId: string }) {
   const [usage, setUsage] = useState<SessionUsageResponse | null>(null);
   const [error, setError] = useState("");
+  const [budgetInput, setBudgetInput] = useState("");
+  const [budgetBusy, setBudgetBusy] = useState(false);
+  const [budgetError, setBudgetError] = useState("");
+  const [budgetNotice, setBudgetNotice] = useState("");
 
   useEffect(() => {
     let ignored = false;
@@ -55,6 +60,7 @@ export function SessionUsage({ sessionId }: { sessionId: string }) {
       .then((response) => {
         if (!ignored) {
           setUsage(response);
+          setBudgetInput(response.budget_limit ?? "");
         }
       })
       .catch((requestError: unknown) => {
@@ -71,6 +77,39 @@ export function SessionUsage({ sessionId }: { sessionId: string }) {
       ignored = true;
     };
   }, [sessionId]);
+
+  async function saveBudget(budgetLimit: string | null) {
+    setBudgetBusy(true);
+    setBudgetError("");
+    setBudgetNotice("");
+    try {
+      const updated = await updateSessionBudget(sessionId, budgetLimit);
+      setUsage(updated);
+      setBudgetInput(updated.budget_limit ?? "");
+      setBudgetNotice(
+        budgetLimit === null ? "预算上限已清除。" : "预算上限已保存。",
+      );
+    } catch (requestError: unknown) {
+      setBudgetError(
+        requestError instanceof Error
+          ? requestError.message
+          : "保存预算上限失败",
+      );
+    } finally {
+      setBudgetBusy(false);
+    }
+  }
+
+  function handleBudgetSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = budgetInput.trim();
+    if (!/^\d{1,6}(?:\.\d{1,6})?$/.test(trimmed)) {
+      setBudgetNotice("");
+      setBudgetError("请输入 0 到 999999.999999 之间、最多 6 位小数的金额。");
+      return;
+    }
+    void saveBudget(trimmed);
+  }
 
   if (error) {
     return (
@@ -132,6 +171,66 @@ export function SessionUsage({ sessionId }: { sessionId: string }) {
           预算：{budgetLabel}
         </span>
       </div>
+
+      <form
+        onSubmit={handleBudgetSubmit}
+        aria-label="设置单场预算上限"
+        className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-4"
+      >
+        <label
+          htmlFor="session-budget-input"
+          className="text-sm font-medium text-slate-800"
+        >
+          单场估算预算上限
+        </label>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            id="session-budget-input"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={budgetInput}
+            onChange={(event) => setBudgetInput(event.target.value)}
+            placeholder="例如 0.01"
+            disabled={budgetBusy}
+            aria-describedby="session-budget-help"
+            className="w-44 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-teal-500 disabled:opacity-60"
+          />
+          <button
+            type="submit"
+            disabled={budgetBusy}
+            className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60"
+          >
+            {budgetBusy ? "保存中…" : "保存预算"}
+          </button>
+          {usage.budget_limit !== null && (
+            <button
+              type="button"
+              disabled={budgetBusy}
+              onClick={() => void saveBudget(null)}
+              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-60"
+            >
+              清除上限
+            </button>
+          )}
+        </div>
+        <p
+          id="session-budget-help"
+          className="mt-2 text-xs leading-5 text-slate-500"
+        >
+          按已记录调用的估算费用（记账单位）比较，严格大于上限才标记“已超出”。这是预算观测阈值，不会自动停止调用，也不是供应商账单。
+        </p>
+        {budgetError && (
+          <p role="alert" className="mt-2 text-xs text-red-700">
+            {budgetError}
+          </p>
+        )}
+        {budgetNotice && (
+          <p role="status" className="mt-2 text-xs text-teal-700">
+            {budgetNotice}
+          </p>
+        )}
+      </form>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-md border border-slate-200 p-4">
@@ -231,7 +330,7 @@ export function SessionUsage({ sessionId }: { sessionId: string }) {
       <p className="mt-4 text-xs leading-5 text-slate-500">
         当前调用来自 Mock 规则提取（mock-rule-v1）。Token
         按字符启发式估算，不是供应商 tokenizer 的精确计数；估算费用固定为
-        0.000000，未产生真实扣费。预算设置与真实供应商计费尚未接入。
+        0.000000，未产生真实扣费。预算阈值已可设置；真实供应商计费与调用前强制拦截尚未接入。
       </p>
     </section>
   );

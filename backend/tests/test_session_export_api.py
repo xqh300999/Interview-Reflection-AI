@@ -183,6 +183,7 @@ def test_json_export_is_a_complete_snapshot_with_deleted_records(
     assert payload["session"]["id"] == session["id"]
     assert payload["session"]["raw_text"] == EXPORT_RAW_TEXT
     assert payload["session"]["deleted_at"] is None
+    assert payload["session"]["budget_limit"] is None
     assert len(payload["transcript_turns"]) == 5
     first_turn = payload["transcript_turns"][0]
     assert first_turn["speaker_role"] == "user"

@@ -305,6 +305,26 @@ export async function getSessionUsage(
   return response.json() as Promise<SessionUsageResponse>;
 }
 
+export async function updateSessionBudget(
+  sessionId: string,
+  budgetLimit: string | null,
+): Promise<SessionUsageResponse> {
+  const response = await fetch(
+    `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}/usage/budget`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ budget_limit: budgetLimit }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "保存预算上限失败"));
+  }
+
+  return response.json() as Promise<SessionUsageResponse>;
+}
+
 export function sessionExportUrl(
   sessionId: string,
   format: "markdown" | "json" = "markdown",

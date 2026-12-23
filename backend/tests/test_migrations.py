@@ -11,7 +11,7 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "44f77705f015"
 EDIT_METADATA_REVISION = "8d3f6a2b7c10"
 GROUP_SOFT_DELETE_REVISION = "b7e2c4d9a1f3"
-HEAD_REVISION = "a7c4e2f8b6d1"
+HEAD_REVISION = "1d6e97460f73"
 TABLES = [
     "defense_sessions",
     "question_groups",
@@ -159,6 +159,7 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
             column["name"] for column in inspector.get_columns("defense_sessions")
         }
         assert "deleted_at" in session_columns
+        assert "budget_limit" in session_columns
         assert inspector.has_table("review_tasks")
         review_columns = {
             column["name"] for column in inspector.get_columns("review_tasks")
@@ -227,6 +228,10 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
                 text("SELECT deleted_at FROM defense_sessions")
             ).scalar_one()
             assert session_deleted_at is None
+            budget_limit = connection.execute(
+                text("SELECT budget_limit FROM defense_sessions")
+            ).scalar_one()
+            assert budget_limit is None
             parent_question_id = connection.execute(
                 text(
                     "SELECT parent_question_id FROM questions WHERE id = :id"
@@ -332,6 +337,7 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
             column["name"] for column in inspector.get_columns("defense_sessions")
         }
         assert "deleted_at" not in session_columns
+        assert "budget_limit" not in session_columns
 
         command.downgrade(config, EDIT_METADATA_REVISION)
         _assert_rows_preserved(sync_engine)
@@ -362,6 +368,9 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
         assert inspector.has_table("retry_answers")
         assert inspector.has_table("model_usages")
         assert "deleted_at" in {
+            column["name"] for column in inspector.get_columns("defense_sessions")
+        }
+        assert "budget_limit" in {
             column["name"] for column in inspector.get_columns("defense_sessions")
         }
     finally:

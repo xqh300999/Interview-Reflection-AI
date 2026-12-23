@@ -21,6 +21,7 @@ from app.models.session import (
 )
 from app.providers.mock import MockQuestionExtractor
 from app.schemas.session import (
+    SessionBudgetUpdateRequest,
     SessionImportRequest,
     SessionListItem,
     SessionResponse,
@@ -240,42 +241,71 @@ async def export_session(
     )
 
 
-@router.get("/{session_id}/usage", response_model=SessionUsageResponse)
-async def get_session_usage(
-    session_id: UUID,
-    db: DbSession,
+async def _session_usage_response(
+    db: AsyncSession,
+    session: DefenseSession,
 ) -> SessionUsageResponse:
-    active_session_id = await db.scalar(
-        select(DefenseSession.id).where(
-            DefenseSession.id == session_id,
-            DefenseSession.deleted_at.is_(None),
-        )
-    )
-    if active_session_id is None:
-        raise HTTPException(status_code=404, detail="复盘场次不存在。")
-
     result = await db.execute(
         select(ModelUsage)
-        .where(ModelUsage.session_id == session_id)
+        .where(ModelUsage.session_id == session.id)
         .order_by(ModelUsage.created_at.desc(), ModelUsage.id.desc())
     )
     usages = list(result.scalars().all())
+    estimated_cost = sum(
+        (usage.estimated_cost for usage in usages),
+        start=Decimal("0.000000"),
+    )
+    budget_exceeded = (
+        None if session.budget_limit is None else estimated_cost > session.budget_limit
+    )
     return SessionUsageResponse(
-        session_id=session_id,
+        session_id=session.id,
         call_count=len(usages),
         success_count=sum(1 for usage in usages if usage.status == "success"),
         failed_count=sum(1 for usage in usages if usage.status == "failed"),
         input_tokens=sum(usage.input_tokens for usage in usages),
         output_tokens=sum(usage.output_tokens for usage in usages),
-        estimated_cost=sum(
-            (usage.estimated_cost for usage in usages),
-            start=Decimal("0.000000"),
-        ),
+        estimated_cost=estimated_cost,
         total_latency_ms=sum(usage.latency_ms for usage in usages),
-        budget_limit=None,
-        budget_exceeded=None,
+        budget_limit=session.budget_limit,
+        budget_exceeded=budget_exceeded,
         calls=usages,
     )
+
+
+@router.get("/{session_id}/usage", response_model=SessionUsageResponse)
+async def get_session_usage(
+    session_id: UUID,
+    db: DbSession,
+) -> SessionUsageResponse:
+    session = await db.scalar(
+        select(DefenseSession).where(
+            DefenseSession.id == session_id,
+            DefenseSession.deleted_at.is_(None),
+        )
+    )
+    if session is None:
+        raise HTTPException(status_code=404, detail="复盘场次不存在。")
+    return await _session_usage_response(db, session)
+
+
+@router.put("/{session_id}/usage/budget", response_model=SessionUsageResponse)
+async def update_session_budget(
+    session_id: UUID,
+    payload: SessionBudgetUpdateRequest,
+    db: DbSession,
+) -> SessionUsageResponse:
+    session = await db.scalar(
+        select(DefenseSession).where(
+            DefenseSession.id == session_id,
+            DefenseSession.deleted_at.is_(None),
+        )
+    )
+    if session is None:
+        raise HTTPException(status_code=404, detail="复盘场次不存在。")
+    session.budget_limit = payload.budget_limit
+    await db.commit()
+    return await _session_usage_response(db, session)
 
 
 @router.get("/{session_id}", response_model=SessionResponse)
