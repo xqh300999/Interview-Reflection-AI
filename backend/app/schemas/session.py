@@ -48,6 +48,7 @@ class QuestionGroupResponse(BaseModel):
     status: str
     is_user_edited: bool
     updated_at: datetime
+    deleted_at: datetime | None
     questions: list[QuestionResponse]
 
 

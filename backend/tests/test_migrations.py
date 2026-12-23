@@ -9,7 +9,8 @@ from app.core.config import get_settings
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "44f77705f015"
-HEAD_REVISION = "8d3f6a2b7c10"
+EDIT_METADATA_REVISION = "8d3f6a2b7c10"
+HEAD_REVISION = "b7e2c4d9a1f3"
 TABLES = [
     "defense_sessions",
     "question_groups",
@@ -140,6 +141,10 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
             columns = {column["name"] for column in inspector.get_columns(table)}
             assert "is_user_edited" in columns
             assert "updated_at" in columns
+        group_columns = {
+            column["name"] for column in inspector.get_columns("question_groups")
+        }
+        assert "deleted_at" in group_columns
 
         with sync_engine.connect() as connection:
             revision = connection.execute(
@@ -155,6 +160,10 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
                 assert len(rows) == 1
                 assert bool(rows[0]["is_user_edited"]) is False
                 assert rows[0]["updated_at"] is not None
+            deleted_at = connection.execute(
+                text("SELECT deleted_at FROM question_groups")
+            ).scalar_one()
+            assert deleted_at is None
 
         group_constraints = inspector.get_unique_constraints("question_groups")
         assert any(
@@ -167,6 +176,17 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
         )
         assert inspector.get_foreign_keys("questions")
         assert inspector.get_foreign_keys("answers")
+
+        command.downgrade(config, EDIT_METADATA_REVISION)
+        _assert_rows_preserved(sync_engine)
+        inspector.clear_cache()
+        assert "deleted_at" not in {
+            column["name"] for column in inspector.get_columns("question_groups")
+        }
+        for table in EDITED_TABLES:
+            columns = {column["name"] for column in inspector.get_columns(table)}
+            assert "is_user_edited" in columns
+            assert "updated_at" in columns
 
         command.downgrade(config, PREVIOUS_REVISION)
         _assert_rows_preserved(sync_engine)

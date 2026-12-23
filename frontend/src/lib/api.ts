@@ -54,6 +54,7 @@ export type QuestionGroupResponse = {
   status: string;
   is_user_edited: boolean;
   updated_at: string;
+  deleted_at: string | null;
   questions: QuestionResponse[];
 };
 
@@ -158,8 +159,12 @@ export async function getSessions(): Promise<SessionListItem[]> {
   return response.json() as Promise<SessionListItem[]>;
 }
 
-export async function getSession(sessionId: string): Promise<SessionResponse> {
-  const response = await fetch(`${apiBaseUrl}/sessions/${sessionId}`, {
+export async function getSession(
+  sessionId: string,
+  includeDeleted = false,
+): Promise<SessionResponse> {
+  const query = includeDeleted ? "?include_deleted=true" : "";
+  const response = await fetch(`${apiBaseUrl}/sessions/${sessionId}${query}`, {
     cache: "no-store",
   });
 
@@ -168,6 +173,30 @@ export async function getSession(sessionId: string): Promise<SessionResponse> {
   }
 
   return response.json() as Promise<SessionResponse>;
+}
+
+async function readErrorDetail(response: Response, fallback: string): Promise<string> {
+  let message = `${fallback}，服务返回 ${response.status}`;
+
+  try {
+    const error = (await response.json()) as {
+      detail?: string | Array<{ msg?: string }>;
+    };
+    if (typeof error.detail === "string") {
+      message = error.detail;
+    } else if (Array.isArray(error.detail)) {
+      const details = error.detail
+        .map((item) => item.msg)
+        .filter((item): item is string => Boolean(item));
+      if (details.length > 0) {
+        message = details.join("；");
+      }
+    }
+  } catch {
+    // Keep the status-based fallback when the server does not return JSON.
+  }
+
+  return message;
 }
 
 export async function updateQuestionGroup(
@@ -183,25 +212,35 @@ export async function updateQuestionGroup(
   });
 
   if (!response.ok) {
-    let message = `保存问题卡失败，服务返回 ${response.status}`;
+    throw new Error(await readErrorDetail(response, "保存问题卡失败"));
+  }
 
-    try {
-      const error = (await response.json()) as { detail?: string | Array<{ msg?: string }> };
-      if (typeof error.detail === "string") {
-        message = error.detail;
-      } else if (Array.isArray(error.detail)) {
-        const details = error.detail
-          .map((item) => item.msg)
-          .filter((item): item is string => Boolean(item));
-        if (details.length > 0) {
-          message = details.join("；");
-        }
-      }
-    } catch {
-      // Keep the status-based fallback when the server does not return JSON.
-    }
+  return response.json() as Promise<QuestionGroupResponse>;
+}
 
-    throw new Error(message);
+export async function deleteQuestionGroup(
+  groupId: string,
+): Promise<QuestionGroupResponse> {
+  const response = await fetch(`${apiBaseUrl}/question-groups/${groupId}`, {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "删除问题组失败"));
+  }
+
+  return response.json() as Promise<QuestionGroupResponse>;
+}
+
+export async function restoreQuestionGroup(
+  groupId: string,
+): Promise<QuestionGroupResponse> {
+  const response = await fetch(`${apiBaseUrl}/question-groups/${groupId}/restore`, {
+    method: "POST",
+  });
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "恢复问题组失败"));
   }
 
   return response.json() as Promise<QuestionGroupResponse>;

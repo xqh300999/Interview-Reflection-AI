@@ -9,6 +9,7 @@ import {
   type QuestionGroupResponse,
   type SessionResponse,
 } from "@/lib/api";
+import { DeletedQuestionGroupRow } from "./deleted-question-group-row";
 import { QuestionGroupCard } from "./question-group-card";
 
 export function SessionDetail({ sessionId }: { sessionId: string }) {
@@ -16,7 +17,7 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    getSession(sessionId)
+    getSession(sessionId, true)
       .then(setSession)
       .catch((requestError: unknown) => {
         setError(requestError instanceof Error ? requestError.message : "加载失败");
@@ -36,17 +37,19 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
     );
   }
 
-  const questionCount = session.question_groups.reduce(
+  const activeGroups = session.question_groups.filter((group) => !group.deleted_at);
+  const deletedGroups = session.question_groups.filter((group) => group.deleted_at);
+  const questionCount = activeGroups.reduce(
     (total, group) => total + group.questions.length,
     0,
   );
-  const followUpCount = session.question_groups.reduce(
+  const followUpCount = activeGroups.reduce(
     (total, group) =>
       total + group.questions.filter((question) => question.depth > 0).length,
     0,
   );
 
-  function handleGroupSaved(updatedGroup: QuestionGroupResponse) {
+  function replaceGroup(updatedGroup: QuestionGroupResponse) {
     setSession((current) =>
       current
         ? {
@@ -81,7 +84,7 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
         <section className="mb-6 grid gap-4 sm:grid-cols-4">
           <div className="rounded-lg border border-slate-200 bg-white p-5">
             <p className="text-xs text-slate-500">问题组</p>
-            <p className="mt-2 text-2xl font-semibold text-slate-950">{session.question_groups.length}</p>
+            <p className="mt-2 text-2xl font-semibold text-slate-950">{activeGroups.length}</p>
           </div>
           <div className="rounded-lg border border-slate-200 bg-white p-5">
             <p className="text-xs text-slate-500">问题总数</p>
@@ -96,16 +99,58 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
             <p className="mt-2 text-sm font-medium text-teal-700">{session.status}</p>
           </div>
         </section>
+        {deletedGroups.length > 0 && (
+          <p className="mb-4 text-xs text-slate-500">
+            上方统计只计算当前问题组，不包含已删除的问题组。
+          </p>
+        )}
 
-        <section className="space-y-4">
-          {session.question_groups.map((group) => (
-            <QuestionGroupCard
-              key={group.id}
-              group={group}
-              onSaved={handleGroupSaved}
-            />
-          ))}
+        <section className="space-y-4" aria-label="当前问题卡">
+          {activeGroups.length > 0 ? (
+            activeGroups.map((group) => (
+              <QuestionGroupCard
+                key={group.id}
+                group={group}
+                onSaved={replaceGroup}
+                onDeleted={replaceGroup}
+              />
+            ))
+          ) : (
+            <div className="rounded-lg border border-dashed border-slate-300 bg-white px-5 py-8 text-center text-sm text-slate-500">
+              {deletedGroups.length > 0
+                ? "当前没有活动问题组。你可以从下方恢复已删除的问题组。"
+                : "这场演练还没有问题组。"}
+            </div>
+          )}
         </section>
+
+        {deletedGroups.length > 0 && (
+          <section
+            className="mt-8 overflow-hidden rounded-lg border border-slate-200 bg-slate-100/70"
+            aria-labelledby="deleted-groups-heading"
+          >
+            <div className="border-b border-slate-200 px-5 py-4">
+              <h2
+                id="deleted-groups-heading"
+                className="text-base font-semibold text-slate-800"
+              >
+                已删除问题组（{deletedGroups.length}）
+              </h2>
+              <p className="mt-1 text-sm leading-6 text-slate-500">
+                这里只隐藏问题组，原问答、回答和原始转写仍会保留。恢复后会回到当前问题卡，可继续编辑。
+              </p>
+            </div>
+            <ul className="divide-y divide-slate-200">
+              {deletedGroups.map((group) => (
+                <DeletedQuestionGroupRow
+                  key={group.id}
+                  group={group}
+                  onRestored={replaceGroup}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
     </main>
   );

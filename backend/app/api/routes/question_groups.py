@@ -21,13 +21,67 @@ def _load_options() -> tuple:
     )
 
 
-async def _load_group(db: AsyncSession, group_id: UUID) -> QuestionGroup | None:
-    result = await db.execute(
+async def _load_group(
+    db: AsyncSession,
+    group_id: UUID,
+    *,
+    include_deleted: bool = False,
+) -> QuestionGroup | None:
+    statement = (
         select(QuestionGroup)
         .where(QuestionGroup.id == group_id)
         .options(*_load_options())
     )
+    if not include_deleted:
+        statement = statement.where(QuestionGroup.deleted_at.is_(None))
+    result = await db.execute(statement)
     return result.scalar_one_or_none()
+
+
+async def _reload_group(db: AsyncSession, group_id: UUID) -> QuestionGroup:
+    result = await db.execute(
+        select(QuestionGroup)
+        .where(QuestionGroup.id == group_id)
+        .options(*_load_options())
+        .execution_options(populate_existing=True)
+    )
+    return result.scalar_one()
+
+
+@router.delete("/{group_id}", response_model=QuestionGroupResponse)
+async def delete_question_group(
+    group_id: UUID,
+    db: DbSession,
+) -> QuestionGroup:
+    group = await _load_group(db, group_id, include_deleted=True)
+    if group is None:
+        raise HTTPException(status_code=404, detail="问题组不存在。")
+    if group.deleted_at is not None:
+        return group
+
+    now = datetime.now(UTC)
+    group.deleted_at = now
+    group.updated_at = now
+    await db.commit()
+    return await _reload_group(db, group.id)
+
+
+@router.post("/{group_id}/restore", response_model=QuestionGroupResponse)
+async def restore_question_group(
+    group_id: UUID,
+    db: DbSession,
+) -> QuestionGroup:
+    group = await _load_group(db, group_id, include_deleted=True)
+    if group is None:
+        raise HTTPException(status_code=404, detail="问题组不存在。")
+    if group.deleted_at is None:
+        return group
+
+    now = datetime.now(UTC)
+    group.deleted_at = None
+    group.updated_at = now
+    await db.commit()
+    return await _reload_group(db, group.id)
 
 
 @router.patch("/{group_id}", response_model=QuestionGroupResponse)
@@ -87,11 +141,4 @@ async def update_question_group(
 
     group.updated_at = now
     await db.commit()
-
-    result = await db.execute(
-        select(QuestionGroup)
-        .where(QuestionGroup.id == group.id)
-        .options(*_load_options())
-        .execution_options(populate_existing=True)
-    )
-    return result.scalar_one()
+    return await _reload_group(db, group.id)

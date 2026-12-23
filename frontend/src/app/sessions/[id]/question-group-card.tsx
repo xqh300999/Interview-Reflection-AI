@@ -3,15 +3,18 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   BookOpenCheck,
   CheckCircle2,
   LoaderCircle,
   Pencil,
   Save,
+  Trash2,
   X,
 } from "lucide-react";
 
 import {
+  deleteQuestionGroup,
   updateQuestionGroup,
   type QuestionCardUpdate,
   type QuestionGroupResponse,
@@ -95,15 +98,20 @@ function buildQuestionGroupUpdate(
 export function QuestionGroupCard({
   group,
   onSaved,
+  onDeleted,
 }: {
   group: QuestionGroupResponse;
   onSaved: (group: QuestionGroupResponse) => void;
+  onDeleted: (group: QuestionGroupResponse) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<GroupDraft>(() => toDraft(group));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const mainQuestion = group.questions[0];
   const headingId = `question-group-${group.id}-heading`;
@@ -112,6 +120,8 @@ export function QuestionGroupCard({
     setDraft(toDraft(group));
     setError("");
     setSaved(false);
+    setConfirmingDelete(false);
+    setDeleteError("");
     setEditing(true);
   }
 
@@ -172,6 +182,23 @@ export function QuestionGroupCard({
     }
   }
 
+  async function handleDelete() {
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const updated = await deleteQuestionGroup(group.id);
+      onDeleted(updated);
+    } catch (requestError: unknown) {
+      setDeleteError(
+        requestError instanceof Error
+          ? requestError.message
+          : "删除问题组失败，请检查后端服务后重试。",
+      );
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <article
       className="rounded-lg border border-slate-200 bg-white"
@@ -201,7 +228,7 @@ export function QuestionGroupCard({
           <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">
             优先级 {group.severity}
           </span>
-          {!editing && (
+          {!editing && !confirmingDelete && (
             <button
               type="button"
               onClick={beginEditing}
@@ -209,6 +236,20 @@ export function QuestionGroupCard({
             >
               <Pencil className="size-3.5" aria-hidden="true" />
               编辑问题卡
+            </button>
+          )}
+          {!editing && !confirmingDelete && (
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmingDelete(true);
+                setDeleteError("");
+                setSaved(false);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-3 py-2 text-xs font-medium text-red-700 transition hover:bg-red-50"
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+              删除问题组
             </button>
           )}
         </div>
@@ -222,6 +263,62 @@ export function QuestionGroupCard({
           <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
           问题卡已保存，修改标记已更新。
         </p>
+      )}
+
+      {confirmingDelete && !editing && (
+        <div
+          role="group"
+          aria-label="确认删除问题组"
+          className="space-y-3 border-b border-red-100 bg-red-50 px-5 py-4"
+        >
+          <div className="flex items-start gap-2 text-sm leading-6 text-red-800">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-medium">确认删除这组问题卡？</p>
+              <p className="mt-1 text-red-700">
+                删除后本组会从当前问题卡列表中隐藏，可在本场“已删除问题组”恢复。
+                问题、回答与原始转写仍会保留。
+              </p>
+            </div>
+          </div>
+          {deleteError && (
+            <p
+              role="alert"
+              className="flex items-start gap-2 rounded-md bg-white px-3 py-2 text-sm text-red-700"
+            >
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              {deleteError}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={deleting}
+              className="inline-flex items-center gap-1.5 rounded-md bg-red-700 px-3 py-2 text-sm font-medium text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {deleting ? (
+                <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Trash2 className="size-4" aria-hidden="true" />
+              )}
+              {deleting ? "正在删除…" : "确认删除"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmingDelete(false);
+                setDeleteError("");
+              }}
+              disabled={deleting}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <X className="size-4" aria-hidden="true" />
+              取消
+            </button>
+            <p className="text-xs leading-5 text-red-700">不会删除原始转写。</p>
+          </div>
+        </div>
       )}
 
       {editing ? (

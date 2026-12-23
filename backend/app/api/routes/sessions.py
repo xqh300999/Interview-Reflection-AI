@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, with_loader_criteria
 
 from app.db.session import get_db_session
 from app.models.session import Answer, DefenseSession, Question, QuestionGroup, TranscriptTurn
@@ -20,10 +20,19 @@ router = APIRouter(prefix="/sessions")
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
 
 
-def _session_load_options() -> tuple:
+def _session_load_options(include_deleted: bool = False) -> tuple:
+    group_loader = selectinload(
+        DefenseSession.question_groups
+    ).selectinload(QuestionGroup.questions).selectinload(Question.answer)
+    if include_deleted:
+        return (group_loader,)
     return (
-        selectinload(DefenseSession.question_groups).selectinload(QuestionGroup.questions)
-        .selectinload(Question.answer),
+        with_loader_criteria(
+            QuestionGroup,
+            QuestionGroup.deleted_at.is_(None),
+            include_aliases=True,
+        ),
+        group_loader,
     )
 
 
@@ -131,11 +140,12 @@ async def list_sessions(
 async def get_session(
     session_id: UUID,
     db: DbSession,
+    include_deleted: bool = False,
 ) -> DefenseSession:
     result = await db.execute(
         select(DefenseSession)
         .where(DefenseSession.id == session_id)
-        .options(*_session_load_options())
+        .options(*_session_load_options(include_deleted=include_deleted))
     )
     session = result.scalar_one_or_none()
     if not session:

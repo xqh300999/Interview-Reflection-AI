@@ -139,6 +139,9 @@ erDiagram
 | is_user_edited | boolean | 问题组标题是否经过人工修改（当前实现采用组级标记） |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
+| deleted_at | timestamptz | 问题组软删除时间，可空；非空时默认列表不返回该组，可恢复（D017） |
+
+`deleted_at` 只标记整组隐藏，不删除问题、回答或原始转写，也不改变人工编辑标记。删除和恢复都更新 `updated_at`；重复调用不再次更新时间。该列不是操作者审计或版本历史。
 
 ### 3.6 Question
 

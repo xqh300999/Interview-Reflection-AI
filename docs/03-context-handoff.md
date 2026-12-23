@@ -1,9 +1,9 @@
 # 上下文与聊天交接
 
-- 更新时间：2026-12-22
+- 更新时间：2026-12-23
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，课程两周 MVP 进行中
+- 当前阶段：Sprint 1 收尾，问题卡编辑与整组软删除/恢复已闭环，课程两周 MVP 进行中
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 1. 新聊天启动
@@ -41,7 +41,23 @@
 - 未验证：真实浏览器点击保存（本轮桌面访问授权超时）；Docker；PostgreSQL；删除/恢复、编辑历史、问题类型/意图/缺口/掌握状态/备注编辑。前端结论仅基于 lint、build 和 HTTP 200，不等同于浏览器 E2E。
 - 本轮没有 push、PR、Release，也没有读取私有材料或调用真实付费模型。
 
-## 4. 本地运行与复核
+## 4. 2026-12-23 已完成的问题组软删除与恢复闭环
+
+范围选择依据 D017：以问题组为最小单位，先做整组软删除和恢复；单题级删除、整场删除、批量操作和永久擦除不在本轮范围。
+
+- 数据模型：`QuestionGroup` 增加可空 `deleted_at`。新迁移 `b7e2c4d9a1f3` 从 `8d3f6a2b7c10` 升级，保留旧列和旧数据；迁移前在忽略目录内保留本地备份 `backend/runtime/dev.db.pre-b7e2c4d9a1f3.bak`。
+- 正式开发库：`backend/runtime/dev.db` 已升级到 `b7e2c4d9a1f3`；业务条数仍为 2 个场次、60 个问题组、79 个问题、78 个回答、218 条原始发言，当前已删除问题组为 0，`integrity_check=ok` 且外键检查无异常。
+- API：`DELETE /api/v1/question-groups/{group_id}` 软删除整组，`POST /api/v1/question-groups/{group_id}/restore` 恢复整组；均幂等，未知组 404，已删除组 PATCH 返回 404。场次详情默认隐藏已删除组，`?include_deleted=true` 同时返回，供恢复入口读取。
+- 数据保留：删除只写问题组的 `deleted_at` 和 `updated_at`，不改问题、回答、人工编辑标记或原始转写；没有硬删除、操作者审计或版本历史。
+- 前端：问题组卡片有“删除问题组”按钮和二次确认；确认后组从前台列表消失并进入“已删除问题组”区，可点击恢复。统计仅计算活动组；页面明确提示原问答和原始转写仍保留。
+- 后端验证：在 `E:\软件工程-ai面试\backend` 执行 `.\.venv\Scripts\python.exe -m pytest -q --disable-warnings`，结果 **24 passed, 2 warnings**；执行 `.\.venv\Scripts\python.exe -m ruff check .`，结果 **All checks passed!**。
+- 前端验证：在 `E:\软件工程-ai面试\frontend` 使用交接中的 Node 绝对路径执行 `eslint .`，无错误输出；执行 `next build` 成功（Next.js 16.4.6，TypeScript 通过，6 个静态页生成）。
+- 真实 HTTP 验收：复制迁移后的 `dev.db` 到临时 `runtime/e2e-softdelete.db`，在 8001 端口启动独立后端。对现有场次选择一个含回答的问题组，验证 DELETE 200 → 默认详情隐藏且组数减一 → `include_deleted=true` 可见且保留时间 → 已删除组 PATCH 404 → 重复 DELETE 时间不变 → restore 200 且内容/顺序恢复 → 重复 restore 时间不变 → 原始问答内容不变，数据库五张表条数也不变。验收后只删除此临时副本，8001 已无监听。
+- 预览检查：真实 8000 后端和 3000 前端启动后，`GET /api/v1/health`、`GET /api/v1/sessions`、首页和场次详情页均返回 200；来源 `http://localhost:3000` 的 DELETE 预检返回 200 且允许 DELETE。
+- 未验证：真实浏览器点击删除/恢复。桌面 CUA 本轮再次调用 `getApp('MSEdge')` 并在 30 秒内超时，因此没有自动浏览器 E2E；前端证据仅为 lint、build、HTTP 200 和 API 验收。Docker、PostgreSQL 仍未验证。
+- 本轮没有 push、PR、Release，没有读取私有参考样本、调用真实付费模型或修改项目外文件。
+
+## 5. 本地运行与复核
 
 后端（PowerShell，工作目录 `E:\软件工程-ai面试\backend`）：
 
@@ -65,15 +81,15 @@ $node = 'C:\Users\MR\.dsh\dsh-runtimes\dsh-next-primary-runtime\dependencies\nod
 
 验证写入功能时优先复制 `backend/runtime/dev.db` 到临时文件并给新进程设置独立的 `DATABASE_URL`，不要用临时验收请求污染开发库；验收结束删除自己创建的副本。不要删除、覆盖或重置现有 `dev.db`。
 
-## 5. 下一步与需要决策的点
+## 6. 下一步与需要决策的点
 
-1. 第一个可验证小闭环已经完成。按 `docs/13-project-status-and-roadmap.md` 阶段 B，下一项优先是删除/恢复问题组或错误问题；先决定确认流程、软删除/恢复入口和审计语义，再实现并测试，不要直接改成硬删除。
+1. 问题卡编辑（D015）和整组软删除/恢复（D017）均已闭环。继续阶段 B 时优先评估单题级纠错：应先定义删除主问题与下属追问链的联动规则，避免产生孤立追问节点；单题级和整场删除不得直接做成硬删除。
 2. 剩余 P0 仍包括真实 LLM Provider、结构化输出校验、单场 token/耗时/成本记录、语音反思与转写、重答与前后对比、待复习队列、数据删除与导出、自动评估脚本和 Docker 验证。
 3. 真实 LLM/ASR 需用户确认供应商、API Key、预算与单场调用上限；未确认前继续使用 Mock，不产生费用。
 4. 自动浏览器 E2E 需要可用的桌面访问授权；本轮未完成，不能写成已验证。
 5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节，目前尚未达到；不能把问题卡编辑完成等同于整个 MVP 完成。
 
-## 6. 交接规则
+## 7. 交接规则
 
 - 每完成一个可验证小闭环，更新本文件、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`，并运行相关测试/构建。
 - 关键决策写 `docs/02-decision-log.md`；文档中的路径和阶段必须与当前磁盘、Git、测试一致，旧内容要核实、修正并保留决策来源，不能静默忽略。

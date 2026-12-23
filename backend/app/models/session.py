@@ -89,6 +89,7 @@ class QuestionGroup(Base):
     updated_at: Mapped[datetime] = mapped_column(
         default=utc_now, onupdate=utc_now, server_default=func.now()
     )
+    deleted_at: Mapped[datetime | None] = mapped_column(nullable=True)
 
     session: Mapped[DefenseSession] = relationship(back_populates="question_groups")
     questions: Mapped[list["Question"]] = relationship(
