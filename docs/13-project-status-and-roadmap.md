@@ -18,7 +18,7 @@
 - 预览检查：真实 8000 后端和 3000 前端启动后，`GET /api/v1/health`、`/review`、一个待复习问题的 `/retries` 和 `/review/{question_id}` 均返回 200。检查后两个预览进程已停止。
 - 未验证项：真实浏览器点击重答和对比未执行（本轮 CUA `getApp('MSEdge')` 仍超时）；前端证据为 lint、build、类型检查和 HTTP 200，不等同于浏览器 E2E。Docker、PostgreSQL 仍未验证。
 - 本轮边界：未实现自动语义对比/评分、语音重答、重答删除、历史对比编辑、多次评估轨迹、复习历史或自适应间隔；未读取私有参考样本、未调用真实付费模型、未 push 或创建 PR/Release。
-- Git：功能提交 `cf986fa`（`feat: add retry answers and self comparison`）；文档同步后本行补记 hash，仍未推送。
+- Git：功能提交 `cf986fa`（`feat: add retry answers and self comparison`）；文档同步提交 `ba84ac8`，当前分支领先 `origin/feat/project-scaffold` 13 个提交，尚未推送。
 
 ### 2026-12-23 待复习队列最小闭环（D020）
 

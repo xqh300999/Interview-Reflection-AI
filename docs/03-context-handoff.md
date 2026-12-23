@@ -117,7 +117,7 @@
 - 前端验证：在 `E:\软件工程-ai面试\frontend` 使用交接中的 Node 执行 `eslint .` 通过；执行 `next build` 成功（Next.js 16.4.6，TypeScript 通过，7 个页面生成，含动态路由 `/review/[questionId]`）。
 - 未验证：真实浏览器点击重答和对比未执行（本轮 CUA `getApp('MSEdge')` 再次超时）；前端证据为 lint、build、类型检查和 HTTP 200，不等同于浏览器 E2E；Docker、PostgreSQL 仍未验证。
 - 本轮边界：没有实现自动语义对比/评分、语音重答、重答删除、历史对比编辑、多次评估轨迹、复习历史或自适应间隔；未读取私有参考样本、未调用真实付费模型、未 push 或创建 PR/Release。
-- Git：功能提交 `cf986fa`（`feat: add retry answers and self comparison`）；文档同步提交完成后更新本行，尚未推送。
+- Git：功能提交 `cf986fa`（`feat: add retry answers and self comparison`）；文档同步提交 `ba84ac8`，当前分支领先 `origin/feat/project-scaffold` 13 个提交，尚未推送。
 
 ## 9. 本地运行与复核
 
