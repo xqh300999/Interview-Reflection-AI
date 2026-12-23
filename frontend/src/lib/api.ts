@@ -615,3 +615,98 @@ export async function saveRetryComparison(
 
   return response.json() as Promise<RetryAnswer>;
 }
+
+export type ReflectionRecord = {
+  id: string;
+  question_id: string;
+  audio_reference: string | null;
+  transcript: string;
+  self_rating: number | null;
+  key_reason: string | null;
+  next_action: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ReflectionSavePayload = {
+  transcript: string;
+  self_rating: number | null;
+  key_reason: string | null;
+  next_action: string | null;
+};
+
+export type ReflectionTranscriptionResponse = {
+  transcript: string;
+  provider: string;
+  model_name: string;
+  latency_ms: number;
+};
+
+export async function getReflection(
+  questionId: string,
+): Promise<ReflectionRecord | null> {
+  const response = await fetch(
+    `${apiBaseUrl}/questions/${encodeURIComponent(questionId)}/reflection`,
+    { cache: "no-store" },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "获取反思记录失败"));
+  }
+
+  return response.json() as Promise<ReflectionRecord | null>;
+}
+
+export async function saveReflection(
+  questionId: string,
+  payload: ReflectionSavePayload,
+): Promise<ReflectionRecord> {
+  const response = await fetch(
+    `${apiBaseUrl}/questions/${encodeURIComponent(questionId)}/reflection`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "保存反思失败"));
+  }
+
+  return response.json() as Promise<ReflectionRecord>;
+}
+
+export async function deleteReflection(questionId: string): Promise<void> {
+  const response = await fetch(
+    `${apiBaseUrl}/questions/${encodeURIComponent(questionId)}/reflection`,
+    { method: "DELETE" },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "删除反思失败"));
+  }
+}
+
+export async function transcribeReflection(
+  questionId: string,
+  audio: File,
+): Promise<ReflectionTranscriptionResponse> {
+  const formData = new FormData();
+  formData.append("audio", audio);
+  const response = await fetch(
+    `${apiBaseUrl}/questions/${encodeURIComponent(questionId)}/reflection/transcribe`,
+    {
+      method: "POST",
+      body: formData,
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "语音转写失败"));
+  }
+
+  return response.json() as Promise<ReflectionTranscriptionResponse>;
+}

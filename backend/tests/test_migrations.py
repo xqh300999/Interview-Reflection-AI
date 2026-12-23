@@ -11,7 +11,7 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "44f77705f015"
 EDIT_METADATA_REVISION = "8d3f6a2b7c10"
 GROUP_SOFT_DELETE_REVISION = "b7e2c4d9a1f3"
-HEAD_REVISION = "1d6e97460f73"
+HEAD_REVISION = "b97021ef319e"
 TABLES = [
     "defense_sessions",
     "question_groups",
@@ -205,6 +205,20 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
             "error_message",
             "created_at",
         } <= usage_columns
+        assert inspector.has_table("reflections")
+        reflection_columns = {
+            column["name"] for column in inspector.get_columns("reflections")
+        }
+        assert {
+            "question_id",
+            "audio_reference",
+            "transcript",
+            "self_rating",
+            "key_reason",
+            "next_action",
+            "created_at",
+            "updated_at",
+        } <= reflection_columns
 
         with sync_engine.connect() as connection:
             revision = connection.execute(
@@ -317,6 +331,26 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
             and foreign_key["referred_table"] == "defense_sessions"
             for foreign_key in usage_foreign_keys
         )
+        reflection_indexes = inspector.get_indexes("reflections")
+        assert any(
+            index["column_names"] == ["question_id"] and index["unique"]
+            for index in reflection_indexes
+        )
+        reflection_foreign_keys = inspector.get_foreign_keys("reflections")
+        assert any(
+            foreign_key["constrained_columns"] == ["question_id"]
+            and foreign_key["referred_table"] == "questions"
+            for foreign_key in reflection_foreign_keys
+        )
+
+        command.downgrade(config, "1d6e97460f73")
+        inspector.clear_cache()
+        assert not inspector.has_table("reflections")
+        assert inspector.has_table("model_usages")
+        command.upgrade(config, "head")
+        _assert_rows_preserved(sync_engine)
+        inspector.clear_cache()
+        assert inspector.has_table("reflections")
 
         command.downgrade(config, GROUP_SOFT_DELETE_REVISION)
         _assert_rows_preserved(sync_engine)
@@ -324,6 +358,7 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
         assert not inspector.has_table("review_tasks")
         assert not inspector.has_table("retry_answers")
         assert not inspector.has_table("model_usages")
+        assert not inspector.has_table("reflections")
         question_columns = {
             column["name"] for column in inspector.get_columns("questions")
         }
@@ -367,6 +402,7 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
         assert inspector.has_table("review_tasks")
         assert inspector.has_table("retry_answers")
         assert inspector.has_table("model_usages")
+        assert inspector.has_table("reflections")
         assert "deleted_at" in {
             column["name"] for column in inspector.get_columns("defense_sessions")
         }

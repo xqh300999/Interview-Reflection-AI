@@ -67,8 +67,8 @@
 ## 当前下一步
 
 1. 保持代码、测试、Git 与 `docs/13-project-status-and-roadmap.md` 一致；每个可验证闭环更新 `docs/03-context-handoff.md`、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`。
-2. 问题卡文本编辑、整组/单题/整场软删除与恢复、活动问题卡 Markdown 导出、单场完整 JSON 导出、全库只读 JSON 备份、待复习队列、文字重答/用户自评对比、Mock/真实 LLM 调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限和真实 LLM 结构化提取均已闭环；已获用户确认的百炼配置仅为文字提取启用，默认仍为 Mock；按 `docs/13-project-status-and-roadmap.md` 与 `docs/03-context-handoff.md` 从剩余 P0 中选择下一最小切片，重大技术分叉先询问用户。
-3. 用户已确认北京地域百炼、`deepseek-v4.1-flash-1214`、单价、本地密钥与验证调用授权（D029），并允许安装 Docker 或采用其他部署验证方案；真实 LLM 默认仍关闭为 Mock，未经新确认不要接入 ASR 或扩大付费调用。任何密钥都不得写入仓库或日志。
+2. 问题卡文本编辑、整组/单题/整场软删除与恢复、活动问题卡 Markdown 导出、单场完整 JSON 导出、全库只读 JSON 备份、待复习队列、文字重答/用户自评对比、Mock/真实 LLM 调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取和语音反思上传/百炼 ASR 转写均已闭环；真实 LLM 默认仍为 Mock；按 `docs/13-project-status-and-roadmap.md` 与 `docs/03-context-handoff.md` 从剩余 P0 中选择下一最小切片，重大技术分叉先询问用户。
+3. 用户已确认北京地域百炼、`deepseek-v4.1-flash-1214`、`Qwen3-ASR-Flash`、单价、本地密钥与验证调用授权（D029/D030），并允许安装 Docker 或采用其他部署验证方案。语音反思转写仅用于当前上传的临时音频，`AUDIO_RETENTION=转写后删除`，不要保存音频或扩大付费用途；真实 LLM 默认仍关闭为 Mock。任何密钥都不得写入仓库或日志。
 
 ## 样本和隐私
 

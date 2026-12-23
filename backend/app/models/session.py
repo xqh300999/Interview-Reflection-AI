@@ -163,6 +163,11 @@ class Question(Base):
         cascade="all, delete-orphan",
         order_by="RetryAnswer.attempt_no",
     )
+    reflection: Mapped["Reflection | None"] = relationship(
+        back_populates="question",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
 
 
 class Answer(Base):
@@ -253,6 +258,31 @@ class RetryAnswer(Base):
     )
 
     question: Mapped[Question] = relationship(back_populates="retry_answers")
+
+
+class Reflection(Base):
+    __tablename__ = "reflections"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    question_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("questions.id", ondelete="CASCADE"),
+        unique=True,
+        index=True,
+    )
+    audio_reference: Mapped[str | None] = mapped_column(Text, nullable=True)
+    transcript: Mapped[str] = mapped_column(Text)
+    self_rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    key_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    next_action: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        default=utc_now, onupdate=utc_now, server_default=func.now()
+    )
+
+    question: Mapped[Question] = relationship(back_populates="reflection")
 
 
 class ModelUsage(Base):

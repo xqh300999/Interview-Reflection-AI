@@ -448,3 +448,20 @@
 - 数据与验证边界：`backend/runtime/dev.db` 未迁移，仍是 Alembic `1d6e97460f73`；仍为 2 个场次、60 个问题组、79 个问题、78 个回答、218 条转写、79 条复习任务、0 条重答、0 条 `model_usages`、已删除场次 0，`integrity_check=ok`、外键违例 0。真实调用没有写入开发库，临时验证库和脚本已清理；没有把密钥、输入正文、提示词或原始模型输出写入文档或日志。
 - 本轮边界：未实现 ASR、失败调用落库、自动重试、调用前硬预算拦截、真实账单对账和真实语义质量评估。配置和实测证明 Provider 可用，不等于完成真实答辩样本评估或整个课程 MVP。
 - Git：功能提交 `d3e54f2`（`feat: add real LLM extraction provider`）；未 push。
+
+## D030：用百炼 ASR 做语音反思，转写后不保留音频
+
+- 日期：2026-12-23
+- 状态：接受
+- 决策：用户已确认北京地域百炼、`ASR_MODEL=Qwen3-ASR-Flash`、`AUDIO_RETENTION=转写后删除` 和该项调用授权。为每道活动问题增加一条可编辑的文字反思；用户可上传本地音频文件，后端只在请求内存中把音频转发给百炼 `qwen3-asr-flash`，拿到转写后立即丢弃音频，不写磁盘、不存对象存储、不保存音频路径或 Base64。`audio_reference` 字段保留为 `null`，避免把临时音频访问方式误当作可回放资源。本轮不实现浏览器内麦克风录音。
+- 数据与接口：
+  - 新增 `reflections` 表（`question_id` 唯一外键、级联删除），保存 `transcript`、可空的 1–5 星 `self_rating`、`key_reason`、`next_action`、`audio_reference` 与创建/更新时间；每道题至多一条，第二次保存覆盖文字反思而不是新增历史。
+  - `POST /api/v1/questions/{question_id}/reflection/transcribe` 接收 multipart `audio` 文件，返回转写文本、供应商/模型与延迟；只要求该题、问题组和场次均未软删除。空文件、超过 10MB 或不支持的格式返回 422/413/415，缺少密钥或上游失败返回 502；不把错误响应、音频或转写打印到日志。
+  - `GET /api/v1/questions/{question_id}/reflection` 返回反思或 `null`；`PUT /api/v1/questions/{question_id}/reflection` 以 JSON 保存（`transcript` 必须非空，评分为可空 1–5，`key_reason`/`next_action` 可空）；`DELETE` 返回 204 并删除文字反思。相同活动校验用于所有反思接口。
+  - 转写通过现有 `DASHSCOPE_API_KEY` 和标准百炼 OpenAI 兼容地址发送 `input_audio` Base64 Data URI，`stream=false`；不新增 SDK。音频大小、超时和模型名由配置控制。
+- 原因：语音反思是 FR-06 的独立 P0 缺口，用户已给出 ASR 模型、地域和明确的“转写后删除”策略，可以在不扩音视频存储面的前提下补齐。先让用户得到可改、可自评、可删除的文字结果；录音只作本次请求的临时输入，既满足功能也避免将敏感音频留在库里。现有 `ModelUsage`、硬预算和费用对账不纳入本轮，不把 ASR 调用伪装成已有用量记录。
+- 影响：新增 `Reflection` 模型、迁移、反思请求/响应 schema、百炼 ASR provider、反思路由和问题卡内反思编辑区。问题卡没有音频时仍可文字录入；前端选择本地音频文件后立即上传，未实现麦克风录音或音频预览。调用失败不写反思表；保存时仅存文字与自评。
+- 不纳入本轮：音频保存/回放、转写自动保存、跨场次反思历史、失败重试、ASR 费用折算与硬预算拦截、真实浏览器录音权限或人工转写质量评测。
+- 验证（2026-12-23）：全量后端 **76 passed**（3 条警告，13.46 秒），`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `backend/tests/test_asr_provider.py` 4 项和 `backend/tests/test_reflections_api.py` 4 项；迁移测试覆盖 `reflections` 的升级/回滚、唯一索引和外键，并确认回退再升级后数据仍保留。
+- 真实调用与数据：用 Windows System.Speech 合成的约 10.9 秒 WAV（新写、无私有内容）在隔离 SQLite 的 TestClient 路径走 `POST /api/v1/questions/{question_id}/reflection/transcribe`，返回 200，provider/model 为 `bailian` / `qwen3-asr-flash`，`latency_ms=1032`；转写文本填入输入框但 GET 仍为 `null`（不自动保存），音频在请求后即丢弃。`backend/runtime/dev.db` 从 `1d6e97460f73` 升级到 `b97021ef319e`，升级前后 2 场次/60 组/79 题/78 答/218 转写/79 复习/0 重答/0 模型调用不变，`reflections` 为空，`integrity_check=ok`、外键违例 0；迁移前备份 `backend/runtime/dev.db.pre-b97021ef319e.bak` 保留且被忽略。
+- 本轮边界：没有实现浏览器内麦克风录音/暂停重录、音频保存与回放、异步 ASR、低置信度建议和 ASR 费用/预算记录；“上传音频转写后可编辑、保存、删除文字反思”已闭环，但 FR-06 的浏览器录音体验仍未完成。

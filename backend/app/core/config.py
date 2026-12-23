@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     llm_max_output_tokens: int = 4096
     llm_input_price_per_million: Decimal = Decimal("2")
     llm_output_price_per_million: Decimal = Decimal("8")
+    asr_model: str = "qwen3-asr-flash"
+    asr_timeout_seconds: float = 90.0
+    asr_max_audio_bytes: int = 10_000_000
 
 
 @lru_cache

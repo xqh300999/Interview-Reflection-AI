@@ -242,19 +242,21 @@ erDiagram
 
 ### 3.11 Reflection
 
-用户事后的语音反思。
+用户事后的语音反思。D030 已实现为每道活动问题至多一条可编辑文字反思；音频仅在转写请求的内存中使用，不保存。
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | id | UUID | 主键 |
 | question_id | UUID | 所属问题 |
-| audio_reference | text | 私有录音引用 |
+| audio_reference | text（可空） | D030 起恒为 `null`；本轮不保存录音，只在请求内存中转写 |
 | transcript | text | 反思转写 |
 | self_rating | smallint | 1 到 5，自评掌握程度 |
 | key_reason | text | 当时卡住的原因 |
 | next_action | text | 下一次准备动作 |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
+
+实现说明（2026-12-23，D030）：`reflections.question_id` 是唯一外键（删除问题级联删除反思），表中只保存 `transcript`、可空 1–5 `self_rating`、`key_reason`、`next_action` 和审计时间；没有音频列、文件路径或 Base64。迁移 `b97021ef319e` 从 `1d6e97460f73` 建表；问题、问题组或场次软删除时反思一并不可见，恢复后保留。浏览器目前通过选择本地音频文件上传，尚未实现麦克风直录。
 
 ### 3.12 RetryAnswer
 

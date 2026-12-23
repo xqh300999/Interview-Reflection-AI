@@ -23,6 +23,7 @@ import {
   type QuestionGroupResponse,
   type QuestionGroupUpdateRequest,
 } from "@/lib/api";
+import ReflectionPanel from "@/components/reflection-panel";
 
 const intentNames: Record<string, string> = {
   decision_basis: "决策依据",
@@ -639,6 +640,7 @@ export function QuestionGroupCard({
                       {question.answer?.answer_text ??
                         (question.answer ? "未填写回答" : "没有识别到对应回答")}
                     </p>
+                    <ReflectionPanel questionId={question.id} />
                   </div>
                 );
               })}
