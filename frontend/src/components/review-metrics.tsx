@@ -2,12 +2,35 @@
 
 import { useEffect, useState } from "react";
 
-import { getReviewTasks } from "@/lib/api";
+import {
+  getReviewTasks,
+  getSessions,
+  getSessionUsage,
+  type SessionUsageResponse,
+} from "@/lib/api";
 
 type ReviewMetricsState = {
   pending: number;
   masteredThisWeek: number;
 };
+
+type UsageState =
+  | { kind: "loading" }
+  | { kind: "empty" }
+  | { kind: "error" }
+  | { kind: "ready"; usage: SessionUsageResponse };
+
+function formatDuration(milliseconds: number): string {
+  if (milliseconds < 1000) {
+    return `${milliseconds} ms`;
+  }
+  return `${(milliseconds / 1000).toFixed(2)} s`;
+}
+
+function formatCost(value: string): string {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed.toFixed(6) : value;
+}
 
 function parseApiDate(value: string): Date {
   return new Date(/(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`);
@@ -23,6 +46,7 @@ function startOfCurrentWeek(now: Date): Date {
 export function ReviewMetrics() {
   const [metrics, setMetrics] = useState<ReviewMetricsState | null>(null);
   const [hasError, setHasError] = useState(false);
+  const [usageState, setUsageState] = useState<UsageState>({ kind: "loading" });
 
   useEffect(() => {
     let ignored = false;
@@ -55,6 +79,54 @@ export function ReviewMetrics() {
     };
   }, []);
 
+  useEffect(() => {
+    let ignored = false;
+
+    getSessions()
+      .then(async (sessions) => {
+        if (ignored) {
+          return;
+        }
+        const latest = sessions[0];
+        if (!latest) {
+          setUsageState({ kind: "empty" });
+          return;
+        }
+        try {
+          const usage = await getSessionUsage(latest.id);
+          if (!ignored) {
+            setUsageState({ kind: "ready", usage });
+          }
+        } catch {
+          if (!ignored) {
+            setUsageState({ kind: "error" });
+          }
+        }
+      })
+      .catch(() => {
+        if (!ignored) {
+          setUsageState({ kind: "error" });
+        }
+      });
+
+    return () => {
+      ignored = true;
+    };
+  }, []);
+
+  const usageValue =
+    usageState.kind === "ready" ? String(usageState.usage.call_count) : "--";
+  const usageDetail =
+    usageState.kind === "loading"
+      ? "正在读取最近场次"
+      : usageState.kind === "empty"
+        ? "尚无复盘场次"
+        : usageState.kind === "error"
+          ? "调用记录加载失败"
+          : usageState.usage.call_count === 0
+            ? "该场次暂无调用记录"
+            : `输入 ${usageState.usage.input_tokens} / 输出 ${usageState.usage.output_tokens} token · ${formatDuration(usageState.usage.total_latency_ms)} · 估算费用 ${formatCost(usageState.usage.estimated_cost)}`;
+
   const cards = [
     {
       label: "待复习问题",
@@ -75,9 +147,9 @@ export function ReviewMetrics() {
           : "正在读取复习任务",
     },
     {
-      label: "本次模型调用",
-      value: "--",
-      detail: "接入分析后显示",
+      label: "最近场次模型调用",
+      value: usageValue,
+      detail: usageDetail,
     },
   ];
 

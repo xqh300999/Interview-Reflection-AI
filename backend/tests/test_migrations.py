@@ -11,7 +11,7 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "44f77705f015"
 EDIT_METADATA_REVISION = "8d3f6a2b7c10"
 GROUP_SOFT_DELETE_REVISION = "b7e2c4d9a1f3"
-HEAD_REVISION = "f5a1c3e7d9b2"
+HEAD_REVISION = "a7c4e2f8b6d1"
 TABLES = [
     "defense_sessions",
     "question_groups",
@@ -187,6 +187,23 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
             "created_at",
             "updated_at",
         } <= retry_columns
+        assert inspector.has_table("model_usages")
+        usage_columns = {
+            column["name"] for column in inspector.get_columns("model_usages")
+        }
+        assert {
+            "session_id",
+            "task_type",
+            "provider",
+            "model_name",
+            "input_tokens",
+            "output_tokens",
+            "estimated_cost",
+            "latency_ms",
+            "status",
+            "error_message",
+            "created_at",
+        } <= usage_columns
 
         with sync_engine.connect() as connection:
             revision = connection.execute(
@@ -228,6 +245,10 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
             assert review_task["last_reviewed_at"] is None
             assert review_task["last_self_rating"] is None
             assert review_task["interval_days"] == 1
+            usage_count = connection.execute(
+                text("SELECT COUNT(*) FROM model_usages")
+            ).scalar_one()
+            assert usage_count == 0
 
         group_constraints = inspector.get_unique_constraints("question_groups")
         assert any(
@@ -276,12 +297,28 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
             and foreign_key["referred_table"] == "questions"
             for foreign_key in retry_foreign_keys
         )
+        usage_indexes = inspector.get_indexes("model_usages")
+        assert {
+            tuple(index["column_names"])
+            for index in usage_indexes
+            if index["column_names"]
+        } >= {
+            ("session_id", "created_at"),
+            ("task_type", "status"),
+        }
+        usage_foreign_keys = inspector.get_foreign_keys("model_usages")
+        assert any(
+            foreign_key["constrained_columns"] == ["session_id"]
+            and foreign_key["referred_table"] == "defense_sessions"
+            for foreign_key in usage_foreign_keys
+        )
 
         command.downgrade(config, GROUP_SOFT_DELETE_REVISION)
         _assert_rows_preserved(sync_engine)
         inspector.clear_cache()
         assert not inspector.has_table("review_tasks")
         assert not inspector.has_table("retry_answers")
+        assert not inspector.has_table("model_usages")
         question_columns = {
             column["name"] for column in inspector.get_columns("questions")
         }
@@ -323,6 +360,7 @@ def test_question_card_edit_migration_preserves_data_and_is_reversible(
         inspector.clear_cache()
         assert inspector.has_table("review_tasks")
         assert inspector.has_table("retry_answers")
+        assert inspector.has_table("model_usages")
         assert "deleted_at" in {
             column["name"] for column in inspector.get_columns("defense_sessions")
         }

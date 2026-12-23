@@ -332,3 +332,21 @@
   - 新增模型字段、迁移、接口、响应字段和 API/迁移测试；场次列表接口增加 `include_deleted` 参数。首页新增“已删除的场次”区域，可恢复整场；场次详情页新增“删除本场”的二次确认，并在成功后返回首页。
   - 这是整场软删除，不是“彻底擦除”；永久擦除、全量/JSON/原始转写导出、保留期策略、按场次批量恢复子项与真实 LLM/ASR 仍待后续。
 - 验证（2026-12-23）：后端 `pytest -q` 为 **42 passed**，`ruff check app tests` 通过；前端 ESLint 与 Next.js 16.4.6 build 通过。开发库由 `e4b8c1d5f2a6` 升至 `f5a1c3e7d9b2`，2 场复盘、60 个问题组、79 个问题、78 条原回答、79 条复习任务和 218 条转写记录不变，重答 0 条，`integrity_check=ok` 且外键检查 0 项。隔离库的真实 HTTP 走通删除→重复删除（时间不变）→默认/含删除列表→详情、导出与子资源 404→恢复，恢复后问题组内容与删除前一致；前端首页与详情页在预览服务返回 200，未完成真实浏览器点击。
+
+## D023：先记录 Mock 提取的 token、耗时和零费用
+
+- 日期：2026-12-23
+- 状态：接受
+- 决策：补齐 FR-09“成本可观测”的第一个可验证闭环。新增 `ModelUsage` 表、`GET /api/v1/sessions/{session_id}/usage` 和场次详情展示；新导入场次时记录一次 Mock 规则提取的调用、token 估算、零费用和耗时。本轮不接真实 LLM，也不伪造供应商定价。
+- 数据与规则：
+  - `ModelUsage` 关联场次（随场次硬删除级联）并记录 `task_type`、`provider`、`model_name`、`input_tokens`、`output_tokens`、`estimated_cost`（numeric(12,6)）、`latency_ms`、`status`、`error_message` 和 `created_at`；索引为 `(session_id, created_at)` 与 `(task_type, status)`。模型允许 `failed` 记录，供后续真实供应商失败时记录错误，但当前同步 Mock 路径没有失败分支。
+  - 每次成功导入只写一条 `extraction` 记录：`provider="mock"`、`model_name="mock-rule-v1"`、`status="success"`、`estimated_cost=0.000000`。输入 token 按送入提取器的带角色发言估算，输出 token 按返回草稿的 JSON 估算；估算采用中文/全角字符约 1 token、ASCII 字符约 4 字符 1 token 的确定性启发式，不是供应商 tokenizer 的精确计数。`latency_ms` 只测 Mock 提取函数本身，不含解析和数据库写入。
+  - 不保存完整提示词、输入正文、模型原始输出或密钥到调用记录，只保存统计和任务类型。解析失败或没有识别到问题时不创建场次，也不写调用记录。
+  - 场次删除后 usage 接口按场次不存在返回 404；不提供全库/跨场次成本看板、预算设置、真实供应商价格表或自动评估，不把 Mock 零费用写成真实成本。
+- 原因：
+  - 数据模型（docs/08 §3.15）和 API 草案（docs/09 §4.15）已经定义调用记录；先让导入链路产生可查询、可测试的真实记录，后续接真实 LLM 时可以复用同一汇总接口，而不是突然出现一笔无法追溯的费用。
+  - 没有用户确认的供应商和预算，不能调用付费 API 或编造 token/价格；Mock 的 token 是启发式估算，费用明确为 0，边界必须在文档和界面写明。
+- 影响：
+  - 新增 `ModelUsage` 模型、迁移、schema、汇总路由和导入写入逻辑；API 响应包含调用次数、成功/失败次数、输入/输出 token、估算费用、总延迟以及每次调用记录。`budget_limit` 与 `budget_exceeded` 在尚无预算设置入口时返回 `null`。
+  - 场次详情增加调用记录区；首页“最近场次模型调用”读取最近活动场次的真实汇总，不再显示固定占位。没有调用记录的历史场次明确显示零记录，不补写不可追溯的数据。
+- 验证（2026-12-23）：后端 `pytest -q` 为 **45 passed**（2 条既有警告），`ruff check app tests alembic` 通过；前端 `eslint .` 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。开发库已从 `f5a1c3e7d9b2` 升级到 `a7c4e2f8b6d1`，仍为 2 场复盘、60 个问题组、79 个问题、78 条原回答、218 条转写、79 条复习任务、0 条重答，新增 `model_usages` 当前 0 条，`integrity_check=ok` 且外键检查 0 项。隔离库在 8013 端口走通“导入 → usage 返回 1 次 Mock 提取、65 输入/100 输出 token、0.000000 费用 → 删除场次后 usage 404 → 恢复后 usage 200 且调用 id 不变 → 导出仍可用”；8000/3000 预览上 headless Edge 渲染出详情“模型调用与估算”和首页“最近场次模型调用 1、输入 65 / 输出 100 token、估算费用 0.000000”。未做真实人工点击/写操作的浏览器 E2E；这些结果已同步到 `docs/03-context-handoff.md`、`docs/13-project-status-and-roadmap.md` 与 `CHANGELOG.md`。

@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -128,3 +129,33 @@ class SessionListItem(BaseModel):
     status: str
     created_at: datetime
     deleted_at: datetime | None
+
+
+class ModelUsageResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    task_type: str
+    provider: str
+    model_name: str
+    input_tokens: int
+    output_tokens: int
+    estimated_cost: Decimal
+    latency_ms: int
+    status: str
+    error_message: str | None
+    created_at: datetime
+
+
+class SessionUsageResponse(BaseModel):
+    session_id: UUID
+    call_count: int
+    success_count: int
+    failed_count: int
+    input_tokens: int
+    output_tokens: int
+    estimated_cost: Decimal
+    total_latency_ms: int
+    budget_limit: Decimal | None = None
+    budget_exceeded: bool | None = None
+    calls: list[ModelUsageResponse]

@@ -1,6 +1,7 @@
 from app.models.session import (
     Answer,
     DefenseSession,
+    ModelUsage,
     Question,
     QuestionGroup,
     RetryAnswer,
@@ -11,6 +12,7 @@ from app.models.session import (
 __all__ = [
     "Answer",
     "DefenseSession",
+    "ModelUsage",
     "Question",
     "QuestionGroup",
     "RetryAnswer",

@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -6,7 +7,9 @@ from sqlalchemy import (
     JSON,
     Boolean,
     ForeignKey,
+    Index,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -44,6 +47,11 @@ class DefenseSession(Base):
         back_populates="session",
         cascade="all, delete-orphan",
         order_by="QuestionGroup.group_no",
+    )
+    model_usages: Mapped[list["ModelUsage"]] = relationship(
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="ModelUsage.created_at",
     )
 
 
@@ -241,3 +249,36 @@ class RetryAnswer(Base):
     )
 
     question: Mapped[Question] = relationship(back_populates="retry_answers")
+
+
+class ModelUsage(Base):
+    __tablename__ = "model_usages"
+    __table_args__ = (
+        Index("ix_model_usages_session_created_at", "session_id", "created_at"),
+        Index("ix_model_usages_task_type_status", "task_type", "status"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    session_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("defense_sessions.id", ondelete="CASCADE"),
+        index=True,
+    )
+    task_type: Mapped[str] = mapped_column(String(50))
+    provider: Mapped[str] = mapped_column(String(50))
+    model_name: Mapped[str] = mapped_column(String(100))
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    estimated_cost: Mapped[Decimal] = mapped_column(
+        Numeric(12, 6), default=Decimal("0.000000"), server_default="0"
+    )
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    status: Mapped[str] = mapped_column(
+        String(30), default="success", server_default="success"
+    )
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        default=utc_now, server_default=func.now()
+    )
+
+    session: Mapped[DefenseSession] = relationship(back_populates="model_usages")

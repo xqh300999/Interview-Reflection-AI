@@ -1,4 +1,6 @@
 from datetime import UTC, datetime
+from decimal import Decimal
+from time import perf_counter
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -11,17 +13,24 @@ from app.db.session import get_db_session
 from app.models.session import (
     Answer,
     DefenseSession,
+    ModelUsage,
     Question,
     QuestionGroup,
     ReviewTask,
     TranscriptTurn,
 )
 from app.providers.mock import MockQuestionExtractor
-from app.schemas.session import SessionImportRequest, SessionListItem, SessionResponse
+from app.schemas.session import (
+    SessionImportRequest,
+    SessionListItem,
+    SessionResponse,
+    SessionUsageResponse,
+)
 from app.schemas.transcript import (
     TranscriptPreviewRequest,
     TranscriptPreviewResponse,
 )
+from app.services.model_usage import build_mock_extraction_usage
 from app.services.session_export import render_session_markdown
 from app.services.transcript_parser import count_question_turns, parse_transcript
 
@@ -90,7 +99,9 @@ async def import_session(
     if not turns:
         raise HTTPException(status_code=422, detail="没有识别到有效发言。")
 
+    started_at = perf_counter()
     drafts = MockQuestionExtractor().extract_groups(turns)
+    latency_ms = round((perf_counter() - started_at) * 1000)
     if not drafts:
         raise HTTPException(status_code=422, detail="没有识别到可复盘的问题。")
 
@@ -99,6 +110,9 @@ async def import_session(
         session_type=payload.session_type,
         status="ready",
         raw_text=payload.raw_text,
+    )
+    session.model_usages.append(
+        build_mock_extraction_usage(turns, drafts, latency_ms)
     )
     session.turns = [
         TranscriptTurn(
@@ -192,6 +206,44 @@ async def export_session(
         content=render_session_markdown(session),
         media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/{session_id}/usage", response_model=SessionUsageResponse)
+async def get_session_usage(
+    session_id: UUID,
+    db: DbSession,
+) -> SessionUsageResponse:
+    active_session_id = await db.scalar(
+        select(DefenseSession.id).where(
+            DefenseSession.id == session_id,
+            DefenseSession.deleted_at.is_(None),
+        )
+    )
+    if active_session_id is None:
+        raise HTTPException(status_code=404, detail="复盘场次不存在。")
+
+    result = await db.execute(
+        select(ModelUsage)
+        .where(ModelUsage.session_id == session_id)
+        .order_by(ModelUsage.created_at.desc(), ModelUsage.id.desc())
+    )
+    usages = list(result.scalars().all())
+    return SessionUsageResponse(
+        session_id=session_id,
+        call_count=len(usages),
+        success_count=sum(1 for usage in usages if usage.status == "success"),
+        failed_count=sum(1 for usage in usages if usage.status == "failed"),
+        input_tokens=sum(usage.input_tokens for usage in usages),
+        output_tokens=sum(usage.output_tokens for usage in usages),
+        estimated_cost=sum(
+            (usage.estimated_cost for usage in usages),
+            start=Decimal("0.000000"),
+        ),
+        total_latency_ms=sum(usage.latency_ms for usage in usages),
+        budget_limit=None,
+        budget_exceeded=None,
+        calls=usages,
     )
 
 

@@ -12,6 +12,7 @@ import {
   type QuestionGroupResponse,
   type SessionResponse,
 } from "@/lib/api";
+import { SessionUsage } from "@/components/session-usage";
 import { DeletedQuestionGroupRow } from "./deleted-question-group-row";
 import { QuestionGroupCard } from "./question-group-card";
 
@@ -212,6 +213,8 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
             上方统计只计算当前活动问题组和活动问题，不包含已删除的问题组或单题。
           </p>
         )}
+
+        <SessionUsage sessionId={session.id} />
 
         <section className="space-y-4" aria-label="当前问题卡">
           {activeGroups.length > 0 ? (

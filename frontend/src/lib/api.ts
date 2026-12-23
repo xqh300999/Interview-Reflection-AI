@@ -83,6 +83,34 @@ export type SessionResponse = {
 
 export type SessionListItem = Omit<SessionResponse, "question_groups">;
 
+export type ModelUsageRecord = {
+  id: string;
+  task_type: string;
+  provider: string;
+  model_name: string;
+  input_tokens: number;
+  output_tokens: number;
+  estimated_cost: string;
+  latency_ms: number;
+  status: string;
+  error_message: string | null;
+  created_at: string;
+};
+
+export type SessionUsageResponse = {
+  session_id: string;
+  call_count: number;
+  success_count: number;
+  failed_count: number;
+  input_tokens: number;
+  output_tokens: number;
+  estimated_cost: string;
+  total_latency_ms: number;
+  budget_limit: string | null;
+  budget_exceeded: boolean | null;
+  calls: ModelUsageRecord[];
+};
+
 export type ReviewStatus = "pending" | "completed" | "skipped";
 
 export type ReviewTaskQuestion = {
@@ -253,6 +281,21 @@ export async function restoreSession(sessionId: string): Promise<SessionResponse
   }
 
   return response.json() as Promise<SessionResponse>;
+}
+
+export async function getSessionUsage(
+  sessionId: string,
+): Promise<SessionUsageResponse> {
+  const response = await fetch(
+    `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}/usage`,
+    { cache: "no-store" },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "获取模型调用记录失败"));
+  }
+
+  return response.json() as Promise<SessionUsageResponse>;
 }
 
 export function sessionExportUrl(sessionId: string): string {
