@@ -432,10 +432,10 @@ queued
 
 当前实现（D023，2026-12-23）：
 
-- `GET /api/v1/sessions/{session_id}/usage` 对未知场次或已软删除场次返回 404；响应包含 `session_id`、`call_count`、`success_count`、`failed_count`、`input_tokens`、`output_tokens`、`estimated_cost`、`total_latency_ms`、`budget_limit`、`budget_exceeded`、`model_call_limit`、`model_cost_limit`、`total_demo_budget`、`total_demo_estimated_cost`、`next_model_call_allowed`、`next_model_call_block_reason` 和 `calls`。`calls` 按 `created_at`、`id` 倒序，每条记录带任务/供应商/模型、tokens、估算费用、耗时、状态、可空 `error_message` 和创建时间。
+- `GET /api/v1/sessions/{session_id}/usage` 对未知场次或已软删除场次返回 404；响应包含 `session_id`、`call_count`、`success_count`、`failed_count`、`input_tokens`、`output_tokens`、`estimated_cost`、`total_latency_ms`、`budget_limit`、`budget_exceeded`、`model_call_limit`、`model_cost_limit`、`total_demo_budget`、`total_demo_estimated_cost`、`next_model_call_allowed`、`next_model_call_block_reason` 和 `calls`。`calls` 按 `created_at`、`id` 倒序，每条记录带任务/供应商/模型、可空 `session_id`、tokens、估算费用、耗时、状态、可空 `error_message` 和创建时间。
 - 每次成功导入新增一条 `extraction` 调用记录：`provider="mock"`、`model_name="mock-rule-v1"`、`status="success"`、`estimated_cost=0.000000`。token 使用确定性启发式估算（非 ASCII 约 1 token/字，ASCII 约 4 字符/token），不是供应商精确 tokenizer；耗时只测 Mock 提取函数，不含解析、校验或写库。
 - 预算字段来自场次 `budget_limit` 与已记录 `calls` 的 `estimated_cost` 合计：未设置预算时两个字段均为 `null`；设置后仅当合计严格大于上限时 `budget_exceeded=true`（相等不算）。没有调用记录的历史场次返回零条 `calls`，不补写不可追溯的数据；不记录完整提示词、输入正文、模型原始输出或密钥。解析失败或没有识别到问题时不会创建场次，也不会写调用记录。
-- 早期 D023 只覆盖 Mock 提取的可观测性；D029 已加入真实提取的 tokens、模型和估算费用，D031 已加入调用前硬上限和成功 ASR 用量。真实供应商账单对账、失败调用落库、失败重试/幂等与跨场次成本看板尚未实现。场次详情页展示调用记录与估算费用，首页第三张指标卡读取最近活动场次的真实汇总。
+- 早期 D023 只覆盖 Mock 提取的可观测性；D029 已加入真实提取的 tokens、模型和估算费用，D031 已加入调用前硬上限和成功 ASR 用量，D032 已补齐进入 Provider 调用后的失败记录及全局查询。真实供应商账单对账、失败重试/幂等与跨场次成本看板尚未实现。场次详情页展示调用记录与估算费用，首页第三张指标卡读取最近活动场次的真实汇总，并新增失败调用面板。
 
 已实现（D027）：
 
@@ -450,8 +450,17 @@ queued
 - `MAX_MODEL_CALLS_PER_SESSION`（默认 5）、`MAX_MODEL_COST_PER_SESSION`（默认 1）、`TOTAL_DEMO_BUDGET`（默认 20）由 `Settings` 读取，代码默认值与用户确认值一致，不新增模型或迁移。
 - `POST /api/v1/sessions/import` 在调用问题提取 Provider 前检查全库估算费用（此时新场次还没有调用记录）；`POST /api/v1/questions/{question_id}/reflection/transcribe` 在调用 ASR 前同时检查本场已有调用次数、本场估算费用和全库估算费用。检查使用 `>=`，达到即返回 429 且不调用 Provider。全库合计包括已软删除场次的成功记录，避免通过删除场次绕过预算；不预付下一次可能把估算值推过阈值的费用。
 - `GET /api/v1/sessions/{session_id}/usage` 的六个新字段中，`model_call_limit` / `model_cost_limit` / `total_demo_budget` / `total_demo_estimated_cost` 给出当前硬上限与累计值，`next_model_call_allowed` / `next_model_call_block_reason` 给出下一次调用判断及中文原因。手动 `budget_limit` 仍只作观测阈值，不参与硬阻断。
-- 成功 ASR 调用记录为 `ModelUsage(task_type="asr_transcription")`，token 取上游 usage（缺失记 0），因尚无用户确认的 ASR 单价，估算费用为 0；本场调用次数同时包含问题提取与 ASR。失败调用仍不落库。
-- 已验证：后端全量 **82 passed**（3 条既有警告，21.89 秒），`ruff` 通过；新增 `backend/tests/test_model_budget_api.py` 6 项，覆盖默认上限、达到次数/费用 429 且不调用 Provider、全库含已删除记录、成功 ASR usage、失败不新增 usage。前端 ESLint 和 build 通过；未做独立 HTTP 预览或交互式浏览器点击。
+- 成功 ASR 调用记录为 `ModelUsage(task_type="asr_transcription")`，token 取上游 usage（缺失记 0），因尚无用户确认的 ASR 单价，估算费用为 0；本场调用次数同时包含问题提取与 ASR。D032 起，已经进入 Provider 调用后的提取/ASR 失败也写入 `failed` 记录（见下）。
+- D031 完成时验证：后端全量 **82 passed**（3 条既有警告，21.89 秒），`ruff` 通过；新增 `backend/tests/test_model_budget_api.py` 6 项，覆盖默认上限、达到次数/费用 429 且不调用 Provider、全库含已删除记录、成功 ASR usage；失败调用语义已由 D032 改为记录 failed usage。前端 ESLint 和 build 通过；未做独立 HTTP 预览或交互式浏览器点击。
+
+已实现（D032）：失败模型调用观测
+
+`GET /api/v1/model-usage/failures?limit=5`
+
+- 返回 `{ "total": int, "failures": [...] }`，`limit` 允许 1–20，按 `created_at`、`id` 倒序；每条失败记录使用与单场 `calls` 相同的 `ModelUsageResponse`，`session_id` 可为 `null`（尚未创建场次的导入失败）。
+- 仅记录已经进入 Provider 调用后的提取/ASR 异常：`status="failed"`，tokens 与估算费用为 0，保留任务、provider、模型、耗时和用户可读错误；不保存原始发言、提示词、音频、上游响应或密钥。缺失密钥、音频为空/超限/类型不支持、预算 429 等调用前错误不记录。失败仍返回 502，不创建半成品场次或反思。
+- ASR 失败关联当前场次，因此单场 usage 的 `calls`、`failed_count` 也包含它；0 估算费用不改变已有预算合计。迁移 `d59b07b94084` 将 `model_usages.session_id` 放宽为可空，降级时先清理无场次失败行再恢复 NOT NULL。
+- D032 验证：新增 `backend/tests/test_model_failure_observability.py` 3 项与迁移升降级断言，更新预算测试和迁移 HEAD；全量 **86 passed, 3 warnings in 16.41s**，`ruff`、前端 ESLint 和 `next build` 通过。开发库从 `b97021ef319e` 升到 `d59b07b94084` 且数据计数不变；未做独立 HTTP 预览、交互式浏览器点击或真实账单对账。
 
 ### 4.16 删除和导出
 
@@ -521,7 +530,7 @@ queued
 
 - `LLM_PROVIDER` 默认 `mock`，保持离线测试和本地无密钥体验；显式设为 `bailian` 时，导入步骤通过百炼 OpenAI 兼容 Chat Completions 调用 `deepseek-v4.1-flash-1214`，从本地 `DASHSCOPE_API_KEY` 或进程环境鉴权。密钥不会写入响应、日志或文档。
 - 请求使用 `response_format=json_object`，要求顶层 `groups`；系统提示把转写当作待分析数据而不是指令，并禁止补写未出现的信息。响应必须通过严格字段、角色和意图码白名单、严重度、来源评审发言和紧邻回答校验；非法输出、超时或 HTTP 失败返回 502，不创建半成品场次。
-- 一次成功导入最多调用一次模型；成功时把实际 `prompt_tokens`/`completion_tokens`、provider、模型、延迟写入 `ModelUsage`，按本地配置的每百万 token 单价估算费用。默认 Mock 仍走原有确定性规则和启发式 token。失败调用暂不落库，本轮不实现自动重试；调用前硬预算由后续 D031 实现。
+- 一次成功导入最多调用一次模型；成功时把实际 `prompt_tokens`/`completion_tokens`、provider、模型、延迟写入 `ModelUsage`，按本地配置的每百万 token 单价估算费用。默认 Mock 仍走原有确定性规则和启发式 token。D029 时失败调用暂不落库（D032 已补齐），本轮不实现自动重试；调用前硬预算由后续 D031 实现。
 - 真实合成文字验收得到 1 组 2 题（668/206 tokens，估算 0.002984 元）；隔离 SQLite 副本的完整导入/usage HTTP 验收通过。全量后端 68 项测试通过；本轮未读取私有样本，未做真实答辩语义质量对照。
 
 ## 5. AI 调用流程与预算
