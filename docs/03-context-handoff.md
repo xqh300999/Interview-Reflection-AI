@@ -188,6 +188,7 @@
 - HTTP 与渲染：真实 8000 后端、3000 前端预览中健康检查、`GET /api/v1/review/topics` 和 `/review` 均返回 200；默认返回 `ownership`、`evidence`、`decision_basis`、`theory`、`failure_boundary`、`operations` 六项，问题/场次数依次为 (79,2)、(27,2)、(17,2)、(17,2)、(13,2)、(9,2)；`limit=2` 只返回前两项，`min_sessions=0` 返回 422。headless Edge 抓取 `/review` 的 DOM，确认显示标题、六个标签和计数；检查后已停止预览进程（3000/8000 无监听）并清理浏览器 profile 与临时 DOM。
 - 前端构建：在 `E:\软件工程-ai面试\frontend` 执行 `node node_modules\eslint\bin\eslint.js .` 无错误输出；执行 `node node_modules\next\dist\bin\next build` 成功（Next.js 16.4.6，TypeScript 通过，7 个页面）。
 - 未验证与边界：headless Edge 仅做渲染断言，没有人工点击/键盘交互式 E2E；Docker、PostgreSQL、并发未验证。没有复习历史、时间趋势、掌握度加权、主题下钻或弱项诊断；未读取私有参考样本、未调用真实付费模型、未 push 或创建 PR/Release。
+- Git：功能提交 `7352f1c`（`feat: aggregate review topics across sessions`）；文档同步后分支仍未推送，以 `git status` 为准。
 
 ## 14. 本地运行与复核
 

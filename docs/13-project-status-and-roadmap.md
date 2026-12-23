@@ -14,6 +14,7 @@
 - 前端：`/review` 页新增“跨场次高频主题”区，展示问题数、场次数和口径说明；有加载、空数据、错误与手动重试状态。它只是跨场次标签频次，不是掌握度、复习事件、时间趋势或弱项诊断。
 - 已执行验证：新增 `backend/app/services/review_topics.py`、响应 schema、只读路由与 2 项后端测试（去重/排序/标签回退，以及软删除过滤）；全量后端 **55 passed**（2 条既有警告），`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。对 `backend/runtime/dev.db` 的只读查询得到默认六项及计数，8000/3000 预览中健康检查、主题接口和 `/review` 返回 200；headless Edge DOM 确认显示六个主题及“79 个问题”“2 个场次”，`min_sessions=0` 返回 422。未做人工点击 E2E，Docker/PostgreSQL 仍未验证。
 - 数据与边界：无模型或迁移变更，Alembic head 仍为 `a7c4e2f8b6d1`；开发库仍为 2 个场次、60 个问题组、79 个问题、78 个回答、218 条转写、79 条复习任务（全部 pending）、0 条重答、0 条 Mock 调用，`integrity_check=ok`，外键违例 0。未读取私有样本、未调用真实付费服务、未 push 或创建 PR/Release。
+- Git：功能提交 `7352f1c`（`feat: aggregate review topics across sessions`）；文档同步后分支仍在本地领先 `origin/feat/project-scaffold`（未推送），具体数量以 `git status` 为准。
 
 ### 2026-12-23 提取规则离线评估基线（D025）
 
