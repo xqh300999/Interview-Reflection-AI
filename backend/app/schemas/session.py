@@ -1,10 +1,13 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.providers.schemas import INTENT_CODE_ORDER, INTENT_CODES
+
+QuestionType = Literal["main", "follow_up", "clarification"]
 
 
 class SessionImportRequest(BaseModel):
@@ -61,6 +64,7 @@ class QuestionCardUpdate(BaseModel):
     id: UUID
     question_text: str | None = Field(default=None, min_length=1, max_length=50_000)
     answer_text: str | None = Field(default=None, max_length=50_000)
+    question_type: QuestionType | None = None
     intent_codes: list[str] | None = None
     severity: int | None = Field(default=None, ge=1, le=5)
 
@@ -120,12 +124,13 @@ class QuestionGroupUpdateRequest(BaseModel):
             if any(
                 question.question_text is None
                 and question.answer_text is None
+                and question.question_type is None
                 and question.intent_codes is None
                 and question.severity is None
                 for question in self.questions
             ):
                 raise ValueError(
-                    "每个问题修改至少包含问题文本、回答文本、考察方向或严重度。"
+                    "每个问题修改至少包含问题类型、问题文本、回答文本、考察方向或严重度。"
                 )
         return self
 

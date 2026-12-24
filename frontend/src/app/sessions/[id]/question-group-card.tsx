@@ -22,6 +22,7 @@ import {
   type QuestionCardUpdate,
   type QuestionGroupResponse,
   type QuestionGroupUpdateRequest,
+  type QuestionType,
 } from "@/lib/api";
 import ReflectionPanel from "@/components/reflection-panel";
 
@@ -35,6 +36,12 @@ const intentNames: Record<string, string> = {
   general: "综合追问",
 };
 
+const questionTypeNames: Record<QuestionType, string> = {
+  main: "主问题",
+  follow_up: "追问",
+  clarification: "澄清",
+};
+
 const inputClass =
   "mt-2 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-100 disabled:bg-slate-100";
 
@@ -42,6 +49,7 @@ type DraftQuestion = {
   id: string;
   questionText: string;
   answerText: string;
+  questionType: QuestionType;
   intentCodes: string[];
   severity: number;
 };
@@ -60,6 +68,7 @@ function toDraft(group: QuestionGroupResponse): GroupDraft {
         id: question.id,
         questionText: question.question_text,
         answerText: question.answer?.answer_text ?? "",
+        questionType: question.question_type,
         intentCodes: [...question.intent_codes],
         severity: question.severity,
       })),
@@ -101,6 +110,9 @@ function buildQuestionGroupUpdate(
     if (questionText !== original.question_text) {
       update.question_text = questionText;
     }
+    if (draftQuestion.questionType !== original.question_type) {
+      update.question_type = draftQuestion.questionType;
+    }
     if (answerText !== (original.answer?.answer_text ?? "")) {
       update.answer_text = answerText;
     }
@@ -113,6 +125,7 @@ function buildQuestionGroupUpdate(
     if (
       update.question_text !== undefined ||
       update.answer_text !== undefined ||
+      update.question_type !== undefined ||
       update.intent_codes !== undefined ||
       update.severity !== undefined
     ) {
@@ -188,6 +201,17 @@ export function QuestionGroupCard({
       ...current,
       questions: current.questions.map((question) =>
         question.id === questionId ? { ...question, [field]: value } : question,
+      ),
+    }));
+    setError("");
+    setSaved(false);
+  }
+
+  function updateDraftQuestionType(questionId: string, questionType: QuestionType) {
+    setDraft((current) => ({
+      ...current,
+      questions: current.questions.map((question) =>
+        question.id === questionId ? { ...question, questionType } : question,
       ),
     }));
     setError("");
@@ -459,7 +483,7 @@ export function QuestionGroupCard({
       {editing ? (
         <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4" noValidate>
           <p className="text-sm leading-6 text-slate-600">
-            可修改本组的问题组标题、问题文本、回答文本、考察方向和严重度。回答可留空或补录，原始转写不会被改写。
+            可修改本组的问题组标题、问题类型、问题文本、回答文本、考察方向和严重度。回答可留空或补录，原始转写不会被改写。
           </p>
 
           <div>
@@ -511,6 +535,34 @@ export function QuestionGroupCard({
                   disabled={saving}
                   className={inputClass}
                 />
+
+                <label
+                  htmlFor={`question-type-${question.id}`}
+                  className="mt-3 block text-sm font-medium text-slate-700"
+                >
+                  问题类型
+                </label>
+                <select
+                  id={`question-type-${question.id}`}
+                  value={question.questionType}
+                  onChange={(event) =>
+                    updateDraftQuestionType(
+                      question.id,
+                      event.target.value as QuestionType,
+                    )
+                  }
+                  disabled={saving}
+                  className={inputClass}
+                >
+                  {Object.entries(questionTypeNames).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  只修正分类，不移动问题层级；主问题/追问的结构顺序保持不变。
+                </p>
 
                 <label
                   htmlFor={`answer-text-${question.id}`}
@@ -650,6 +702,9 @@ export function QuestionGroupCard({
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-xs font-medium text-slate-400">
                             {questionLabel}
+                          </span>
+                          <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">
+                            类型：{questionTypeNames[question.question_type] ?? question.question_type}
                           </span>
                           {question.is_user_edited && (
                             <span className="rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-700">

@@ -1,6 +1,8 @@
 export const apiBaseUrl =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 
+export type QuestionType = "main" | "follow_up" | "clarification";
+
 export type HealthResponse = {
   status: string;
   service: string;
@@ -39,7 +41,7 @@ export type QuestionResponse = {
   depth: number;
   question_text: string;
   asker_role: string;
-  question_type: string;
+  question_type: QuestionType;
   intent_codes: string[];
   severity: number;
   is_user_edited: boolean;
@@ -64,6 +66,7 @@ export type QuestionCardUpdate = {
   id: string;
   question_text?: string;
   answer_text?: string;
+  question_type?: QuestionType;
   intent_codes?: string[];
   severity?: number;
 };
@@ -563,7 +566,7 @@ export async function restoreQuestion(
 
 export async function getReviewTasks(options: {
   status?: ReviewStatus;
-  questionType?: "main" | "follow_up";
+  questionType?: QuestionType;
   minSeverity?: number;
 } = {}): Promise<ReviewTask[]> {
   const params = new URLSearchParams();

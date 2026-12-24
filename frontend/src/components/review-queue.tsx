@@ -14,12 +14,13 @@ import {
 import {
   getReviewTasks,
   updateReviewTask,
+  type QuestionType,
   type ReviewStatus,
   type ReviewTask,
 } from "@/lib/api";
 
 type StatusFilter = "all" | ReviewStatus;
-type TypeFilter = "all" | "main" | "follow_up";
+type TypeFilter = "all" | QuestionType;
 
 const STATUS_LABELS: Record<ReviewStatus, string> = {
   pending: "待复习",
@@ -58,6 +59,9 @@ function questionTypeLabel(questionType: string): string {
   }
   if (questionType === "main") {
     return "主问题";
+  }
+  if (questionType === "clarification") {
+    return "澄清";
   }
   return questionType;
 }
@@ -395,6 +399,7 @@ export function ReviewQueue({ onReviewed }: ReviewQueueProps = {}) {
                 <option value="all">全部</option>
                 <option value="main">主问题</option>
                 <option value="follow_up">追问</option>
+                <option value="clarification">澄清</option>
               </select>
             </label>
           </div>

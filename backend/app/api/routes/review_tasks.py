@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -22,6 +22,7 @@ from app.schemas.review import (
     ReviewTopicResponse,
     ReviewUpdateRequest,
 )
+from app.schemas.session import QuestionType
 from app.services.review_topics import summarize_review_topics
 
 router = APIRouter()
@@ -76,7 +77,7 @@ def _active_events_statement():
 async def list_review_tasks(
     db: DbSession,
     status: ReviewStatus | None = None,
-    question_type: Literal["main", "follow_up"] | None = None,
+    question_type: QuestionType | None = None,
     min_severity: int | None = Query(default=None, ge=1, le=5),
 ) -> list[ReviewTask]:
     statement = _active_tasks_statement().options(*_load_options())

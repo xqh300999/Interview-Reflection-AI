@@ -168,6 +168,61 @@ def test_patch_question_intent_codes_and_severity(client: TestClient) -> None:
     )
 
 
+def test_patch_question_type_and_review_filter(client: TestClient) -> None:
+    session = _import_session(client, "问题类型纠错")
+    group = session["question_groups"][0]
+    question = group["questions"][0]
+    url = f"/api/v1/question-groups/{group['id']}"
+
+    response = client.patch(
+        url,
+        json={
+            "questions": [
+                {
+                    "id": question["id"],
+                    "question_type": "clarification",
+                }
+            ]
+        },
+    )
+
+    assert response.status_code == 200
+    updated_group = response.json()
+    updated_question = updated_group["questions"][0]
+    assert updated_question["question_type"] == "clarification"
+    assert updated_question["is_user_edited"] is True
+    assert updated_question["updated_at"] != question["updated_at"]
+    assert updated_group["updated_at"] != group["updated_at"]
+    assert updated_question["question_text"] == question["question_text"]
+    assert updated_question["parent_question_id"] == question["parent_question_id"]
+    assert updated_question["depth"] == question["depth"]
+    assert updated_question["intent_codes"] == question["intent_codes"]
+    assert updated_question["severity"] == question["severity"]
+    assert updated_question["answer"] == question["answer"]
+
+    detail = client.get(f"/api/v1/sessions/{session['id']}")
+    assert detail.status_code == 200
+    saved_question = detail.json()["question_groups"][0]["questions"][0]
+    assert saved_question["question_type"] == "clarification"
+    assert saved_question["is_user_edited"] is True
+
+    tasks = client.get(
+        "/api/v1/review-tasks",
+        params={"question_type": "clarification"},
+    )
+    assert tasks.status_code == 200
+    assert [task["question"]["id"] for task in tasks.json()] == [question["id"]]
+
+    same_type = client.patch(
+        url,
+        json={"questions": [{"id": question["id"], "question_type": "clarification"}]},
+    )
+    assert same_type.status_code == 200
+    unchanged = same_type.json()
+    assert unchanged["updated_at"] == updated_group["updated_at"]
+    assert unchanged["questions"][0]["updated_at"] == updated_question["updated_at"]
+
+
 def test_patch_unchanged_intent_codes_and_severity_are_noop(
     client: TestClient,
 ) -> None:
@@ -312,6 +367,8 @@ def test_patch_rejects_invalid_or_incomplete_requests(client: TestClient) -> Non
         {"questions": [{"id": question_id, "intent_codes": []}]},
         {"questions": [{"id": question_id, "intent_codes": ["not_a_tag"]}]},
         {"questions": [{"id": question_id, "intent_codes": ["evidence", " "]}]},
+        {"questions": [{"id": question_id, "question_type": "unknown"}]},
+        {"questions": [{"id": question_id, "question_type": " main "}]},
         {"questions": [{"id": question_id, "severity": 0}]},
         {"questions": [{"id": question_id, "severity": 6}]},
         {

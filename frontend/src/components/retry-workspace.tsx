@@ -127,6 +127,9 @@ function questionTypeLabel(questionType: string): string {
   if (questionType === "main") {
     return "主问题";
   }
+  if (questionType === "clarification") {
+    return "澄清";
+  }
   return questionType;
 }
 
