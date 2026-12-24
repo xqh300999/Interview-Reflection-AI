@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, with_loader_criteria
 
@@ -17,6 +17,9 @@ from app.models.session import (
     ModelUsage,
     Question,
     QuestionGroup,
+    Reflection,
+    RetryAnswer,
+    ReviewEvent,
     ReviewTask,
     TranscriptTurn,
 )
@@ -26,6 +29,8 @@ from app.schemas.session import (
     SessionBudgetUpdateRequest,
     SessionImportRequest,
     SessionListItem,
+    SessionPurgeRequest,
+    SessionPurgeResponse,
     SessionResponse,
     SessionUsageResponse,
 )
@@ -419,3 +424,74 @@ async def restore_session(session_id: UUID, db: DbSession) -> DefenseSession:
     session.updated_at = now
     await db.commit()
     return await _reload_session(db, session.id)
+
+
+@router.post("/{session_id}/purge", response_model=SessionPurgeResponse)
+async def purge_session(
+    session_id: UUID,
+    payload: SessionPurgeRequest,
+    db: DbSession,
+) -> SessionPurgeResponse:
+    result = await db.execute(
+        select(DefenseSession).where(DefenseSession.id == session_id)
+    )
+    session = result.scalar_one_or_none()
+    if session is None:
+        raise HTTPException(status_code=404, detail="复盘场次不存在。")
+    if session.deleted_at is None:
+        raise HTTPException(
+            status_code=409,
+            detail="只能永久擦除已删除的场次；请先删除该场次。",
+        )
+    if payload.confirm_title != session.title:
+        raise HTTPException(
+            status_code=400,
+            detail="场次标题不一致，未执行永久擦除。",
+        )
+
+    group_ids = list(
+        (
+            await db.scalars(
+                select(QuestionGroup.id).where(
+                    QuestionGroup.session_id == session_id
+                )
+            )
+        ).all()
+    )
+    question_ids: list[UUID] = []
+    if group_ids:
+        question_ids = list(
+            (
+                await db.scalars(
+                    select(Question.id).where(Question.group_id.in_(group_ids))
+                )
+            ).all()
+        )
+
+    if question_ids:
+        for child_model in (
+            ReviewEvent,
+            RetryAnswer,
+            Reflection,
+            ReviewTask,
+            Answer,
+        ):
+            await db.execute(
+                delete(child_model).where(child_model.question_id.in_(question_ids))
+            )
+        await db.execute(delete(Question).where(Question.id.in_(question_ids)))
+
+    if group_ids:
+        await db.execute(delete(QuestionGroup).where(QuestionGroup.id.in_(group_ids)))
+
+    await db.execute(
+        delete(TranscriptTurn).where(TranscriptTurn.session_id == session_id)
+    )
+    await db.execute(
+        update(ModelUsage)
+        .where(ModelUsage.session_id == session_id)
+        .values(session_id=None, error_message=None)
+    )
+    await db.execute(delete(DefenseSession).where(DefenseSession.id == session_id))
+    await db.commit()
+    return SessionPurgeResponse(session_id=session_id, purged=True)

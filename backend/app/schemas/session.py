@@ -229,3 +229,19 @@ class SessionBudgetUpdateRequest(BaseModel):
         decimal_places=6,
         allow_inf_nan=False,
     )
+
+
+class SessionPurgeRequest(BaseModel):
+    confirm_title: str = Field(min_length=1, max_length=200)
+
+    @field_validator("confirm_title")
+    @classmethod
+    def _reject_blank_confirm_title(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("确认标题不能为空白。")
+        return value
+
+
+class SessionPurgeResponse(BaseModel):
+    session_id: UUID
+    purged: bool

@@ -85,6 +85,11 @@ export type SessionResponse = {
 
 export type SessionListItem = Omit<SessionResponse, "question_groups">;
 
+export type SessionPurgeResponse = {
+  session_id: string;
+  purged: boolean;
+};
+
 export type ModelUsageRecord = {
   id: string;
   session_id: string | null;
@@ -340,6 +345,28 @@ export async function restoreSession(sessionId: string): Promise<SessionResponse
   }
 
   return response.json() as Promise<SessionResponse>;
+}
+
+export async function purgeSession(
+  sessionId: string,
+  confirmTitle: string,
+): Promise<SessionPurgeResponse> {
+  const response = await fetch(
+    `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}/purge`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ confirm_title: confirmTitle }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "永久擦除复盘场次失败"));
+  }
+
+  return response.json() as Promise<SessionPurgeResponse>;
 }
 
 export async function getSessionUsage(
