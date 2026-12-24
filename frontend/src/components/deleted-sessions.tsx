@@ -9,6 +9,7 @@ import {
   restoreSession,
   type SessionListItem,
 } from "@/lib/api";
+import { HOME_DATA_CHANGED_EVENT } from "@/lib/home-data-events";
 
 export function DeletedSessions() {
   const [sessions, setSessions] = useState<SessionListItem[]>([]);
@@ -23,29 +24,36 @@ export function DeletedSessions() {
   useEffect(() => {
     let cancelled = false;
 
-    getSessions(true)
-      .then((allSessions) => {
-        if (!cancelled) {
-          setSessions(allSessions.filter((session) => session.deleted_at));
-        }
-      })
-      .catch((requestError: unknown) => {
-        if (!cancelled) {
-          setError(
-            requestError instanceof Error
-              ? requestError.message
-              : "加载已删除的场次失败",
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
-      });
+    function loadSessions() {
+      setError("");
+      getSessions(true)
+        .then((allSessions) => {
+          if (!cancelled) {
+            setSessions(allSessions.filter((session) => session.deleted_at));
+          }
+        })
+        .catch((requestError: unknown) => {
+          if (!cancelled) {
+            setError(
+              requestError instanceof Error
+                ? requestError.message
+                : "加载已删除的场次失败",
+            );
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setIsLoading(false);
+          }
+        });
+    }
+
+    loadSessions();
+    window.addEventListener(HOME_DATA_CHANGED_EVENT, loadSessions);
 
     return () => {
       cancelled = true;
+      window.removeEventListener(HOME_DATA_CHANGED_EVENT, loadSessions);
     };
   }, []);
 

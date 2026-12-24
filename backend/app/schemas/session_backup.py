@@ -143,21 +143,15 @@ def _require_unique(values: list[Any], label: str) -> None:
         raise ValueError(f"{label}不能重复。")
 
 
-class SessionBackupImport(_BackupModel):
-    export_version: Literal[2]
-    exported_at: datetime | None = None
-    includes_deleted: bool = True
+class SessionBackupRecord(_BackupModel):
     session: BackupSession
     transcript_turns: list[BackupTranscriptTurn] = Field(default_factory=list)
     question_groups: list[BackupQuestionGroup] = Field(default_factory=list)
     model_usages: list[BackupModelUsage] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _validate_references(self) -> "SessionBackupImport":
+    def _validate_references(self) -> "SessionBackupRecord":
         session_id = self.session.id
-        if self.session.deleted_at is not None:
-            raise ValueError("只能导入未删除场次的单场备份。")
-
         _require_unique(
             [turn.sequence_no for turn in self.transcript_turns],
             "转写发言序号",
@@ -222,3 +216,43 @@ class SessionBackupImport(_BackupModel):
             event.question_id != question_id for event in question.review_events
         ):
             raise ValueError("复习历史不属于它对应的问题。")
+
+
+class SessionBackupImport(SessionBackupRecord):
+    export_version: Literal[2]
+    exported_at: datetime | None = None
+    includes_deleted: bool = True
+
+    @model_validator(mode="after")
+    def _validate_single_session_source(self) -> "SessionBackupImport":
+        if self.session.deleted_at is not None:
+            raise ValueError("只能导入未删除场次的单场备份。")
+        return self
+
+
+class LibraryBackupImport(_BackupModel):
+    export_version: Literal[2]
+    exported_at: datetime | None = None
+    includes_deleted_sessions: bool
+    session_count: int = Field(ge=0)
+    sessions: list[SessionBackupRecord]
+
+    @model_validator(mode="after")
+    def _validate_library(self) -> "LibraryBackupImport":
+        if self.session_count != len(self.sessions):
+            raise ValueError("session_count 必须等于 sessions 的数量。")
+        _require_unique(
+            [record.session.id for record in self.sessions],
+            "源场次 ID",
+        )
+        if not self.includes_deleted_sessions and any(
+            record.session.deleted_at is not None for record in self.sessions
+        ):
+            raise ValueError("备份未声明包含已删除场次，但 sessions 中含有已删除场次。")
+        return self
+
+
+class LibraryBackupImportResponse(_BackupModel):
+    imported_session_count: int
+    imported_deleted_session_count: int
+    imported_session_ids: list[UUID]

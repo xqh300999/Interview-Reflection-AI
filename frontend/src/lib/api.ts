@@ -317,6 +317,30 @@ export async function importSessionBackup(backup: unknown): Promise<SessionRespo
   return response.json() as Promise<SessionResponse>;
 }
 
+export type LibraryBackupImportResponse = {
+  imported_session_count: number;
+  imported_deleted_session_count: number;
+  imported_session_ids: string[];
+};
+
+export async function importLibraryBackup(
+  backup: unknown,
+): Promise<LibraryBackupImportResponse> {
+  const response = await fetch(`${apiBaseUrl}/export/import`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(backup),
+  });
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "导入全库备份失败"));
+  }
+
+  return response.json() as Promise<LibraryBackupImportResponse>;
+}
+
 export async function getSessions(
   includeDeleted = false,
 ): Promise<SessionListItem[]> {

@@ -14,13 +14,14 @@ from app.models.session import (
     ReviewTask,
     TranscriptTurn,
 )
-from app.schemas.session_backup import SessionBackupImport
+from app.schemas.session_backup import (
+    LibraryBackupImport,
+    SessionBackupImport,
+    SessionBackupRecord,
+)
 
 
-async def import_session_backup(
-    db: AsyncSession,
-    backup: SessionBackupImport,
-) -> DefenseSession:
+def _build_session_copy(backup: SessionBackupRecord) -> DefenseSession:
     source = backup.session
     session = DefenseSession(
         id=uuid4(),
@@ -31,6 +32,7 @@ async def import_session_backup(
         budget_limit=source.budget_limit,
         created_at=source.created_at,
         updated_at=source.updated_at,
+        deleted_at=source.deleted_at,
     )
 
     for source_turn in backup.transcript_turns:
@@ -158,6 +160,33 @@ async def import_session_backup(
             )
         )
 
-    db.add(session)
-    await db.commit()
     return session
+
+
+async def _commit_copies(db: AsyncSession) -> None:
+    try:
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
+
+async def import_session_backup(
+    db: AsyncSession,
+    backup: SessionBackupImport,
+) -> DefenseSession:
+    session = _build_session_copy(backup)
+    db.add(session)
+    await _commit_copies(db)
+    return session
+
+
+async def import_library_backup(
+    db: AsyncSession,
+    backup: LibraryBackupImport,
+) -> list[DefenseSession]:
+    sessions = [_build_session_copy(record) for record in backup.sessions]
+    if sessions:
+        db.add_all(sessions)
+        await _commit_copies(db)
+    return sessions

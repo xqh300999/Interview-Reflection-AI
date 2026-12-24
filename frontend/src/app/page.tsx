@@ -14,6 +14,7 @@ import { ReviewMetrics } from "@/components/review-metrics";
 import { DeletedSessions } from "@/components/deleted-sessions";
 import { ModelFailurePanel } from "@/components/model-failure-panel";
 import { ModelUsageSummary } from "@/components/model-usage-summary";
+import { LibraryBackupImport } from "@/components/library-backup-import";
 import { SessionBackupImport } from "@/components/session-backup-import";
 
 export default function Home() {
@@ -107,6 +108,7 @@ export default function Home() {
                 </a>
               </div>
               <SessionBackupImport />
+              <LibraryBackupImport />
             </div>
             <ModelFailurePanel />
             <Link
