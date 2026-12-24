@@ -654,3 +654,14 @@
   9. 自动评估与演示视频：D025 的固定合成样本离线评估基线，以及 D045 的 3:55.09、1080p、13 分镜演示成片、封面、旁白稿和素材说明。
 - 发布加固边界（不作为本次 blocker）：真实 AI/通用 AI 语义质量对照与人工标注、真实物理麦克风录音质量、真实 ASR 单价与供应商账单对账、全部流程的交互式浏览器 E2E、并发/长时间运行、迁移失败重试、保留期/合并式还原/导入历史等长期项；后续如要推进，仍按新目标逐项验证，不能把 D046 当作这些项已通过。
 - 验证与 Git：本切片为纯验收核对与文档回填，不新增代码、测试、依赖、迁移或真实调用；引用 D035 已完成的 111 passed/3 warnings（27.13s）、Ruff、ESLint、Next build 和容器/首页检查，以及 D045 的 111 passed/3 warnings（23.62s）。分支 `feat/project-scaffold`，D035 回填提交 `515cc3c`，未 push、未读取私有样本、未改 `backend/runtime/dev.db`。
+
+## D047：智能评审系统历史记录读取、转换与隔离库导入
+
+- 日期：2026-12-25
+- 状态：接受
+- 问题：用户说明任课教师已授权其使用“智能评审系统”已有账号的历史记录并自行挑选用于课程设计。目标是先只读 1 条已完成记录确认字段，转换成本项目可导入格式并在页面中查看，成功后再选 2–4 条脱敏样本；账号由教师统一生成，部分已回收。约束是不要绕过登录、验证码或权限，账号/密码只作本地访问信息，原始文本、Cookie、截图和音频只进 Git 忽略的私有目录，不调用真实 LLM/ASR，不改开发库，不 push。
+- 决策：采用“只读外部详情响应 → 离线转换器 → 复用现有 `POST /api/v1/sessions/import-backup`（D041）创建独立新副本”的路径，不新增表、迁移、API、依赖或前端。新增 `backend/app/services/review_history_import.py`：接受 completed 的外部详情响应（`success/data` 包装或裸 data），输出用现有 `SessionBackupImport` 校验的 `export_version=2` 单场备份。`speeches` 按 `segment_order` 变为 `transcript_turns` 并重建 `raw_text`；`qaRecords` 以 depth 0 根题分组，depth 1 追问用 `root_question_id` 挂父题，题沿用源 qa ID、答案 ID 确定性派生；未回答问题保留但**不造 Answer**；答案 `metadata_json` 保留来源追溯；`aiReviews`、源评分、等级、维度分、综合反馈、演讲表现等不进入项目模型。
+- 结构与边界：`session.id` 是源记录 UUID，`speeches`/`qaRecords`/`aiReviews` 的 `session_id` 是 `session.session_id` 短码，详情路由也用短码；本地验证已确认用 UUID 查详情会 404。列表 `speech_segment_count` 与实际 `speeches` 长度不一致（4 个样本为 45/47/49/33 对 108/111/145/74），转换以详情数组为准。`answer_text` / `answered_at` 可同时为 null，转换要求两者状态一致并只接受 completed；未知角色、depth 非 0/1、坏父链、重复 ID/序号、错误短码等被拒绝。转换输出的 `session_type=presentation`、`status=ready`、严重度 3、意图空、无复习任务/回答外学习记录/模型用量；导入时由 D041 重映射全部 UUID。**D047 是外部评审历史记录的离线导入，不是 D044 的“导入历史”（备份导入批次记录），也不是覆盖/合并式还原；未实现自动登录、自动抓取或定时同步。**
+- 验证：先通过正常登录只读 1 条已完成记录（28 题、14 追问、28 答、108 转写、14 组、6 条 aiReviews）确认字段；转换后在隔离 SQLite 的独立后端（127.0.0.1:8010，`LLM_PROVIDER=mock`）导入 201，并在隔离前端场次详情页查看标题、`ready` 与题目/回答。随后在授权账号范围内追加正常登录、跳过被回收/已占用账号，再取 3 条 completed 样本转换导入；4 条合计 438 条转写、70 组、123 题、110 答、13 未答、0 条未匹配提问/回答转写，23 条 aiReviews 未导入。API 详情与 SQLite 中 4 场均为 `presentation/ready`，标题、`raw_text`、题答集合、组号、追问链与备份一致；`model_usages`、`review_tasks`、`reflections`、`retry_answers`、`review_events` 均为 0；源与副本 ID 不相交。转换器测试 17 项，后端全量 **128 passed, 2 warnings in 38.36s**（文档同步后复跑 **128 passed, 2 warnings in 31.99s**），`ruff check app tests alembic` 通过。开发库 `backend/runtime/dev.db` 的 SHA256 前后均为 `D7846983…A7176BE8`（557,056 字节，mtime 2026-12-23 21:59:09 +08:00），未改；无真实 LLM/ASR、无付费调用。
+- 脱敏与 Git：外部原始详情、转换备份、隔离数据库、登录会话/Cookie、临时脚本与日志都只在 Git 忽略的 `backend/runtime/history-import-private/`。新增 `docs/14-review-history-import.md` 只记录字段名、映射、聚合计数与验证边界，不含账号、密码、会话短码、记录 ID 或原文。测试夹具全部是合成数据。代码、测试和文档本地提交，不 push。
+- 边界：三条追加样本没有做浏览器/E2E，首条页面查看也不代表完整交互；默认严重度/意图不是外部评分。真实记录不得进入公开文档、普通日志或测试夹具。

@@ -55,6 +55,8 @@
 
 - 课程两周 MVP 验收（D046）：按 `docs/13-project-status-and-roadmap.md` 第 7 节九条逐项核对，D020–D045 的功能与 Docker/演示证据全部具备，课程两周 MVP 功能验收通过（9/9）；真实 AI 语义质量、真实物理麦克风、供应商账单/ASR 单价、完整交互 E2E、并发/长跑与迁移失败重试仍明确列为发布加固项，不据 D046 宣称已验证。
 
+- 智能评审历史记录读取与导入（D047）：新增离线转换器 `backend/app/services/review_history_import.py` 与 17 项合成测试，将任课教师授权范围内正常登录读取的外部已完成记录详情转换为现有 `export_version=2` 单场备份，并复用 D041 导入为独立新副本。处理 `session.id` 与 `session_id` 短码差异、列表计数与详情不一致、未回答问题等；`aiReviews` 与源评分不导入；不新增表、迁移、API、依赖或前端，不调用真实 LLM/ASR。4 条隔离库验证合计 438 转写、70 组、123 题、110 答、13 未答、0 未匹配；后端全量 **128 passed, 2 warnings in 38.36s**（文档同步后复跑 **128 passed, 2 warnings in 31.99s**），`ruff check app tests alembic` 通过，未改开发库、未 push。脱敏说明见 `docs/14-review-history-import.md`。
+
 ### Changed
 
 - 以 `E:\软件工程-ai面试` 和当前 `feat/project-scaffold` 分支为准，修正 README、AGENTS、上下文交接和 Git 工作流中的旧路径、Sprint 0 阶段描述与计划目录。
@@ -68,6 +70,7 @@
 - 全库 JSON 备份同样包含原始转写、已软删除场次/子项和学习记录；默认打包全部场次，不包含系统密钥或本机路径，应作为本地私有备份保存在可信位置。
 - 语音反思音频只在转写请求的内存中使用，不写入 `dev.db` 或对象存储；反思表不保存音频引用/Base64。上传大小受 10MB 上限约束，失败响应不包含音频内容。该措施不是对供应商侧日志保留的保证。
 - D035 的前后端构建上下文排除 `.env`、`.env.*`（保留 `.env.example`）、`*.enc` 和 `runtime`；镜像不打包本地密钥或运行数据库。
+- D047 外部智能评审历史导入只在任课教师授权范围内用正常登录读取并跳过被回收账号；外部原始详情、Cookie、备份和隔离库仅存 Git 忽略的 `backend/runtime/history-import-private/`，文档与测试只用字段名、聚合计数和合成夹具。转换与导入不联网、不调用真实 LLM/ASR，不改开发库，不补录 `aiReviews` 或源评分。
 
 ## 版本规划
 

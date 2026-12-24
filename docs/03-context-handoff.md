@@ -1,9 +1,9 @@
 # 上下文与聊天交接
 
-- 更新时间：2026-12-24（D046 课程两周 MVP 九条验收通过；D035 Docker Compose 容器链路已实测、验证并回填；未 push）
+- 更新时间：2026-12-25（D047 智能评审历史记录读取、转换与隔离库导入验证；D046 课程两周 MVP 九条验收仍有效；未 push）
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固及容器链路实测（D035，2026-12-24）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045），完成 D035 Docker Compose 容器链路实测，并于 2026-12-24 按第 7 节九条通过课程两周 MVP 验收（D046）
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固及容器链路实测（D035，2026-12-24）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045），完成 D035 Docker Compose 容器链路实测，并于 2026-12-24 按第 7 节九条通过课程两周 MVP 验收（D046），并于 2026-12-25 完成任课教师授权范围内的智能评审历史记录读取、转换与隔离库导入验证（D047）
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 0. 2026-12-24 课程两周 MVP 验收交接快照（D046）
@@ -536,3 +536,13 @@ node 'node_modules\next\dist\bin\next' start --hostname 127.0.0.1 --port 3000
 - 每完成一个可验证小闭环，更新本文件、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`，并运行相关测试/构建。
 - 关键决策写 `docs/02-decision-log.md`；文档中的路径和阶段必须与当前磁盘、Git、测试一致，旧内容要核实、修正并保留决策来源，不能静默忽略。
 - 新开聊天不要只贴长对话；将工作目录、分支/HEAD、测试结果、未决问题和是否已 push 说明清楚。
+
+## 37. 2026-12-25 智能评审历史记录读取与导入（D047）
+
+- 范围与授权：依据用户说明，在任课教师授权范围内读取“智能评审系统”已有账号的历史记录。先只读 1 条 completed 记录确认结构、转换并在隔离库查看页面，成功后再选 3 条已完成样本（累计 4 条）。只使用正常登录；被回收/已占用账号直接跳过，未使用强制登录，也未绕过验证码或权限。账号、密码、Cookie、原始详情、备份、截图只在 Git 忽略的 `backend/runtime/history-import-private/`；文档与测试没有原始数据。
+- 实现：新增 `backend/app/services/review_history_import.py`（CLI `python -m app.services.review_history_import <detail.json> <backup.json>`）与 `backend/tests/test_review_history_import.py`。输入是外部详情 `data = { session, speeches, aiReviews, qaRecords }`（也接受 `success/data` 包装），只接受 `status=completed`；输出是现有 `SessionBackupImport` 可校验的 `export_version=2` 单场备份，导入走现有 `POST /api/v1/sessions/import-backup`（D041）生成独立新副本。不新增表、迁移、API、依赖或前端，不调用真实 LLM/ASR。
+- 映射要点：`speeches` 按 `segment_order` 变 `transcript_turns` 并重建 `raw_text`；depth 0 根题成组，depth 1 追问用 `root_question_id` 挂根题；题沿用源 qa ID、答案 ID 确定性派生；未回答保留 Question 但不造 Answer。答案 `metadata_json` 保留来源追踪；`aiReviews`、源评分、等级、维度分、综合反馈、演讲表现等不导入。默认 `session_type=presentation`、`status=ready`、`severity=3`、`intent_codes=[]`，无复习任务/学习记录/模型用量。
+- 必须知道的坑：`session.id` 是源记录 UUID，`speeches[].session_id`、`qaRecords[].session_id` 和详情路由用的是 `session.session_id` 短码，二者不能混用（用 UUID 查详情 404）；列表 `speech_segment_count` 与详情实际 `speeches` 数量不一致（4 条分别为 45/47/49/33 对 108/111/145/74），必须以详情数组为准；`answer_text` / `answered_at` 可同时为 null，转换要求二者状态一致。
+- 验证与隔离：隔离库 `backend/runtime/history-import-private/isolated-history-import.db`、独立后端 `127.0.0.1:8010`、`LLM_PROVIDER=mock`；开发库 `backend/runtime/dev.db` 未改（SHA256 仍 `D7846983…A7176BE8`，557,056 字节，mtime 2026-12-23 21:59:09 +08:00）。首条曾用隔离前端查看场次详情页（ready、14 组/28 题/14 追问、题目与回答可见）；追加 3 条只做隔离 HTTP/数据库校验，未做新增前端或浏览器 E2E。4 条合计：438 转写、70 组、123 题、110 答、13 未答、0 未匹配转写；4 场均 `presentation/ready`，源与副本 ID 不相交，`model_usages`、`review_tasks`、`reflections`、`retry_answers`、`review_events` 均为 0；23 条 `aiReviews` 未导入。转换器测试 17 项；后端全量 **128 passed, 2 warnings in 38.36s**（文档同步后复跑 **128 passed, 2 warnings in 31.99s**），`ruff check app tests alembic` 通过。
+- 文件与收尾：脱敏映射与字段说明见 `docs/14-review-history-import.md`，决策见 `docs/02-decision-log.md` D047。私有临时服务/日志和 `.dsh-acl-recovery/` 不属于提交；验证后停止本轮 8010 服务。临时脚本和隔离库继续留在 ignored 私有目录；**下一步如需导入开发库，必须得到用户明确指示并先备份**。本轮代码、测试和文档本地提交，不 push。
+- 参考：隔离验证一次性的 `verify_sample_imports.py` / `verify_isolated_state.py` 在私有目录，非提交物；后续复核用上面的测试、CLI 与私有隔离库即可。
