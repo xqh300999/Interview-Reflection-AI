@@ -588,3 +588,14 @@
 - 前端：首页“数据备份”区域增加“导入单场 JSON 备份”文件选择与说明；选中文件后只在浏览器解析 JSON 并向 API 提交，成功后显示新场次链接并刷新首页，失败显示后端错误；不上传或保存原始备份文件，不新增多文件批量导入。
 - 不纳入本轮：全库批量导入、覆盖式还原、备份文件加密、撤销导入、修复旧版本备份、对象存储音频文件恢复。
 - 验证（2026-12-24，已回填）：新增 `backend/tests/test_session_backup_import_api.py` 2 项，覆盖完整副本导入与原场次保留、未知字段、重复编号/ID、悬空或成环父链、已软删场次等非法输入（422，不写入）。后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **103 passed, 3 warnings in 22.05s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。隔离 SQLite 副本导入前后为 2→3 场次，副本再导出仍为 `export_version=2`、20 组且结构一致；headless Edge/CDP 文件选择提交后出现成功提示与新场次链接，整页刷新后仍在且文件输入重置。未改 `backend/runtime/dev.db`，未调用真实 LLM/ASR，未读取私有样本，未 push。功能提交 `a1b80c7`。
+
+## D042：问题卡问题类型人工纠错
+
+- 日期：2026-12-24
+- 状态：接受
+- 问题：`docs/07` 的 FR-04 要求用户可以人工修改分类；问题卡已可编辑文本、回答、考察方向和严重度，但 `question_type` 仍只能来自导入/提取结果，用户的显式分类无法纠正。问题类型也影响复习队列的类型筛选。
+- 决策：扩展现有 `PATCH /api/v1/question-groups/{group_id}`，在问题卡更新项增加可选的 `question_type`，只接受 `main`、`follow_up`、`clarification` 三个值；仅当类型真实变化时更新字段、`updated_at` 并置 `is_user_edited=True`。不新增表、迁移或外部依赖，不改变问题父链、`depth`、问题序号、问题文本或原始转写；用户只能改“这张卡是什么类型”，不能通过它移动层级。
+- API：`QuestionCardUpdate` 增加 `question_type?: main|follow_up|clarification`；`QuestionGroupUpdateRequest` 的“至少一个字段”和逐题“至少一个字段”校验均纳入类型。未知类型、空白值或非法未知字段仍返回 422；不存在的组/问题 404；并发或跨组引用沿用现有 409/原子回滚语义。`GET /api/v1/review-tasks` 的 `question_type` 筛选同步接受 `clarification`。
+- 前端：问题卡编辑区每条问题增加类型下拉框（主问题 / 追问 / 澄清），类型作为草稿和差异 payload 的一部分；只有真实改变才启用保存并在成功后显示现有“已人工修改”标记。复习队列的类型筛选与问题类型标签同步支持 `clarification`；“主问题/追问”按层级显示的结构标签保持不变。
+- 不纳入本轮：缺口（gap）编辑、掌握状态独立字段、备注字段、批量重分类、修改父子关系或调整深度、AI 自动重分类。
+- 验证（2026-12-24，已回填）：新增 `backend/tests/test_question_groups_api.py::test_patch_question_type_and_review_filter` 并扩充非法类型覆盖（问题卡 API 测试共 10 项）；后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **104 passed, 3 warnings in 22.82s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。隔离 SQLite 副本上用 headless Edge/CDP 实际点击将问题类型由 `main` 改为 `clarification`，保存后页面显示“类型：澄清”和“已人工修改”，GET 与整页刷新一致，`question_text`、`depth` 未变；`/review` 的类型筛选出现“澄清”，过滤后只有 1 条澄清任务。未新增表、字段或迁移，开发库未改动；未调用真实 LLM/ASR，未读取私有样本，未 push。功能提交 `78018e2`。

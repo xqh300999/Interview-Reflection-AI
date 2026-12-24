@@ -296,7 +296,8 @@ queued
       "question_text": "修改后的问题文本",
       "answer_text": "修改后的回答文本",
       "intent_codes": ["evidence", "ownership"],
-      "severity": 4
+      "severity": 4,
+      "question_type": "clarification"
     }
   ]
 }
@@ -308,10 +309,11 @@ queued
 - 没有识别到回答的问题可以在编辑时补录回答，此时 `Answer.source_turn_no` 为空，保留“非转写来源”的语义。
 - `intent_codes` 可省略表示不修改；提供时必须是非空、去重且全部来自现有 7 个允许值的数组，空白或未知代码返回 422。服务端按固定代码顺序保存。
 - `severity` 可省略表示不修改；提供时必须为 1–5 的整数。
+- `question_type` 可省略表示不修改；提供时必须为 `main`、`follow_up` 或 `clarification` 之一，未知值、空白值和非法类型返回 422（D042）。
 - 每个 `questions` 元素必须同时属于路径中的问题组；重复问题 id、空更新和非法文本返回 422；问题组或问题不存在返回 404。失败时整组不落库。
-- 响应返回更新后的问题组树。已实现的字段包括问题组、问题和回答各自的 `is_user_edited` 与 `updated_at`；D038 起还可选择修改每道题的 `intent_codes` 与 `severity`。只有提交值与原值真实不同才写库并置人工修改标记，保存相同值不会改变标记和时间；原值保存或无有效变化时不提升问题组的 `updated_at`。
+- 响应返回更新后的问题组树。已实现的字段包括问题组、问题和回答各自的 `is_user_edited` 与 `updated_at`；D038 起还可选择修改每道题的 `intent_codes` 与 `severity`，D042 起还可选择修改 `question_type`。只有提交值与原值真实不同才写库并置人工修改标记，保存相同值不会改变标记和时间；原值保存或无有效变化时不提升问题组的 `updated_at`。
 
-当前服务端会保留 `DefenseSession.raw_text` 和 `TranscriptTurn` 原始内容，编辑不会改写原始转写。D038 的考察方向/严重度纠错不修改 `question_type`、追问层级、复习状态或组级“优先级”。整组删除/恢复见第 4.11.1 节，单题级删除/恢复见第 4.11.2 节；暂未实现编辑历史、问题类型/追问结构、缺口标签、掌握状态和用户备注编辑。
+当前服务端会保留 `DefenseSession.raw_text` 和 `TranscriptTurn` 原始内容，编辑不会改写原始转写。D038/D042 的纠错不修改父子关系、`depth`、问题序号或组级“优先级”；D042 只修改问题自身的类型字段，不移动问题层级。整组删除/恢复见第 4.11.1 节，单题级删除/恢复见第 4.11.2 节；暂未实现编辑历史、追问结构调整、缺口标签、掌握状态和用户备注编辑。
 
 ### 4.11.1 问题组软删除与恢复（MVP 已实现）
 
@@ -402,7 +404,7 @@ queued
 `GET /api/v1/review-tasks`
 
 - 只返回活动问题组、活动问题下的任务，每项直接带 `question`、`group`、`session` 摘要（不含回答正文或原始转写）。
-- 查询参数：`status`（`pending`、`completed`、`skipped`）、`question_type`（`main`、`follow_up`）、`min_severity`（1–5）；可组合使用，非法值返回 422。
+- 查询参数：`status`（`pending`、`completed`、`skipped`）、`question_type`（`main`、`follow_up`、`clarification`；D042 起含澄清）、`min_severity`（1–5）；可组合使用，非法值返回 422。
 - 排序为问题严重度降序，其次 `due_at`、`created_at`、任务 `id` 升序。
 
 `POST /api/v1/questions/{question_id}/review`
@@ -572,6 +574,12 @@ queued
 - 保留原场次文本、分类、严重度、人工编辑标记、软删除标记、时间戳、预算阈值、反思、复习事件、重答与模型用量历史；`exported_at` 不入库。恢复的 `ModelUsage` 只作为副本的历史用量，不触发新 LLM/ASR 调用，仍参与 D031/D039 的预算口径。
 - 前端首页“数据备份”卡提供单文件 `.json` 选择器；浏览器本地读取并提交，成功显示“导入成功”与新场次链接并刷新首页，失败显示后端错误。只允许单场导入，不做全库批量导入或覆盖还原。
 - 验证：新增 `backend/tests/test_session_backup_import_api.py` 2 项；隔离 SQLite HTTP（2→3 场次，副本导出为 `export_version=2`、20 组且结构一致）和 headless Edge/CDP 文件选择验证通过；后端全量 **103 passed, 3 warnings in 22.05s**，`ruff`、前端 ESLint/build 通过。功能提交 `a1b80c7`。
+
+### 4.21 问题卡问题类型人工纠错（D042）
+
+D042 在既有 `PATCH /api/v1/question-groups/{group_id}` 的问题卡更新项新增可选 `question_type`：`main`、`follow_up`、`clarification`。只修改该题的类型占位，不改变 `parent_question_id`、`depth`、问题序号或原文；未知、空白和非法类型返回 422。类型真实变化时更新 `updated_at` 并置 `is_user_edited=True`，相同值不重复标记。`GET /api/v1/review-tasks` 的 `question_type` 筛选同步支持 `clarification`，前端问题卡和 `/review` 拉取参数、类型标签、下拉框同步更新。
+
+验证：新增问题类型 PATCH 与复习筛选测试，问题卡 API 共 10 项通过；后端全量 **104 passed, 3 warnings in 22.82s**，`ruff`、前端 ESLint/build 通过；隔离 SQLite 上以 headless Edge/CDP 实际点击保存，API 与整页刷新一致，`/review` 类型筛选只显示澄清任务。无表、字段、迁移或接口路径变化；`backend/runtime/dev.db` 未改，未调用真实 LLM/ASR，未读取私有样本。功能提交 `78018e2`。
 
 ## 5. AI 调用流程与预算
 

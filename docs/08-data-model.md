@@ -167,7 +167,7 @@ erDiagram
 | question_type | varchar(50) | main、follow_up、clarification |
 | intent_codes | json | 考察方向代码数组，当前允许 7 个代码；D038 起可在问题卡编辑 |
 | severity | smallint | 问题严重度 1–5；D038 起可在问题卡编辑 |
-| is_user_edited | boolean | 问题文本、考察方向或严重度是否经过人工修改 |
+| is_user_edited | boolean | 问题文本、问题类型、考察方向或严重度是否经过人工修改 |
 | extraction_confidence | numeric(4,3) | 提取置信度 |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
@@ -175,7 +175,7 @@ erDiagram
 
 `deleted_at` 只隐藏单题，不删除问题、回答或原始转写，也不改人工编辑标记。删除必须从没有活动追问的叶子开始；仍有活动子题时返回 409。恢复要求有父题的节点先有活动父题；删除或恢复一个节点都只更新该题和问题组的 `updated_at`，重复操作不再次更新时间。允许一个问题组的活动题列表为空，不自动软删该组。该列不是操作者审计或版本历史。
 
-D038 起，`intent_codes` 与 `severity` 可通过现有问题组 PATCH 人工纠错：方向数组必须非空、去重且来自 7 个允许代码，严重度为 1–5 整数；仅真实变化写库并置题目的 `is_user_edited`。`question_type`、父子层级和原始转写不随该接口改写。
+D038 起，`intent_codes` 与 `severity` 可通过现有问题组 PATCH 人工纠错：方向数组必须非空、去重且来自 7 个允许代码，严重度为 1–5 整数；仅真实变化写库并置题目的 `is_user_edited`。D042 起，同一 PATCH 还可把 `question_type` 设为 `main`、`follow_up` 或 `clarification`，未知值或空白值返回 422，仅真实变化时置 `is_user_edited` 并更新时间。父子层级、`depth`、问题序号和原始转写仍不随该接口改写。
 
 索引：
 
@@ -517,6 +517,7 @@ pending
 - D040 的整场永久擦除删除原始文本、转写、问题卡、反思、复习任务/事件、重答与录音引用；关联 `ModelUsage` 不删除，只将 `session_id` 置空并清空错误文案，保留全库费用口径；不提供自动保留期、批量擦除或全库批量导入，单场备份导入见 D041。
 - 导出时提供 Markdown 和 JSON。D024 的 Markdown 只包含当前活动问题卡，JSON 是单场完整备份，包含原始 `raw_text`、组织化转写、软删除组/题及 `deleted_at`、回答、复习任务、重答与自评、Mock 调用统计；JSON 顶层为 `export_version`、`exported_at`、`includes_deleted`、`session`、`transcript_turns`、`question_groups`、`model_usages`，不新增表和字段。D037 起单场和全库 `export_version` 均为 2：每道题新增 `reflection`（对象或 `null`）与按 `reviewed_at`/`id` 升序的 `review_events`，并保留软删除问题中的反思与历史。D028 的全库 JSON 顶层为 `export_version`、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`；每个 `sessions` 项复用上述 `session`/`transcript_turns`/`question_groups`/`model_usages` 四字段，同样不新增表和字段。
 - D041 的单场 JSON 备份导入（`POST /api/v1/sessions/import-backup`）只接受 `export_version=2` 的单场完整导出并创建独立新副本；全库 `sessions` 格式与 `export_version=1` 返回 422。新副本逐层生成新 UUID 并重映射所有父引用，保留原时间戳、人工修订标记、软删标记、预算和复习/重答/反思历史，`exported_at` 不入库；`ModelUsage` 也新建记录，使历史费用随副本进入 D031/D039 口径。导入模型开启 `extra="forbid"`，并校验同场归属、题组编号/转写序号/问题 ID 唯一性及问题父链无悬空或成环；无新表、字段或迁移。
+- D042 复用既有 `Question.question_type` 字符串列，只允许 `main`、`follow_up`、`clarification`；人工纠错不改变父子关系或 `depth`，不新增表、字段或迁移。`is_user_edited` 也会因只修改问题类型而置真。
 - 公开演示数据必须人工替换为模拟项目。
 - `ModelUsage` 不应保存完整输入文本，只保存统计和任务类型。
 - AI 输出不得覆盖用户手工修改而不留痕迹。
