@@ -1,9 +1,9 @@
 # 上下文与聊天交接
 
-- 更新时间：2026-12-25（D047 智能评审历史记录读取、转换与隔离库导入验证；D046 课程两周 MVP 九条验收仍有效；未 push）
+- 更新时间：2026-12-25（D048 可重复核心链路浏览器 E2E；D047 智能评审历史记录读取、转换与隔离库导入验证；D046 课程两周 MVP 九条验收仍有效；未 push）
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固及容器链路实测（D035，2026-12-24）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045），完成 D035 Docker Compose 容器链路实测，并于 2026-12-24 按第 7 节九条通过课程两周 MVP 验收（D046），并于 2026-12-25 完成任课教师授权范围内的智能评审历史记录读取、转换与隔离库导入验证（D047）
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固及容器链路实测（D035，2026-12-24）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045），完成 D035 Docker Compose 容器链路实测，并于 2026-12-24 按第 7 节九条通过课程两周 MVP 验收（D046），并于 2026-12-25 完成任课教师授权范围内的智能评审历史记录读取、转换与隔离库导入验证（D047），并提供可重复运行的核心链路浏览器 E2E（D048）
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 0. 2026-12-24 课程两周 MVP 验收交接快照（D046）
@@ -70,6 +70,7 @@ node node_modules\next\dist\bin\next build
 ### 0.5 仍未完成/未充分验证
 
 - 发布加固项（不是课程 MVP 验收的 blocker）：D046 已按 `docs/13-project-status-and-roadmap.md` 第 7 节九条验收通过并确认 D045 视频/D035 容器链路；仍未有真实语义质量/通用 AI 对照、真实物理麦克风录音质量、供应商账单对账和真实 ASR 单价验证。D035 只做单次容器链路冒烟，并发、长时间运行和迁移失败重试未验证；演示视频是合成数据、本地 Mock 和预置状态的讲解式成片，不能替代真实语义、真实录音或完整交互 E2E。上述项目仍按 `docs/13-project-status-and-roadmap.md` 第 3、4、7 节和 D046 记录，不应报成已验证。
+- E2E 进展：D048 已把新建导入、问题卡编辑、复习标记、重答/三维对比、单题和场次删除/恢复串成一条可重复运行的浏览器链路（10/10 通过），但不覆盖录音、文件上传/下载、全库导入等全部流程，也不替代真实语义、真实麦克风或并发验证。
 - 数据能力：D044 已实现全库 JSON 导入为独立新副本；保留期、覆盖/合并式还原和导入历史仍未实现。问题卡仍缺缺口、掌握状态、备注和编辑历史；复习仍缺自适应间隔和更深弱项诊断；重答仍缺自动语义对比和语音重答（`docs/13-project-status-and-roadmap.md` 第 4、6 节）。
 - 基础设施注意：当前 `dev.db` 仍停在 `f7dc23021300`，head 是 `2f8937f32558`，后续如要写库需要先备份再决定升级；不要直接用迁移后的临时库覆盖开发库。Windows 主机仍没有 Docker；WSL2 Ubuntu 26.04.1 LTS 已安装 Docker Engine 29.1.3 与 Compose 2.40.3+ds1 并完成一次三容器链路实测（第 33 节）。并发、长时间运行和迁移失败重试未验证。
 
@@ -78,6 +79,7 @@ node node_modules\next\dist\bin\next build
 - 路线图与决策：`docs/13-project-status-and-roadmap.md`（状态权威）、`docs/02-decision-log.md`（D015–D045 的取舍与验证）、本文件、`README.md`、`CHANGELOG.md`、`AGENTS.md`。
 - 后端：`backend/app/main.py`、`backend/app/api/router.py`、`backend/app/api/routes/`、`backend/app/models/session.py`、`backend/app/schemas/`、`backend/app/services/`、`backend/app/providers/`；数据库与迁移在 `backend/runtime/dev.db`、`backend/alembic.ini`、`backend/alembic/versions/`；测试在 `backend/tests/`。
 - 前端：`frontend/src/app/page.tsx`、`frontend/src/app/sessions/[id]/page.tsx`、`frontend/src/app/review/page.tsx`、`frontend/src/app/review/[questionId]/page.tsx`、`frontend/src/components/`、`frontend/src/lib/api.ts`。D044 的文件入口是 `frontend/src/components/library-backup-import.tsx`，接口封装在 `frontend/src/lib/api.ts`。
+- E2E：`e2e/run.mjs`、`e2e/lib/cdp.mjs`、`e2e/lib/process.mjs`、`e2e/README.md`；从仓库根目录运行 `node e2e\run.mjs`，使用隔离 SQLite、动态端口和本地 headless Edge，不依赖 Playwright/Puppeteer。产物只在 `backend/runtime/e2e-runs/`。
 - 演示素材：`assets/demo/d045-mvp-demo.mp4`、`assets/demo/d045-mvp-cover.png`、`assets/demo/d045-demo-storyboard.json`、`assets/demo/README.md`。隔离库、11 张预渲染截图、逐句语音、抽帧、渲染/编码脚本和原始 storyboard 位于已忽略的 `backend/runtime/`（D045 素材），可复现但不得提交。
 - 部署：`infra/docker-compose.yml`、`backend/Dockerfile`、`backend/docker-entrypoint.sh`、`frontend/Dockerfile`；本地密钥仅在未提交的 `backend/.env`，不得打印、复制或提交。
 - 本地运行和测试命令见本文第 34 节，Docker 容器验证记录见第 33 节；隔离 E2E 脚本、D045 视频制作中间产物、截图和数据库副本位于已忽略的 `backend/runtime/`，不得提交。开发库是本地数据，不是 Git 交付物。
@@ -521,6 +523,14 @@ node 'node_modules\next\dist\bin\next' start --hostname 127.0.0.1 --port 3000
 
 本地地址：Web `http://127.0.0.1:3000`、API `http://127.0.0.1:8000`、API 文档 `http://127.0.0.1:8000/docs`。接口基础路径为 `/api/v1`；健康检查为 `GET /api/v1/health`（不带前缀的 `/health` 不是当前路由）。
 
+E2E（仓库根目录 `E:\软件工程-ai面试`）：
+
+```powershell
+node e2e\run.mjs
+```
+
+它需要 `backend/.venv`、`frontend/node_modules` 和本机 Edge；可设置 `E2E_PYTHON`、`E2E_BROWSER_PATH`。每次运行使用独立 SQLite 与动态端口，不修改开发库；详细说明见 `e2e/README.md`。
+
 验证写入功能时优先复制 `backend/runtime/dev.db` 到临时文件并给新进程设置独立的 `DATABASE_URL`，不要用临时验收请求污染开发库；验收结束删除自己创建的副本。不要删除、覆盖或重置现有 `dev.db`。
 
 ## 35. 下一步与需要决策的点
@@ -530,6 +540,7 @@ node 'node_modules\next\dist\bin\next' start --hostname 127.0.0.1 --port 3000
 3. 用户已确认百炼 LLM、模型、单价与本地密钥，并允许安装 Docker 或使用其他部署验证方案；ASR 模型 `Qwen3-ASR-Flash` 与 `AUDIO_RETENTION=转写后删除` 已在 D030 落地为请求内存转写、不保存音频。`MAX_MODEL_CALLS_PER_SESSION=5`、`MAX_MODEL_COST_PER_SESSION=1`、`TOTAL_DEMO_BUDGET=20` 已由 D031 实现为调用前保护；不要写成仍未生效。
 4. 交互式浏览器点击 E2E 目前覆盖 D033 录音路径（headless Edge、fake media device、隔离库）、D034 复习历史、D038 问题卡考察方向/严重度纠错、D040 已软删除场次永久擦除、D041 单场 JSON 备份导入、D042 问题类型纠错、D043 复习重点聚合和 D044 全库 JSON 备份导入（后六者用 headless Edge 与隔离库）：D033 的开始、暂停、继续、重录、停止转写、权限拒绝均有断言；D034 验证标记已掌握后历史同页自动出现且未整页刷新；D038 实际点击保存并整页刷新，断言考察方向、严重度与人工修改标记；D040 实际展开确认区、验证错标题时确认禁用、原标题提交后行消失且 GET/restore 404、刷新后不出现；D041 实际通过文件选择提交 JSON，断言成功提示、新场次链接、刷新后仍在和表单重置；D042 实际把问题类型改为主问题外的澄清，断言保存后刷新、人工标记、文本与 depth 保留，以及复习类型筛选只显示澄清任务；D043 实际点击第一道待复习题的“标记已掌握”，断言复习重点在同页从 79 个未掌握更新为 78、高严重度从 55 更新为 54，整页刷新后仍一致，非法 `limit=0/21` 返回 422；D044 实际通过全库文件选择导入 2 场（1 活跃、1 已删），断言成功数量文案、首页活跃/已删/复习数字与模型总览刷新、整页刷新后仍在、源/副本 UUID 全部不相交、旧场不变和文件输入重置。D026、D027 与 D039 只做了 headless Edge DOM 渲染断言，D028 只做 HTTP 和首页 HTML 检查，D029、D030 只做测试和隔离库 HTTP；D045 只做截图/成片检查与解码验证，不是交互式 E2E；不能把局部 E2E 写成全部流程已验证。
 5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节：D046 已于 2026-12-24 按九条核对通过课程两周 MVP 功能验收（D045 视频、D035 容器链路、D025 自动评估及其他实现证据均在其中）；真实语义质量对照、真实物理麦克风录音质量评估、供应商账单、全流程 E2E 与并发等仍是发布加固项，不能视为已验证。本次通过不等于生产发布验收。
+6. D048 的核心链路 E2E 由仓库根目录的 `node e2e\run.mjs` 运行，覆盖 10 个步骤并通过；仍不覆盖录音、文件上传/下载、全库导入等全部流程。
 
 ## 36. 交接规则
 
@@ -545,4 +556,12 @@ node 'node_modules\next\dist\bin\next' start --hostname 127.0.0.1 --port 3000
 - 必须知道的坑：`session.id` 是源记录 UUID，`speeches[].session_id`、`qaRecords[].session_id` 和详情路由用的是 `session.session_id` 短码，二者不能混用（用 UUID 查详情 404）；列表 `speech_segment_count` 与详情实际 `speeches` 数量不一致（4 条分别为 45/47/49/33 对 108/111/145/74），必须以详情数组为准；`answer_text` / `answered_at` 可同时为 null，转换要求二者状态一致。
 - 验证与隔离：隔离库 `backend/runtime/history-import-private/isolated-history-import.db`、独立后端 `127.0.0.1:8010`、`LLM_PROVIDER=mock`；开发库 `backend/runtime/dev.db` 未改（SHA256 仍 `D7846983…A7176BE8`，557,056 字节，mtime 2026-12-23 21:59:09 +08:00）。首条曾用隔离前端查看场次详情页（ready、14 组/28 题/14 追问、题目与回答可见）；追加 3 条只做隔离 HTTP/数据库校验，未做新增前端或浏览器 E2E。4 条合计：438 转写、70 组、123 题、110 答、13 未答、0 未匹配转写；4 场均 `presentation/ready`，源与副本 ID 不相交，`model_usages`、`review_tasks`、`reflections`、`retry_answers`、`review_events` 均为 0；23 条 `aiReviews` 未导入。转换器测试 17 项；后端全量 **128 passed, 2 warnings in 38.36s**（文档同步后复跑 **128 passed, 2 warnings in 31.99s**），`ruff check app tests alembic` 通过。
 - 文件与收尾：脱敏映射与字段说明见 `docs/14-review-history-import.md`，决策见 `docs/02-decision-log.md` D047。私有临时服务/日志和 `.dsh-acl-recovery/` 不属于提交；验证后停止本轮 8010 服务。临时脚本和隔离库继续留在 ignored 私有目录；**下一步如需导入开发库，必须得到用户明确指示并先备份**。本轮代码、测试和文档本地提交，不 push。
+
+## 38. 2026-12-25 可重复核心链路浏览器 E2E（D048）
+
+- 目标：把此前分散的 headless Edge/CDP 验收整合为一条从零开始的浏览器链路，验证问题卡编辑、复习、重答、删除和恢复在页面与 API 两侧一致。不新增产品 API、表、迁移或依赖。
+- 套件：`e2e/run.mjs` 使用纯 Node（`child_process`、`fetch`、CDP WebSocket），辅助模块 `e2e/lib/cdp.mjs`、`e2e/lib/process.mjs`，说明见 `e2e/README.md`。每次运行在 Git 忽略的 `backend/runtime/e2e-runs/<时间戳-进程号>/` 创建隔离 SQLite，执行 Alembic 迁移到 head，`LLM_PROVIDER=mock`，动态分配 FastAPI/Next/Edge 端口，不读取开发库、私有样本或真实付费接口。
+- 10 个步骤：首页数据备份区 → 新建复盘表单导入合成问答 → API 读取 IDs → 页面编辑问题组标题/问题文本/回答/类型/意图/严重度 → 刷新保留 → 复习中心筛选并标记已掌握 → 保存第 1 次重答和三维度对比并刷新 → 删除单题并恢复 → 删除场次并在首页已删列表确认 → 恢复场次并确认详情。
+- 验证：`node e2e\run.mjs` 10/10 通过；成功产物包含 `01-session-imported.png` 至 `05-session-deleted.png`；失败时保存截图、`failure.txt` 和服务日志，`finally` 停止本轮子进程。没有修改生产代码、开发库或现有测试。最终复跑后端全量 **128 passed, 2 warnings in 27.35s**，`ruff check app tests alembic` 通过；前端 ESLint 无输出、`next build` 成功（Next.js 16.4.6，7 页）。
+- 坑与边界：Next dev 首屏 hydration 期间输入可能被覆盖，创建页输入前要等待页面可交互；注释/等待文本必须用实际文案（`已记录对比`、`删除整场复盘？`）；`GET /sessions?include_deleted=true` 用于确认已删场次，`get_session` 始终排除软删场次；恢复后应轮询业务 API 而不是等通用按钮。该套件只覆盖核心链路，不是全部流程 E2E，发布加固边界不变。
 - 参考：隔离验证一次性的 `verify_sample_imports.py` / `verify_isolated_state.py` 在私有目录，非提交物；后续复核用上面的测试、CLI 与私有隔离库即可。

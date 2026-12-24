@@ -1,7 +1,7 @@
 # 软件工程 AI 面试复盘助手
 
 > 暂定产品名：答辩错题本
-> 当前阶段：Sprint 1 收尾，课程两周 MVP 已按九条验收标准通过（D046）；2026-12-25 完成智能评审历史记录读取、转换与隔离库导入验证（D047）
+> 当前阶段：Sprint 1 收尾，课程两周 MVP 已按九条验收标准通过（D046）；2026-12-25 完成智能评审历史记录读取、转换与隔离库导入验证（D047），并提供可重复运行的核心链路浏览器 E2E（D048）
 > 当前工作区：`E:\软件工程-ai面试`
 > 执行方式：单人开发、两周 MVP
 
@@ -145,6 +145,7 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 - 课程两周 MVP 演示视频（D045）：[3 分 55 秒、1080p、13 分镜的讲解式成片](assets/demo/d045-mvp-demo.mp4)及封面、旁白稿、素材说明已交付；覆盖首页、文字导入、场次、反思、重答与自评、复习、备份和软删等 11 个隔离实例页面状态，使用本轮合成样本、本地 Mock 和隔离 SQLite，不读取私有样本、不调用真实付费服务、不修改 `dev.db`。
 - 课程两周 MVP 验收（D046）：2026-12-24 按 `docs/13-project-status-and-roadmap.md` 第 7 节九条逐项核对，文字导入、问题组/追问、问题卡编辑、语音反思、重答与自评、复习、调用与估算成本、Docker 启动、自动评估/演示视频均有可复现证据（9/9），课程 MVP 功能验收通过；真实语义质量、真实物理麦克风、供应商账单、全流程 E2E 和并发等仍是发布加固项，不是本次 blocker。
 - 智能评审历史记录导入（D047）：在任课教师授权范围内，通过正常登录读取已完成的“智能评审系统”历史记录，用离线转换器 `backend/app/services/review_history_import.py` 生成现有 `export_version=2` 单场备份，再经 D041 接口导入为隔离 SQLite 中的独立新副本；不新增表、迁移、API、依赖或前端，不调用真实 LLM/ASR、不改开发库。字段映射、4 条脱敏样本的聚合计数与边界见 [D047 脱敏说明](docs/14-review-history-import.md)。
+- 可重复核心链路浏览器 E2E（D048）：`e2e/run.mjs` 用纯 Node 启动隔离 SQLite、临时 API/Web 和 headless Edge/CDP，以本地 Mock 串起新建复盘导入、问题卡编辑、复习标记、重答与三维对比、单题/场次删除与恢复共 10 步；不新增产品接口、迁移或依赖，不读取私有样本、不调用真实 LLM/ASR、不改 `dev.db`。10/10 通过，运行方式与覆盖边界见 [`e2e/README.md`](e2e/README.md)。
 
 ## 演示视频
 
@@ -245,6 +246,10 @@ npm run dev
 ```
 
 该命令运行固定的 3 样本离线提取回归，全部通过时退出码为 0；它只是 Mock 规则的回归基线，不是对真实模型或真实答辩质量的评测。只有有意更新期望或规则时才使用 `--write-baseline`，并审查生成的 `backend/evaluation/extraction_baseline.json`。
+
+### 核心链路浏览器 E2E（D048）
+
+在项目根目录运行 `node e2e\run.mjs`。需要 `backend/.venv`、`frontend/node_modules` 和已安装的 Microsoft Edge；脚本自行启动并在结束时停止服务，每次在 Git 忽略的 `backend/runtime/e2e-runs/` 创建隔离 SQLite、执行迁移，使用 Mock 与动态端口。可通过 `E2E_PYTHON`、`E2E_BROWSER_PATH` 覆盖解释器和浏览器路径；成功时保留 5 张关键截图，失败时保留错误、页面截图及前后端日志。它覆盖核心 10 步，不覆盖浏览器录音、文件上传/下载、真实 AI/ASR 或并发。详见 [`e2e/README.md`](e2e/README.md)。
 
 项目完成度和剩余工作见：
 

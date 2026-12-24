@@ -665,3 +665,14 @@
 - 验证：先通过正常登录只读 1 条已完成记录（28 题、14 追问、28 答、108 转写、14 组、6 条 aiReviews）确认字段；转换后在隔离 SQLite 的独立后端（127.0.0.1:8010，`LLM_PROVIDER=mock`）导入 201，并在隔离前端场次详情页查看标题、`ready` 与题目/回答。随后在授权账号范围内追加正常登录、跳过被回收/已占用账号，再取 3 条 completed 样本转换导入；4 条合计 438 条转写、70 组、123 题、110 答、13 未答、0 条未匹配提问/回答转写，23 条 aiReviews 未导入。API 详情与 SQLite 中 4 场均为 `presentation/ready`，标题、`raw_text`、题答集合、组号、追问链与备份一致；`model_usages`、`review_tasks`、`reflections`、`retry_answers`、`review_events` 均为 0；源与副本 ID 不相交。转换器测试 17 项，后端全量 **128 passed, 2 warnings in 38.36s**（文档同步后复跑 **128 passed, 2 warnings in 31.99s**），`ruff check app tests alembic` 通过。开发库 `backend/runtime/dev.db` 的 SHA256 前后均为 `D7846983…A7176BE8`（557,056 字节，mtime 2026-12-23 21:59:09 +08:00），未改；无真实 LLM/ASR、无付费调用。
 - 脱敏与 Git：外部原始详情、转换备份、隔离数据库、登录会话/Cookie、临时脚本与日志都只在 Git 忽略的 `backend/runtime/history-import-private/`。新增 `docs/14-review-history-import.md` 只记录字段名、映射、聚合计数与验证边界，不含账号、密码、会话短码、记录 ID 或原文。测试夹具全部是合成数据。代码、测试和文档本地提交，不 push。
 - 边界：三条追加样本没有做浏览器/E2E，首条页面查看也不代表完整交互；默认严重度/意图不是外部评分。真实记录不得进入公开文档、普通日志或测试夹具。
+
+## D048：提供可重复运行的核心链路浏览器 E2E
+
+- 日期：2026-12-25
+- 状态：接受
+- 问题：D046 的九条课程 MVP 验收成立，但此前的 headless Edge/CDP 验证分散在一次性脚本和临时库中，没有一条从新建复盘到编辑、复习、重答、删除/恢复的单一可重复入口；同时已有证据不足以表达“全部流程的交互式浏览器 E2E”。需要在不新增产品依赖、不调用真实 AI、不触碰开发库的前提下，把核心链路做成可重复运行、失败可诊断的自动化回归。
+- 决策：不新增产品表、迁移、API 或运行时依赖；在仓库根目录新增独立的 Node E2E 套件 `e2e/run.mjs`（辅助模块 `e2e/lib/cdp.mjs`、`e2e/lib/process.mjs`，运行说明 `e2e/README.md`）。它直接启动并驱动本机 headless Edge 的 CDP，不引入 Playwright/Puppeteer，不执行 npm install。每次运行在 `backend/runtime/e2e-runs/<UTC 时间戳-进程号>/` 创建隔离 SQLite，执行 `alembic upgrade head`、启用 `LLM_PROVIDER=mock`，为 FastAPI、Next dev server 与 Edge CDP 分配空闲端口，不读写 `backend/runtime/dev.db`、不读取私有样本、不调用真实 LLM/ASR、不 push。
+- 流程与断言：`node e2e\run.mjs` 以页面点击/输入与业务 API 双重校验执行 10 个步骤：01 首页数据备份区；02 通过“新建复盘”表单导入合成问答；03 读取新建场次与问题 ID；04 页面编辑组名、问题/回答文本、问题类型、意图和严重度；05 整页刷新后确认编辑保留；06 在复习中心按澄清类型筛选、自评 5 分并标记已掌握；07 保存第 1 次重答与三维度对比，刷新后确认“已记录对比”；08 删除单题并从已删除区恢复；09 删除场次并在首页已删除列表确认；10 恢复场次并确认详情可访问。验收以真实页面状态和 API 持久化结果为准；等待使用可访问名称、角色与业务 API 轮询，不靠通用按钮提前继续。
+- 失败与收尾：运行目录保留 API/Web 日志、Edge profile、失败截图和 `failure.txt`；成功保留关键步骤截图，供文档或人工复核。`finally` 会终止本进程启动的 Next/uvicorn/Edge 子进程并释放端口，既有开发服务和开发库不受影响。运行产物位于已忽略的 `backend/runtime/e2e-runs/`，不得把本机路径或账号信息写入仓库。
+- 验证：工作区 `node e2e\run.mjs` 10/10 通过，步骤截图位于该次 run 的 `artifacts/`；`node --check e2e\run.mjs` 与辅助模块通过。最终复跑后端全量 **128 passed, 2 warnings in 27.35s**，`ruff check app tests alembic` 通过；前端 ESLint 无输出、`next build` 成功（Next.js 16.4.6，7 页）。该套件只覆盖上述核心链路，不等于全部页面/全部功能 E2E；浏览器录音、文件上传/下载、全库导入、真实 LLM/ASR、真实物理麦克风、并发和长时间运行仍未纳入，D046 的发布加固边界不变。
+- 文档与边界：新增 `e2e/README.md` 记录运行命令、环境前提（backend/.venv、frontend/node_modules、本机 Edge）和可选 `E2E_PYTHON` / `E2E_BROWSER_PATH` 环境变量；同步 docs/03、docs/13、README、CHANGELOG 与 AGENTS 的当前状态。没有改生产代码，未推送。
