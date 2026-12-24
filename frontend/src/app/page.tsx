@@ -13,6 +13,7 @@ import { RecentSessions } from "@/components/recent-sessions";
 import { ReviewMetrics } from "@/components/review-metrics";
 import { DeletedSessions } from "@/components/deleted-sessions";
 import { ModelFailurePanel } from "@/components/model-failure-panel";
+import { ModelUsageSummary } from "@/components/model-usage-summary";
 
 export default function Home() {
   return (
@@ -54,6 +55,10 @@ export default function Home() {
 
         <section className="py-8" aria-label="学习概览">
           <ReviewMetrics />
+        </section>
+
+        <section className="pb-8" aria-label="模型调用总览">
+          <ModelUsageSummary />
         </section>
 
         <section className="grid gap-6 lg:grid-cols-[1.4fr_0.8fr]">

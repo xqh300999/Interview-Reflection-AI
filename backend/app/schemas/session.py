@@ -195,6 +195,32 @@ class ModelUsageFailureListResponse(BaseModel):
     failures: list[ModelUsageResponse]
 
 
+class ModelUsageTaskSummary(BaseModel):
+    task_type: str
+    call_count: int
+    success_count: int
+    failed_count: int
+    input_tokens: int
+    output_tokens: int
+    estimated_cost: Decimal
+    total_latency_ms: int
+
+
+class ModelUsageSummaryResponse(BaseModel):
+    call_count: int
+    success_count: int
+    failed_count: int
+    session_count: int
+    input_tokens: int
+    output_tokens: int
+    estimated_cost: Decimal
+    total_latency_ms: int
+    total_demo_budget: Decimal
+    remaining_demo_budget: Decimal
+    demo_budget_reached: bool
+    by_task_type: list[ModelUsageTaskSummary]
+
+
 class SessionBudgetUpdateRequest(BaseModel):
     budget_limit: Decimal | None = Field(
         ...,

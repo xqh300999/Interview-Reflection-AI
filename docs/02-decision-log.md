@@ -552,3 +552,13 @@
 - 前端：问题卡编辑态为每道题显示 7 个考察方向复选框和 1–5 严重度选择，仍使用同一个编辑/保存动作与差异提交；数组按集合比较，避免只改变顺序时发送无意义 PATCH。问题组“优先级”是独立的组级字段，本轮不随题目严重度联动。
 - 不纳入本轮：修改问题类型/追问结构、直接修改复习状态、批量编辑、编辑历史、AI 重新分类、备注/证据缺口字段。
 - 验证（2026-12-23，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **96 passed, 3 warnings in 31.91s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。`test_question_groups_api.py` 共 9 项测试，新增考察方向多选、严重度 1–5、非法/空值、跨组或已删除问题原子拒绝、原值 no-op 不误标人工修改等断言。在隔离 SQLite 副本上用 headless Edge/CDP 实际打开问题卡，将考察方向改为 `evidence`、`ownership`、`theory`，把严重度从 4 改为 5 并点击保存后，API 与刷新后的页面均返回上述值和 `is_user_edited=true`；原值保存不误标。未新增迁移，开发库未改动（仍为 `f7dc23021300`），未调用真实 LLM/ASR，未读取私有样本，未 push。功能提交 `e103352`。
+
+## D039：跨场次模型调用与估算费用总览
+
+- 日期：2026-12-24
+- 状态：接受
+- 问题：FR-09 已支持单场调用统计、调用前硬上限和最近失败记录，但首页只有最近一个场次的用量，无法回答“所有场次累计调用了多少次、花了多少、费用集中在哪类任务”。用户已确认演示总预算，跨场次汇总也需要与 D031 的全库预算口径一致。
+- 决策：新增只读 `GET /api/v1/model-usage/summary`，直接聚合 `ModelUsage`，不新增表、迁移或写入接口。统计范围包含已软删除场次的调用、失败调用和 `session_id IS NULL` 的未创建场次失败，因为 D031 的全库估算费用与 D032 的全局失败面板都已经使用这个范围；被删除或落库失败的调用不应从费用视图消失。
+- 返回内容：总计包含调用数、成功/失败数、有调用的场次数（`session_count`）、输入/输出 token、估算费用和总耗时；`by_task_type` 按 `task_type` 给出相同口径的分组；另返回 `total_demo_budget`、`remaining_demo_budget` 和 `demo_budget_reached`。`remaining_demo_budget` 为 0 时表示余额已用尽，不负数；`demo_budget_reached` 与调用前硬上限的 `>=` 判定一致。
+- 边界：估算费用只求和已记录字段，不代表供应商账单，也不会推断 ASR 单价；不做时间窗口、按场次明细或图表库，不返回错误全文、提示词、转写文字或密钥。本切片只读统计，不改变预算拦截、单场用量或失败列表。
+- 验证（2026-12-24，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **99 passed, 3 warnings in 20.78s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `backend/tests/test_model_usage_summary_api.py` 3 项，覆盖空库、含已软删除场次与无场次失败的总计、按 `task_type` 分组和预算达到口径。隔离 SQLite 副本上以 `LLM_PROVIDER=mock` 启动 API 与生产构建前端，导入一段合成问答后 `GET /api/v1/model-usage/summary` 返回 1 次成功调用、1 个场次、105 输入 token、204 输出 token、0.000000 估算费用和 20.000000 演示预算余额，`by_task_type` 含 `extraction`；headless Edge DOM 确认首页总览卡片、问题提取分组与口径说明可见。未新增表或迁移，未改 `backend/runtime/dev.db`，未调用真实 LLM/ASR，未读取私有样本，未 push。

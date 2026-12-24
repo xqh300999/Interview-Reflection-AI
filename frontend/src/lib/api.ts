@@ -125,6 +125,32 @@ export type ModelUsageFailureListResponse = {
   failures: ModelUsageRecord[];
 };
 
+export type ModelUsageTaskSummary = {
+  task_type: string;
+  call_count: number;
+  success_count: number;
+  failed_count: number;
+  input_tokens: number;
+  output_tokens: number;
+  estimated_cost: string;
+  total_latency_ms: number;
+};
+
+export type ModelUsageSummaryResponse = {
+  call_count: number;
+  success_count: number;
+  failed_count: number;
+  session_count: number;
+  input_tokens: number;
+  output_tokens: number;
+  estimated_cost: string;
+  total_latency_ms: number;
+  total_demo_budget: string;
+  remaining_demo_budget: string;
+  demo_budget_reached: boolean;
+  by_task_type: ModelUsageTaskSummary[];
+};
+
 export type ReviewStatus = "pending" | "completed" | "skipped";
 
 export type ReviewTaskQuestion = {
@@ -344,6 +370,18 @@ export async function getModelUsageFailures(
   }
 
   return response.json() as Promise<ModelUsageFailureListResponse>;
+}
+
+export async function getModelUsageSummary(): Promise<ModelUsageSummaryResponse> {
+  const response = await fetch(`${apiBaseUrl}/model-usage/summary`, {
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "获取模型调用总览失败"));
+  }
+
+  return response.json() as Promise<ModelUsageSummaryResponse>;
 }
 
 export async function updateSessionBudget(
