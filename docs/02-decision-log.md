@@ -676,3 +676,12 @@
 - 失败与收尾：运行目录保留 API/Web 日志、Edge profile、失败截图和 `failure.txt`；成功保留关键步骤截图，供文档或人工复核。`finally` 会终止本进程启动的 Next/uvicorn/Edge 子进程并释放端口，既有开发服务和开发库不受影响。运行产物位于已忽略的 `backend/runtime/e2e-runs/`，不得把本机路径或账号信息写入仓库。
 - 验证：工作区 `node e2e\run.mjs` 10/10 通过，步骤截图位于该次 run 的 `artifacts/`；`node --check e2e\run.mjs` 与辅助模块通过。最终复跑后端全量 **128 passed, 2 warnings in 27.35s**，`ruff check app tests alembic` 通过；前端 ESLint 无输出、`next build` 成功（Next.js 16.4.6，7 页）。该套件只覆盖上述核心链路，不等于全部页面/全部功能 E2E；浏览器录音、文件上传/下载、全库导入、真实 LLM/ASR、真实物理麦克风、并发和长时间运行仍未纳入，D046 的发布加固边界不变。
 - 文档与边界：新增 `e2e/README.md` 记录运行命令、环境前提（backend/.venv、frontend/node_modules、本机 Edge）和可选 `E2E_PYTHON` / `E2E_BROWSER_PATH` 环境变量；同步 docs/03、docs/13、README、CHANGELOG 与 AGENTS 的当前状态。没有改生产代码，未推送。
+
+## D049：扩展浏览器 E2E 覆盖问题组恢复、导出下载与备份导入
+
+- 日期：2026-12-25
+- 状态：接受
+- 问题：D048 的可重复 E2E 只覆盖 10 步核心链路，没有真实点击问题组删除/恢复，也没有走浏览器的文件下载和文件选择路径。用户发布加固目标明确要求导出/导入进入主链路，`docs/13` 第 4 节也仍列有“问题组删除与恢复”“场次 Markdown 导出”“单场 JSON 导出”“全库 JSON 导出”的真实浏览器点击待验证；一次性历史脚本不能替代可重复回归。
+- 决策：不新增产品接口、表、迁移或依赖，只扩展 `e2e/run.mjs` 与 `e2e/lib/cdp.mjs`。每次运行新增独立 `downloads/` 目录，用 CDP 下载行为接收实际点击导出链接产生的文件；用已有的 `DOM.setFileInputFiles` 在首页真实选择下载得到的 JSON 文件。新增 5 个步骤：11 删除已编辑的问题组并从“已删除问题组”恢复；12 在详情页点击“导出 JSON 备份”和“导出 Markdown”，对下载文件做结构/内容断言；13 通过首页“导入单场 JSON 备份”选择第 12 步文件，创建独立新场次；14 在首页点击“导出全库 JSON 备份”，断言同时包含原场次与单场导入副本；15 用“导入全库 JSON 备份”选择该文件，确认新增独立副本且原场次数量只增不减。
+- 边界与安全：沿用隔离 SQLite、动态端口、Mock Provider、合成数据和 `backend/runtime/e2e-runs/` 产物目录；不触碰开发库，不读取私有样本，不调用真实 LLM/ASR，不 push。浏览器下载/导入仍只覆盖这一条合成主链路，不等同于全部页面、超大文件、并发、真实录音上传或物理麦克风验证；不把导入做成覆盖/合并语义。
+- 验证（2026-12-25，已回填）：`node e2e\run.mjs` 实跑输出 `D049 E2E PASS: 15 步`；新增步骤依次断言问题组删除后可从已删区恢复、单场 JSON（8130 字节）与 Markdown（807 字节）下载内容、下载的单场 JSON 导入后生成独立新场次、全库 JSON（18017 字节）同时包含原场与副本、用下载的全库 JSON 导入后新增独立副本。第一次扩展运行时第 13 步超时，诊断为 `DOM.setFileInputFiles` 后文件输入未触发 React `change`，已在 `e2e/lib/cdp.mjs` 的非禁用输入分支补派发并复跑通过。成功产物位于 `backend/runtime/e2e-runs/20261224173907-34156/`，含 10 张截图与 `downloads/` 下 3 个真实下载文件。`node --check e2e/run.mjs`、`e2e/lib/cdp.mjs`、`e2e/lib/process.mjs` 通过；后端复跑 `pytest -q` 为 **128 passed, 3 warnings in 27.94s**，`ruff check app tests alembic` 通过；前端 ESLint 无输出，`next build` 成功（Next.js 16.4.6，7 个页面）。本轮未改后端/前端业务代码、未修改开发库、未新增业务测试、未调用真实 LLM/ASR、未读取私有样本、未 push。

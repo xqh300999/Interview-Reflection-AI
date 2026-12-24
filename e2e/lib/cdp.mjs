@@ -124,6 +124,22 @@ export class BrowserPage {
     }
   }
 
+  async enableDownloads(downloadPath) {
+    try {
+      await this.send("Browser.setDownloadBehavior", {
+        behavior: "allow",
+        downloadPath,
+        eventsEnabled: false,
+      });
+    } catch {
+      await this.send("Page.setDownloadBehavior", {
+        behavior: "allow",
+        downloadPath,
+        eventsEnabled: false,
+      });
+    }
+  }
+
   async evaluate(expression) {
     const response = await this.send("Runtime.evaluate", {
       expression,
@@ -273,6 +289,18 @@ export class BrowserPage {
       nodeId,
       files: absolutePaths,
     });
+    // Headless Edge can populate the file list without firing the React
+    // change handler. If the handler has not already disabled the input,
+    // dispatch the same event a real file selection would send.
+    await sleep(150);
+    const alreadyHandling = await this.evaluate(
+      `Boolean(document.querySelector(${JSON.stringify(selector)})?.disabled)`,
+    );
+    if (!alreadyHandling) {
+      await this.evaluate(
+        `document.querySelector(${JSON.stringify(selector)})?.dispatchEvent(new Event("change", { bubbles: true }))`,
+      );
+    }
   }
 
   async screenshot(filePath) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -38,6 +38,7 @@ const RAW_TEXT = [
 const runId = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
 const RUN_DIR = path.join(BACKEND_DIR, "runtime", "e2e-runs", `${runId}-${process.pid}`);
 const ARTIFACT_DIR = path.join(RUN_DIR, "artifacts");
+const DOWNLOAD_DIR = path.join(RUN_DIR, "downloads");
 const DB_PATH = path.join(RUN_DIR, "e2e.db");
 const API_TITLE = `D048 E2E ${runId}`;
 const EDITED_GROUP_TITLE = `D048 修订问题组 ${runId}`;
@@ -129,6 +130,25 @@ async function waitForButtonEnabled(text, timeoutMs = 10_000) {
     })()`,
     `enabled button: ${text}`,
     timeoutMs,
+  );
+}
+
+async function waitForDownloadedFile(nameFilter, description, timeoutMs = 20_000) {
+  return waitUntil(
+    async () => {
+      const names = await readdir(DOWNLOAD_DIR).catch(() => []);
+      for (const name of names) {
+        if (!name.endsWith(".crdownload") && nameFilter(name)) {
+          const filePath = path.join(DOWNLOAD_DIR, name);
+          const details = await stat(filePath).catch(() => null);
+          if (details?.isFile() && details.size > 0) {
+            return filePath;
+          }
+        }
+      }
+      return null;
+    },
+    { timeoutMs, message: description },
   );
 }
 
@@ -251,6 +271,8 @@ async function main() {
     startUrl: `${WEB_BASE}/`,
   });
   page = browser.page;
+  await mkdir(DOWNLOAD_DIR, { recursive: true });
+  await page.enableDownloads(DOWNLOAD_DIR);
   console.log(`    Edge CDP ready on ${browser.port}`);
 
   const home = await step("打开首页，确认数据备份区可用", async () => {
@@ -491,7 +513,156 @@ async function main() {
     await page.waitForText("删除本场");
   });
 
-  console.log("\nD048 E2E PASS: 核心浏览器链路（导入、编辑、复习、重答对比、问题恢复、场次恢复）");
+  await step("在详情页删除并恢复刚才编辑的问题组", async () => {
+    const articleSelector = `article[aria-labelledby="question-group-${ids.groupId}-heading"]`;
+    await page.waitForText(EDITED_GROUP_TITLE);
+    await page.clickText("删除问题组", { rootSelector: articleSelector });
+    await page.waitForText("确认删除这组问题卡？");
+    await page.clickText("确认删除", {
+      rootSelector: '[role="group"][aria-label="确认删除问题组"]',
+    });
+    await page.waitFor(
+      `Boolean(document.querySelector('section[aria-labelledby="deleted-groups-heading"]'))`,
+      "deleted question-groups section",
+      20_000,
+    );
+    await page.waitForText("已删除问题组（1）");
+    const deletedSession = await api(`/sessions/${sessionId}?include_deleted=true`);
+    const deletedGroup = findGroup(deletedSession, ids.groupId);
+    assert.ok(deletedGroup.deleted_at);
+    assert.ok(deletedGroup.questions.some((item) => item.id === ids.questionId));
+
+    await page.clickText("恢复问题组");
+    const restoredGroup = await waitUntil(
+      async () => {
+        const restored = await api(`/sessions/${sessionId}?include_deleted=true`);
+        const group = findGroup(restored, ids.groupId);
+        return group.deleted_at === null ? group : null;
+      },
+      { timeoutMs: 20_000, message: "question group to reappear as active" },
+    );
+    assert.ok(restoredGroup.questions.some((item) => item.id === ids.questionId));
+    await page.waitFor(
+      `document.querySelector('section[aria-labelledby="deleted-groups-heading"]') === null`,
+      "deleted question-groups section to disappear",
+      20_000,
+    );
+    await page.waitForText("编辑问题卡");
+    await page.screenshot(path.join(ARTIFACT_DIR, "06-question-group-restored.png"));
+  });
+
+  let sessionJsonPath;
+  await step("实际点击下载单场 JSON 与 Markdown 导出", async () => {
+    await page.clickText("导出 JSON 备份");
+    sessionJsonPath = await waitForDownloadedFile(
+      (name) => name === `session-${sessionId}.json`,
+      "single-session JSON download",
+    );
+    const backup = JSON.parse(await readFile(sessionJsonPath, "utf8"));
+    assert.equal(backup.export_version, 2);
+    assert.equal(backup.session.id, sessionId);
+    assert.equal(backup.session.title, API_TITLE);
+    const backupGroup = backup.question_groups.find((group) => group.id === ids.groupId);
+    assert.ok(backupGroup);
+    assert.equal(backupGroup.title, EDITED_GROUP_TITLE);
+    const backupQuestion = backupGroup.questions.find(
+      (question) => question.id === ids.questionId,
+    );
+    assert.ok(backupQuestion);
+    assert.equal(backupQuestion.question_type, "clarification");
+    assert.equal(backupQuestion.severity, 5);
+    assert.equal(backupQuestion.answer.answer_text, EDITED_ANSWER_TEXT);
+    assert.ok(backupQuestion.retry_answers.length >= 1);
+    assert.ok(backupQuestion.review_events.length >= 1);
+
+    await page.clickText("导出 Markdown");
+    const markdownPath = await waitForDownloadedFile(
+      (name) => name === `session-${sessionId}.md`,
+      "single-session Markdown download",
+    );
+    const markdown = await readFile(markdownPath, "utf8");
+    assert.ok(markdown.includes(EDITED_QUESTION_TEXT));
+    assert.ok(markdown.includes(EDITED_ANSWER_TEXT));
+    assert.ok(markdown.includes("答辩错题本 · 复盘问题卡导出"));
+    await page.screenshot(path.join(ARTIFACT_DIR, "07-exports-downloaded.png"));
+  });
+
+  let importedSessionId;
+  await step("用下载的单场 JSON 在首页导入为独立新场次", async () => {
+    await page.navigate(`${WEB_BASE}/`);
+    await page.waitForText("导入单场 JSON 备份");
+    const before = await api("/sessions?include_deleted=true");
+    await page.setFiles("#session-backup-file", [sessionJsonPath]);
+    await page.waitForText("已导入为新场次：", 30_000);
+    const href = await page.evaluate(`(() => {
+      const link = [...document.querySelectorAll('[role="status"] a')].find((item) =>
+        (item.textContent ?? "").includes(${JSON.stringify(API_TITLE)})
+      );
+      return link?.getAttribute("href") ?? null;
+    })()`);
+    assert.ok(href, "imported session link should be visible");
+    importedSessionId = href.split("/").filter(Boolean).pop();
+    assert.notEqual(importedSessionId, sessionId);
+    const imported = await api(`/sessions/${importedSessionId}`);
+    assert.equal(imported.title, API_TITLE);
+    const importedGroup = imported.question_groups.find(
+      (group) => group.title === EDITED_GROUP_TITLE,
+    );
+    assert.ok(importedGroup, "imported copy should retain the edited group title");
+    assert.notEqual(importedGroup.id, ids.groupId);
+    const importedQuestion = importedGroup.questions.find(
+      (question) => question.question_text === EDITED_QUESTION_TEXT,
+    );
+    assert.ok(importedQuestion, "imported copy should retain the edited question");
+    assert.equal(importedQuestion.question_type, "clarification");
+    assert.equal(importedQuestion.severity, 5);
+    const after = await api("/sessions?include_deleted=true");
+    assert.equal(after.length, before.length + 1);
+    await page.screenshot(path.join(ARTIFACT_DIR, "08-session-imported.png"));
+  });
+
+  let libraryJsonPath;
+  let librarySessionCount;
+  await step("实际点击下载全库 JSON 备份并核对原场与副本", async () => {
+    await page.clickText("导出全库 JSON 备份");
+    libraryJsonPath = await waitForDownloadedFile(
+      (name) => name.startsWith("interview-reflection-export-") && name.endsWith(".json"),
+      "library JSON download",
+    );
+    const libraryBackup = JSON.parse(await readFile(libraryJsonPath, "utf8"));
+    assert.equal(libraryBackup.export_version, 2);
+    assert.equal(libraryBackup.includes_deleted_sessions, true);
+    const exportedIds = libraryBackup.sessions.map((record) => record.session.id);
+    assert.equal(libraryBackup.session_count, exportedIds.length);
+    assert.ok(exportedIds.includes(sessionId));
+    assert.ok(exportedIds.includes(importedSessionId));
+    librarySessionCount = libraryBackup.session_count;
+    await page.screenshot(path.join(ARTIFACT_DIR, "09-library-exported.png"));
+  });
+
+  await step("用全库 JSON 备份在首页导入新增独立副本", async () => {
+    const before = await api("/sessions?include_deleted=true");
+    await page.setFiles("#library-backup-file", [libraryJsonPath]);
+    await page.waitFor(
+      `(() => {
+        const text = [...document.querySelectorAll('[role="status"]')]
+          .map((item) => item.innerText ?? "")
+          .join(" ");
+        return text.includes(${JSON.stringify(`已导入 ${librarySessionCount} 个新场次`)}) &&
+          text.includes("0 个保留为已删除场次");
+      })()`,
+      "library import success message",
+      30_000,
+    );
+    const after = await api("/sessions?include_deleted=true");
+    const beforeIds = new Set(before.map((item) => item.id));
+    const newIds = after.filter((item) => !beforeIds.has(item.id));
+    assert.equal(newIds.length, librarySessionCount);
+    assert.ok(newIds.every((item) => item.deleted_at === null));
+    await page.screenshot(path.join(ARTIFACT_DIR, "10-library-imported.png"));
+  });
+
+  console.log("\nD049 E2E PASS: 15 步（核心链路 + 问题组恢复 + 导出下载 + 单场/全库备份导入）");
   console.log(`Artifacts: ${ARTIFACT_DIR}`);
 }
 
@@ -519,7 +690,7 @@ try {
   if (webProcess) {
     console.error(`\n--- frontend log tail ---\n${webProcess.tail().slice(-4_000)}`);
   }
-  console.error(`\nD048 E2E failed: ${error.stack ?? error.message}`);
+  console.error(`\nD049 E2E failed: ${error.stack ?? error.message}`);
   process.exitCode = 1;
 } finally {
   await browser?.close().catch(() => {});
