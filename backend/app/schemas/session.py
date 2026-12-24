@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.providers.schemas import INTENT_CODE_ORDER, INTENT_CODES
+
 
 class SessionImportRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
@@ -59,6 +61,8 @@ class QuestionCardUpdate(BaseModel):
     id: UUID
     question_text: str | None = Field(default=None, min_length=1, max_length=50_000)
     answer_text: str | None = Field(default=None, max_length=50_000)
+    intent_codes: list[str] | None = None
+    severity: int | None = Field(default=None, ge=1, le=5)
 
     @field_validator("question_text")
     @classmethod
@@ -74,6 +78,19 @@ class QuestionCardUpdate(BaseModel):
     @classmethod
     def _trim_answer_text(cls, value: str | None) -> str | None:
         return value.strip() if value is not None else None
+
+    @field_validator("intent_codes")
+    @classmethod
+    def _validate_intent_codes(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        cleaned = [code.strip() for code in value]
+        if not cleaned or any(not code for code in cleaned):
+            raise ValueError("至少选择一个考察方向，且不能包含空值。")
+        unique_codes = list(dict.fromkeys(cleaned))
+        if any(code not in INTENT_CODES for code in unique_codes):
+            raise ValueError("包含不支持的考察方向。")
+        return [code for code in INTENT_CODE_ORDER if code in unique_codes]
 
 
 class QuestionGroupUpdateRequest(BaseModel):
@@ -101,10 +118,15 @@ class QuestionGroupUpdateRequest(BaseModel):
             if len(question_ids) != len(set(question_ids)):
                 raise ValueError("同一问题不能重复提交。")
             if any(
-                question.question_text is None and question.answer_text is None
+                question.question_text is None
+                and question.answer_text is None
+                and question.intent_codes is None
+                and question.severity is None
                 for question in self.questions
             ):
-                raise ValueError("每个问题修改至少包含问题文本或回答文本。")
+                raise ValueError(
+                    "每个问题修改至少包含问题文本、回答文本、考察方向或严重度。"
+                )
         return self
 
 

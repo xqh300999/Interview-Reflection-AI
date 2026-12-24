@@ -64,6 +64,8 @@ export type QuestionCardUpdate = {
   id: string;
   question_text?: string;
   answer_text?: string;
+  intent_codes?: string[];
+  severity?: number;
 };
 
 export type QuestionGroupUpdateRequest = {

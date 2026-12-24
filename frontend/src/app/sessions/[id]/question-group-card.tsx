@@ -42,6 +42,8 @@ type DraftQuestion = {
   id: string;
   questionText: string;
   answerText: string;
+  intentCodes: string[];
+  severity: number;
 };
 
 type GroupDraft = {
@@ -58,8 +60,18 @@ function toDraft(group: QuestionGroupResponse): GroupDraft {
         id: question.id,
         questionText: question.question_text,
         answerText: question.answer?.answer_text ?? "",
+        intentCodes: [...question.intent_codes],
+        severity: question.severity,
       })),
   };
+}
+
+function sameIntentCodes(left: string[], right: string[]): boolean {
+  if (left.length !== right.length) {
+    return false;
+  }
+  const rightCodes = new Set(right);
+  return left.every((code) => rightCodes.has(code));
 }
 
 function buildQuestionGroupUpdate(
@@ -92,7 +104,18 @@ function buildQuestionGroupUpdate(
     if (answerText !== (original.answer?.answer_text ?? "")) {
       update.answer_text = answerText;
     }
-    if (update.question_text !== undefined || update.answer_text !== undefined) {
+    if (!sameIntentCodes(draftQuestion.intentCodes, original.intent_codes)) {
+      update.intent_codes = draftQuestion.intentCodes;
+    }
+    if (draftQuestion.severity !== original.severity) {
+      update.severity = draftQuestion.severity;
+    }
+    if (
+      update.question_text !== undefined ||
+      update.answer_text !== undefined ||
+      update.intent_codes !== undefined ||
+      update.severity !== undefined
+    ) {
       questionUpdates.push(update);
     }
   }
@@ -171,6 +194,35 @@ export function QuestionGroupCard({
     setSaved(false);
   }
 
+  function toggleDraftIntent(questionId: string, code: string) {
+    setDraft((current) => ({
+      ...current,
+      questions: current.questions.map((question) =>
+        question.id === questionId
+          ? {
+              ...question,
+              intentCodes: question.intentCodes.includes(code)
+                ? question.intentCodes.filter((item) => item !== code)
+                : [...question.intentCodes, code],
+            }
+          : question,
+      ),
+    }));
+    setError("");
+    setSaved(false);
+  }
+
+  function updateDraftSeverity(questionId: string, severity: number) {
+    setDraft((current) => ({
+      ...current,
+      questions: current.questions.map((question) =>
+        question.id === questionId ? { ...question, severity } : question,
+      ),
+    }));
+    setError("");
+    setSaved(false);
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -182,6 +234,21 @@ export function QuestionGroupCard({
     }
     if (draft.questions.some((question) => !question.questionText.trim())) {
       setError("问题文本不能为空，请检查所有主问题和追问。");
+      return;
+    }
+    if (draft.questions.some((question) => question.intentCodes.length === 0)) {
+      setError("每道题至少保留一个考察方向。");
+      return;
+    }
+    if (
+      draft.questions.some(
+        (question) =>
+          !Number.isInteger(question.severity) ||
+          question.severity < 1 ||
+          question.severity > 5,
+      )
+    ) {
+      setError("严重度必须是 1–5 的整数。");
       return;
     }
 
@@ -392,7 +459,7 @@ export function QuestionGroupCard({
       {editing ? (
         <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4" noValidate>
           <p className="text-sm leading-6 text-slate-600">
-            可修改本组的问题组标题、问题文本和回答文本。回答可留空或补录，原始转写不会被改写。
+            可修改本组的问题组标题、问题文本、回答文本、考察方向和严重度。回答可留空或补录，原始转写不会被改写。
           </p>
 
           <div>
@@ -463,6 +530,66 @@ export function QuestionGroupCard({
                   placeholder="没有识别到回答时，可在这里补录。留空表示未填写回答。"
                   className={inputClass}
                 />
+
+                <p
+                  id={`question-intents-${question.id}`}
+                  className="mt-3 block text-sm font-medium text-slate-700"
+                >
+                  考察方向
+                </p>
+                <div
+                  role="group"
+                  aria-labelledby={`question-intents-${question.id}`}
+                  className="mt-2 flex flex-wrap gap-2"
+                >
+                  {Object.entries(intentNames).map(([code, label]) => {
+                    const checked = question.intentCodes.includes(code);
+                    return (
+                      <label
+                        key={code}
+                        className={`inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition ${
+                          checked
+                            ? "border-teal-200 bg-teal-50 text-teal-700"
+                            : "border-slate-200 bg-white text-slate-600"
+                        } ${saving ? "cursor-not-allowed opacity-60" : ""}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleDraftIntent(question.id, code)}
+                          disabled={saving}
+                          className="size-4 accent-teal-700"
+                        />
+                        {label}
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  可多选，至少保留一个；只修正分类，不修改原始转写。
+                </p>
+
+                <label
+                  htmlFor={`question-severity-${question.id}`}
+                  className="mt-3 block text-sm font-medium text-slate-700"
+                >
+                  严重度
+                </label>
+                <select
+                  id={`question-severity-${question.id}`}
+                  value={question.severity}
+                  onChange={(event) =>
+                    updateDraftSeverity(question.id, Number(event.target.value))
+                  }
+                  disabled={saving}
+                  className={inputClass}
+                >
+                  {[1, 2, 3, 4, 5].map((severity) => (
+                    <option key={severity} value={severity}>
+                      {severity} / 5
+                    </option>
+                  ))}
+                </select>
               </fieldset>
             );
           })}
@@ -500,7 +627,7 @@ export function QuestionGroupCard({
               取消
             </button>
             <p className="text-xs leading-5 text-slate-500">
-              只更新本组文本，其他问题卡和原始记录保持不变。
+              只更新本组内容，其他问题卡和原始记录保持不变。
             </p>
           </div>
         </form>
@@ -537,6 +664,9 @@ export function QuestionGroupCard({
                               {intentNames[code] ?? code}
                             </span>
                           ))}
+                          <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">
+                            严重度 {question.severity}/5
+                          </span>
                         </div>
                         {!isMainQuestion && (
                           <p className="mt-3 text-sm font-medium leading-6 text-slate-800">

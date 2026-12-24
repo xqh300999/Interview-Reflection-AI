@@ -4,17 +4,16 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 QUESTION_ROLES = frozenset({"reviewer", "professor", "expert"})
-INTENT_CODES = frozenset(
-    {
-        "decision_basis",
-        "evidence",
-        "ownership",
-        "operations",
-        "failure_boundary",
-        "theory",
-        "general",
-    }
+INTENT_CODE_ORDER = (
+    "decision_basis",
+    "evidence",
+    "ownership",
+    "operations",
+    "failure_boundary",
+    "theory",
+    "general",
 )
+INTENT_CODES = frozenset(INTENT_CODE_ORDER)
 
 
 class QuestionDraft(BaseModel):

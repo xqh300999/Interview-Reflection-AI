@@ -197,6 +197,21 @@ async def update_question_group(
             question.updated_at = now
             changed = True
 
+        if (
+            update.intent_codes is not None
+            and update.intent_codes != question.intent_codes
+        ):
+            question.intent_codes = list(update.intent_codes)
+            question.is_user_edited = True
+            question.updated_at = now
+            changed = True
+
+        if update.severity is not None and update.severity != question.severity:
+            question.severity = update.severity
+            question.is_user_edited = True
+            question.updated_at = now
+            changed = True
+
         if update.answer_text is None:
             continue
 

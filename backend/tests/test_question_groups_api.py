@@ -101,6 +101,102 @@ def test_patch_group_title_question_and_answer(client: TestClient) -> None:
     )
 
 
+def test_patch_question_intent_codes_and_severity(client: TestClient) -> None:
+    session = _import_session(client, "考察方向与严重度编辑")
+    group = session["question_groups"][0]
+    question = group["questions"][0]
+    answer = question["answer"]
+    group_url = f"/api/v1/question-groups/{group['id']}"
+
+    response = client.patch(
+        group_url,
+        json={
+            "questions": [
+                {
+                    "id": question["id"],
+                    "intent_codes": [
+                        " evidence ",
+                        "operations",
+                        "evidence",
+                        "failure_boundary",
+                    ],
+                    "severity": 5,
+                }
+            ]
+        },
+    )
+
+    assert response.status_code == 200
+    updated_group = response.json()
+    updated_question = updated_group["questions"][0]
+    assert updated_question["intent_codes"] == [
+        "evidence",
+        "operations",
+        "failure_boundary",
+    ]
+    assert updated_question["severity"] == 5
+    assert updated_question["is_user_edited"] is True
+    assert updated_question["updated_at"] != question["updated_at"]
+    assert updated_group["updated_at"] != group["updated_at"]
+    assert updated_question["question_text"] == question["question_text"]
+    assert updated_question["answer"] == answer
+    assert updated_group["title"] == group["title"]
+    assert updated_group["severity"] == group["severity"]
+
+    detail = client.get(f"/api/v1/sessions/{session['id']}")
+    assert detail.status_code == 200
+    saved = detail.json()["question_groups"][0]["questions"][0]
+    assert saved["intent_codes"] == updated_question["intent_codes"]
+    assert saved["severity"] == 5
+
+    reordered = client.patch(
+        group_url,
+        json={
+            "questions": [
+                {
+                    "id": question["id"],
+                    "intent_codes": ["failure_boundary", "evidence", "operations"],
+                    "severity": 5,
+                }
+            ]
+        },
+    )
+    assert reordered.status_code == 200
+    assert reordered.json()["updated_at"] == updated_group["updated_at"]
+    assert reordered.json()["questions"][0]["updated_at"] == (
+        updated_question["updated_at"]
+    )
+
+
+def test_patch_unchanged_intent_codes_and_severity_are_noop(
+    client: TestClient,
+) -> None:
+    session = _import_session(client, "分类与严重度无变化")
+    group = session["question_groups"][0]
+    question = group["questions"][0]
+
+    response = client.patch(
+        f"/api/v1/question-groups/{group['id']}",
+        json={
+            "questions": [
+                {
+                    "id": question["id"],
+                    "intent_codes": question["intent_codes"],
+                    "severity": question["severity"],
+                }
+            ]
+        },
+    )
+
+    assert response.status_code == 200
+    unchanged_group = response.json()
+    assert unchanged_group["is_user_edited"] is False
+    assert unchanged_group["updated_at"] == group["updated_at"]
+    unchanged_question = unchanged_group["questions"][0]
+    assert unchanged_question["is_user_edited"] is False
+    assert unchanged_question["updated_at"] == question["updated_at"]
+
+
 def test_patch_adds_answer_for_unanswered_question_and_can_clear_it(
     client: TestClient,
 ) -> None:
@@ -213,6 +309,11 @@ def test_patch_rejects_invalid_or_incomplete_requests(client: TestClient) -> Non
         {"questions": []},
         {"questions": [{"id": question_id}]},
         {"questions": [{"id": question_id, "question_text": "   "}]},
+        {"questions": [{"id": question_id, "intent_codes": []}]},
+        {"questions": [{"id": question_id, "intent_codes": ["not_a_tag"]}]},
+        {"questions": [{"id": question_id, "intent_codes": ["evidence", " "]}]},
+        {"questions": [{"id": question_id, "severity": 0}]},
+        {"questions": [{"id": question_id, "severity": 6}]},
         {
             "questions": [
                 {"id": question_id, "question_text": "第一次"},
