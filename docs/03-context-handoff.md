@@ -1,10 +1,97 @@
 # 上下文与聊天交接
 
-- 更新时间：2026-12-24
+- 更新时间：2026-12-24（用户要求暂停自动续跑；以第 0 节的交接快照为准）
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固（D035，容器引擎仍缺）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）和跨场次复习重点聚合（D043）已闭环，课程两周 MVP 进行中
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固（D035，容器引擎仍缺）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）和跨场次复习重点聚合（D043）已闭环；课程两周 MVP 进行中，当前已被用户要求暂停自动续跑（见第 0 节）
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
+
+## 0. 2026-12-24 暂停交接快照
+
+> 用户于 2026-12-24 明确要求：“先暂停自动续跑，不要再开始新的代码切片。”随后只允许核对仓库、后端测试、前端 lint/build 并更新本文件。这里记录停止点；逐轮证据见第 3–30 节，路线图以 `docs/13-project-status-and-roadmap.md` 为准。本轮没有修改代码，只留下 `docs/02-decision-log.md` 中未提交的 D044 决策草稿和本交接节。
+
+### 0.1 项目目标与课程 MVP 验收标准
+
+- 项目目标：在 `E:\软件工程-ai面试` 中交付“答辩错题本”——面向应届生和在校生的事后面试复盘助手。当前目标是可运行、可验证的课程两周 MVP；长期完整产品不是本周期的验收对象（`docs/13-project-status-and-roadmap.md` 第 7 节）。
+- 课程 MVP 必须同时满足（`docs/13-project-status-and-roadmap.md:484-496`）：（1）能导入文字问答；（2）能生成问题组和追问链；（3）用户能编辑问题卡；（4）能录制或上传语音反思并得到可编辑转写（真实物理麦克风质量尚未评估）；（5）能重答并看到对比；（6）能进入复习队列；（7）能看到模型调用与估算成本并设置单场估算预算阈值（账单对账尚未验证）；（8）能通过 Docker 启动；（9）有自动化评估和演示视频。
+- 当前判断：`docs/13-project-status-and-roadmap.md:6` 人工估算课程两周 MVP 约 **81%**、长期产品约 20%–25%，明确写着“仍不等于可发布的课程 MVP”。按上述标准仍缺 Docker 容器验证、演示视频、真实语义质量对照、真实物理麦克风质量等；不要报成 MVP 已完成。
+
+### 0.2 当前 Git、提交与未提交 diff
+
+- 分支 `feat/project-scaffold`；`git status --short --branch` 显示领先 `origin/feat/project-scaffold` **57 个提交**，没有 push，也没有 PR/Release。
+- 停止点 HEAD 为 `eef1766`（`docs: record D043 review focus delivery`）。`git log -6 --oneline` 另外确认：`2f3470c`（D043 功能）、`9130c44`（D042 文档）、`78018e2`（问题类型编辑）、`205f538`（D041 文档）、`a1b80c7`（单场 JSON 备份导入）。最新功能提交与最新文档提交分开记录。
+- 暂停时尚未提交的只有 `M docs/02-decision-log.md`：末尾新增 11 行 D044 决策草稿（`git diff --stat` 为 1 file changed, 11 insertions(+)，无删行）。草稿提出 `POST /api/v1/export/import` 的全库 JSON 导入方案，但**没有任何 D044 实现、测试或前端改动**，也未提交；不能当作已完成功能。
+- 本次更新本文件后，工作区应只有 `docs/02-decision-log.md` 和 `docs/03-context-handoff.md` 两个已修改文件；没有未跟踪代码文件。`git diff --check` 在写本节前无输出（通过）。
+
+### 0.3 本次停止前实际运行的验证（2026-12-24 20:21–20:23）
+
+后端工作目录 `E:\软件工程-ai面试\backend`：
+
+```text
+.\.venv\Scripts\python.exe -m pytest -q
+→ 106 passed, 3 warnings in 22.23s
+.\.venv\Scripts\python.exe -m ruff check app tests alembic
+→ All checks passed!
+```
+
+3 条警告是既有环境/依赖提示，不是失败：`fastapi.testclient` 的 Starlette/httpx 弃用提示、Starlette `HTTP_413_REQUEST_ENTITY_TOO_LARGE` 弃用提示、`.pytest_cache` 无写权限的 `PytestCacheWarning`。D044 未实现，因此这 106 项不含 D044 新测试。
+
+前端工作目录 `E:\软件工程-ai面试\frontend`：
+
+```text
+node --version
+→ v26.15.1
+node node_modules\eslint\bin\eslint.js .
+→ 无错误输出
+node node_modules\next\dist\bin\next build
+→ Next.js 16.4.6 构建成功；TypeScript 通过；7/7 静态页面生成
+```
+
+只读库检查（未改数据）：`alembic heads` 为 `2f8937f32558 (head)`，`alembic current` 对 `backend/runtime/dev.db` 显示 `f7dc23021300`（开发库有意仍未升级到最新 head）。`dev.db` 的 `alembic_version` 为 `f7dc23021300`；表计数为 `defense_sessions=2, question_groups=60, questions=79, answers=78, transcript_turns=218, review_tasks=79, review_events=0, retry_answers=0, reflections=0, model_usages=0`；`pragma integrity_check=ok`、外键检查 0 项。继续写入前先决定是否备份并迁移本库，不能把临时测试库当开发库；本轮未改它。
+
+### 0.4 已完成切片（截至 D043）
+
+完整验收、命令和独立隔离库/浏览器证据见 `docs/13-project-status-and-roadmap.md` 第 0 节与本文第 3–30 节。按主题速查：
+
+- 问题卡与删除：D015 问题卡文本编辑；D017 整组软删除/恢复；D018 单题软删除/恢复；D038 考察方向与严重度纠错；D040 已软删除整场的人工永久擦除；D042 问题类型人工纠错。
+- 导出与导入：D019 活动问题卡 Markdown；D024 单场完整 JSON；D028 全库只读 JSON 备份；D037 反思/复习历史纳入 JSON；D041 单场 JSON 导入为独立新副本。
+- 复习与重答：D020 待复习队列；D021 文字重答与用户自评对比；D026 跨场次高频主题；D027 单场估算预算阈值；D034 只追加复习历史；D043 跨场次复习重点聚合。
+- 模型与可观测性：D023 Mock `ModelUsage` 与单场统计；D029 百炼真实提取（默认仍 Mock）；D031 调用前次数/估算费用/演示总预算硬上限；D032 失败模型调用观测；D039 跨场次调用与估算费用总览；D025 固定合成样本的离线提取回归基线。
+- 语音与运行环境：D030 本地音频上传/百炼 ASR/文字反思（音频不落盘）；D033 浏览器内录音/暂停/继续/重录；D035 Docker 启动路径加固（没有容器引擎验证）；D036 PostgreSQL 时区修复（临时 PostgreSQL 16.6 已做一次迁移、导入、复习冒烟）；D016 接手旧路径和阶段说明的文档纠偏。
+
+### 0.5 仍未完成/未充分验证
+
+- 课程 MVP 验收标准尚未达到：缺 Docker 镜像构建与容器启动验证、演示视频、真实语义质量/通用 AI 对照、真实物理麦克风录音质量评估；供应商账单对账和真实 ASR 单价未验证。`docs/13-project-status-and-roadmap.md:330-375`、`docs/13-project-status-and-roadmap.md:484-498`。
+- 数据能力：全库 JSON **批量导入**未实现（D044 仅有未提交决策草稿）；保留期、全库覆盖/合并导入、导入历史未实现。问题卡仍缺缺口、掌握状态、备注和编辑历史；复习仍缺自适应间隔和更深弱项诊断；重答仍缺自动语义对比和语音重答（`docs/13-project-status-and-roadmap.md:336-345,449-464,482`）。
+- 基础设施注意：当前 `dev.db` 仍停在 `f7dc23021300`，head 是 `2f8937f32558`，后续如要写库需要先备份再决定升级；不要直接用迁移后的临时库覆盖开发库。Docker/Podman 引擎、容器镜像构建未在本机完成，D035/D036 只验证了可验证的启动顺序和临时 PostgreSQL 路径。
+- 文档漂移：`docs/13-project-status-and-roadmap.md` 第 1 节“测试与评估”该行仍写 103 项测试，而同文件第 360 行和本次实跑是 106 项；下次文档同步时修正，不要引用旧数当作当前结果。
+
+### 0.6 关键文件路径与入口
+
+- 路线图与决策：`docs/13-project-status-and-roadmap.md`（状态权威）、`docs/02-decision-log.md`（D015–D044 的取舍，D044 尚未验证）、本文件、`README.md`、`CHANGELOG.md`、`AGENTS.md`。
+- 后端：`backend/app/main.py`、`backend/app/api/router.py`、`backend/app/api/routes/`、`backend/app/models/session.py`、`backend/app/schemas/`、`backend/app/services/`、`backend/app/providers/`；数据库与迁移在 `backend/runtime/dev.db`、`backend/alembic.ini`、`backend/alembic/versions/`；测试在 `backend/tests/`。
+- 前端：`frontend/src/app/page.tsx`、`frontend/src/app/sessions/[id]/page.tsx`、`frontend/src/app/review/page.tsx`、`frontend/src/app/review/[questionId]/page.tsx`、`frontend/src/components/`、`frontend/src/lib/api.ts`。D044 未来的入口文件是 `frontend/src/components/session-backup-import.tsx` 和 `frontend/src/lib/api.ts`。
+- 部署：`infra/docker-compose.yml`、`backend/Dockerfile`、`backend/docker-entrypoint.sh`、`frontend/Dockerfile`；本地密钥仅在未提交的 `backend/.env`，不得打印、复制或提交。
+- 本地运行和测试命令见本文第 31 节；隔离 E2E 脚本、截图和数据库副本位于已忽略的 `backend/runtime/`，不得提交。开发库是本地数据，不是 Git 交付物。
+
+### 0.7 踩过的坑、已否决方案与注意事项
+
+- `.venv` 的 `pyvenv.cfg` 曾指向不存在的 `X:\anaconda3`，已修复为 `E:\anaconda3\python.exe`（3.13.5）；不要删掉或覆盖 `backend/runtime/dev.db`。`git` 不在 PATH，临时调用要用 `E:\Git\cmd\git.exe -c safe.directory='E:/软件工程-ai面试'`；Node 当前在 PATH，v26.15.1。
+- Docker 不是“配置写了就算验证”：本机没有容器引擎，且当前非管理员/WSL 无安装分发；D035 只验证了 Dockerfile/Compose 契约、真实 Alembic 控制台入口在隔离 SQLite 上的启动顺序，D036 用临时 PostgreSQL 16.6 验证时区迁移/导入/复习；镜像和容器启动仍拒绝报为通过。
+- SQLite 上的时间测试没有发现 PostgreSQL 的 naive/aware 差异；D036 在 PostgreSQL 实测中暴露导入 500，已用 19 列 `DateTime(timezone=True)` + 迁移修复。此类方言差异要继续用 PostgreSQL 验证。
+- 早期桌面 CUA `getApp('MSEdge')` 多次超时，之后采用 headless Edge/CDP 和隔离库做交互验收；不能把 lint/build 或 HTTP 200 说成浏览器 E2E。浏览器逐条结论只覆盖已记录的路径。
+- 已否决/保留边界的方案：删除整场时**不删除** `ModelUsage`，而是脱钩保留以不绕过 D031 全库预算（D040）；单场/全库导入都生成新 UUID 并追加，不覆盖或合并已有场次（D041，D044 草案沿用）；音频只作请求内存，不落盘（D030/D033）；不把 ModelUsage/人工自评伪装成供应商账单或自动语义评分；未获确认不读私有样本、不 push、不调用扩大范围的真实付费服务。
+- PowerShell 行内 Python 引号曾使只读统计命令失败，改用 stdin 后成功；不要把命令报错当成数据问题。`pytest` 缓存访问警告和 Starlette 弃用警告是既有警告。`docs/13` 曾有多处旧计数/阶段文字，遇到冲突以当前代码、命令输出、Git 和 docs13 的权威状态为准。
+
+### 0.8 下一步最小切片与待用户决定事项
+
+- 用户已要求暂停自动续跑；未获用户明确恢复前，不要开始实现、提交、push 或运行 goal 自动循环。本文件不是恢复指令，只是交接快照。
+- 推荐恢复后的最小切片是 D044“全库 JSON 备份导入为独立新副本”。`docs/02-decision-log.md` 末尾的草稿已写清：`POST /api/v1/export/import` 接收 D028/D037 全库格式（`export_version=2`、`session_count`、`includes_deleted_sessions`、`sessions[]`），每条记录生成新 UUID、保留 `deleted_at` 和所有子项，失败整批回滚，全部原子提交；前端在 `frontend/src/components/session-backup-import.tsx` 增加全库文件入口并刷新首页。实现前还要补 schema/service/route、后端测试和前端 build，并回填 D044 验证；当前**代码零改动**。
+- 可选的用户决策/解除阻塞项：要完成课程 MVP 的 Docker 验收，需要可用的 Docker/Podman 环境（本机无引擎、无管理员/WSL 分发）；真实账单对账需要用户提供或授权访问供应商账单；演示视频/答辩材料若要用真实答辩样本，需用户明确授权读取 `assets/references/private/`；若继续真实 LLM/ASR 验证，需遵守既有费用上限和再次确认；push/PR/Release 仍需用户明确授权。
+
+### 0.9 禁止事项（持续有效）
+
+- 未经用户确认：不 `git push`、不创建 PR/Release；不读取、公开或复制 `assets/references/private/` 私有原文/截图；不使用超出已授权范围的付费 LLM/ASR/API Key 或产生费用；不修改项目外文件、DSH profile/skills/plugins；不删除项目数据、不重置现有运行环境或以临时库覆盖 `backend/runtime/dev.db`。任何密钥不得写入仓库、日志或聊天摘录；真实 LLM 默认保持 Mock。用户当前还明确禁止自动续跑和新的代码切片，直到其显式恢复。
 
 ## 1. 新聊天启动
 
