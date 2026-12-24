@@ -44,11 +44,12 @@
 - PostgreSQL 时间戳兼容修复（D036）：19 个模型时间列统一显式声明 `DateTime(timezone=True)`；迁移 `2f8937f32558` 在 PostgreSQL 将旧 `timestamp without time zone` 按 UTC 转为 `timestamp with time zone`，降级反向转回 UTC naive，SQLite 上跳过。修复 D035 临时 PostgreSQL 16.6 导入时 `asyncpg` 报的 naive/aware 相减 500。后端全量 **94 passed, 3 warnings in 29.06s**，`ruff`、ESLint/build 通过；临时 PostgreSQL 16.6 从空库完成 13 个迁移到 head，验证 19 列带时区、mock 导入 201、复习 200 及降级/升级的 UTC 转换；未改开发库，未验证 Docker 容器、并发或真实 LLM/ASR，功能提交 `0f02ad8`。
 - 完整 JSON 导出补全（D037）：单场与全库 JSON 的 `export_version` 升为 2，每道题新增 `reflection`（对象或 `null`）与 `review_events`（按 `reviewed_at`、`id` 升序），已软删除问题仍保留反思和复习历史；`_session_full_export_load_options` 增加两处 `selectinload`，无新表、迁移或接口。扩充既有单场/全库导出测试，覆盖完整字段、排序、软删除可见性与版本 2；后端全量 **94 passed, 3 warnings in 20.32s**，`ruff`、前端 ESLint/build 通过。未改开发库、未调用真实 LLM/ASR、未读取私有样本，未做导出导入恢复。功能提交 `632a7d2`。
 - 问题卡考察方向与严重度纠错（D038）：扩展现有 `PATCH /api/v1/question-groups/{group_id}`，支持可选 `intent_codes`（非空、去重、7 个允许代码）与 `severity`（1–5 整数）；仅真实变化写库并置 `is_user_edited=True`，原值保存不误标。问题卡编辑态增加考察方向复选与严重度下拉，只读态展示严重度；无新表、迁移或接口。新增 2 项 API 测试（问题卡 API 测试共 9 项），后端全量 **96 passed, 3 warnings in 31.91s**，`ruff`、前端 ESLint/build 通过；隔离 SQLite + headless Edge/CDP 实际点击保存并刷新，验证考察方向、严重度与人工修改标记。未改开发库、未调用真实 LLM/ASR、未读取私有样本。功能提交 `e103352`。
+- 跨场次模型调用与估算费用总览（D039）：新增只读 `GET /api/v1/model-usage/summary`，聚合全部 `ModelUsage`（含已软删除场次、失败调用和空场次失败），返回累计调用/成功/失败次数、场次数、tokens、估算费用、耗时、预算余额及按任务类型分组；首页新增总览卡片与进度条，单场摘要、失败面板和预算拦截不变。无新表、迁移或查询参数；新增 3 项 summary 测试，全量 **99 passed, 3 warnings in 20.78s**，`ruff`、前端 ESLint/build 通过；隔离 SQLite + Mock 的 HTTP 与 headless Edge DOM 断言通过，不是完整点击 E2E。未改开发库、未调用真实 LLM/ASR、未读取私有样本。功能提交 `9d58b03`。
 
 ### Changed
 
 - 以 `E:\软件工程-ai面试` 和当前 `feat/project-scaffold` 分支为准，修正 README、AGENTS、上下文交接和 Git 工作流中的旧路径、Sprint 0 阶段描述与计划目录。
-- 同步数据模型、API 流程、项目状态路线图与交接文档；问题卡编辑、整组/单题/整场软删除与恢复、活动问题卡 Markdown/完整 JSON 导出、全库只读 JSON 备份、待复习队列最小版、文字重答与用户自评对比、Mock/真实 LLM 调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/ASR 转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端麦克风录音/暂停重录、复习历史、Docker 启动路径加固、PostgreSQL 时间戳兼容修复、完整 JSON 导出补全和问题卡考察方向与严重度纠错已闭环；整场永久擦除、保留期、导出导入恢复、自动语义对比、语音重答、真实账单对账、真实物理麦克风录音质量评估、真实 AI 质量评估、Docker 容器验证仍待后续完成。
+- 同步数据模型、API 流程、项目状态路线图与交接文档；问题卡编辑、整组/单题/整场软删除与恢复、活动问题卡 Markdown/完整 JSON 导出、全库只读 JSON 备份、待复习队列最小版、文字重答与用户自评对比、Mock/真实 LLM 调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/ASR 转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端麦克风录音/暂停重录、复习历史、Docker 启动路径加固、PostgreSQL 时间戳兼容修复、完整 JSON 导出补全、问题卡考察方向与严重度纠错和跨场次模型调用与估算费用总览已闭环；整场永久擦除、保留期、导出导入恢复、自动语义对比、语音重答、真实账单对账、真实物理麦克风录音质量评估、真实 AI 质量评估、Docker 容器验证仍待后续完成。
 
 ### Security
 

@@ -137,7 +137,7 @@ erDiagram
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | id | UUID | 主键 |
-| session_id | UUID | 所属场次 |
+| session_id | UUID | 所属场次，可空（尚未创建场次的调用失败） |
 | group_no | integer | 问题编号 |
 | title | varchar(300) | 问题摘要 |
 | primary_question_id | UUID | 主问题 |
@@ -367,6 +367,8 @@ D038 起，`intent_codes` 与 `severity` 可通过现有问题组 PATCH 人工�
 - `(task_type, status)`
 
 实现说明（2026-12-23，D023；D029、D032 更新）：`session_id` 随场次硬删除级联；可空的 `session_id` 让尚未创建场次的导入失败也能留痕。SQLite 当前实现使用 `numeric(12,6)` 保存费用，默认 `0`，状态为 `success` 或 `failed`，失败信息可空。每次成功导入只写一条提取记录：默认 `provider="mock"`、`model_name="mock-rule-v1"` 使用启发式 token；当 `LLM_PROVIDER=bailian` 时，D029 的真实 provider 按百炼返回的实际 prompt/completion tokens 和本地配置单价（本轮 2 / 8 元每百万）计算 `estimated_cost`，并记录 provider、模型和延迟。模型输出非法、超时或 HTTP 失败返回 502，不写半成品场次；D032 起，已经进入 Provider 调用后的提取/ASR 失败写一条 `status="failed"` 的 `ModelUsage`（0 tokens、0 估算费用、可读错误、耗时；导入失败 `session_id=NULL`，ASR 失败关联当前场次）。未发起调用的缺失密钥、音频校验失败和预算 429 不记录。迁移 `d59b07b94084` 将 `session_id` 放宽为可空。不保存输入正文、提示词、模型原始输出或密钥。D027 的预算字段在 `DefenseSession.budget_limit`，它只是已记录调用估算费用合计的观测阈值，不是供应商账单，也不是调用前硬拦截。
+
+D039 不新增字段或迁移：跨场次模型调用总览直接从 `ModelUsage` 读取全部行，包含已软删除场次的记录与 `session_id` 为空的失败，并按 `task_type` 汇总调用数、成功/失败数、tokens、估算费用和耗时；场次数只计非空 `session_id`。估算费用不是供应商账单，不包含尚未确认的 ASR 单价。
 
 ### 3.17 MediaAsset
 

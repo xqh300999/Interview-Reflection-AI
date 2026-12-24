@@ -3,7 +3,7 @@
 - 更新时间：2026-12-24
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固（D035，容器引擎仍缺）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）和问题卡考察方向与严重度纠错（D038）已闭环，课程两周 MVP 进行中
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固（D035，容器引擎仍缺）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）和跨场次模型调用与估算费用总览（D039）已闭环，课程两周 MVP 进行中
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 1. 新聊天启动
@@ -148,7 +148,7 @@
 - 后端验证：在 `E:\软件工程-ai面试\backend` 执行 `.\.venv\Scripts\python.exe -m pytest -q`，结果 **45 passed, 2 warnings**（既有 Starlette/httpx 弃用和 pytest 缓存访问警告）；执行 `.\.venv\Scripts\python.exe -m ruff check app tests alembic`，结果 **All checks passed!**。
 - 前端验证：在 `E:\软件工程-ai面试\frontend` 执行 `node node_modules\eslint\bin\eslint.js .` 无错误输出；执行 `node node_modules\next\dist\bin\next build` 成功（Next.js 16.4.6，TypeScript 通过，7 个页面）。
 - 真实 HTTP 与浏览器渲染：复制迁移后的库到临时 `backend/runtime/e2e-model-usage.db`，在 8013 端口启动独立后端；验证导入后 usage 为 1 次 Mock 调用、65 输入/100 输出 token、0.000000 费用，删除场次后 usage 404，恢复后 usage 200 且调用 id 不变，导出仍返回 200。隔离库在 8000 端口配 3000 预览时，headless Edge 抓取 DOM 确认场次详情显示“模型调用与估算”“mock-rule-v1”“估算费用”“调用次数”，首页显示“最近场次模型调用 1”“输入 65 / 输出 100 token”“估算费用 0.000000”。随后停止预览并清理了临时库、脚本和浏览器 profile。
-- 未验证：真实人工点击/键盘的交互式浏览器 E2E 未完成（headless Edge 仅做渲染断言，不是点击验收）；真实 LLM 供应商、tokenizer、供应商计费/预算、失败重试与幂等、跨场次成本看板及 PostgreSQL/Docker 未验证。未读取私有参考样本，未调用真实付费模型，未 push 或创建 PR/Release。
+- 未验证：真实人工点击/键盘的交互式浏览器 E2E 未完成（headless Edge 仅做渲染断言，不是点击验收）；真实 LLM 供应商、tokenizer、供应商计费/预算、失败重试与幂等、跨场次成本看板（后由 D039 补齐）及 PostgreSQL/Docker 当时未验证。未读取私有参考样本，未调用真实付费模型，未 push 或创建 PR/Release。
 - Git：功能提交 `18f8b3d`（`feat: record mock model usage and session costs`）；文档同步后分支仍在本地领先 `origin/feat/project-scaffold`（未推送），具体数量以 `git status` 为准。
 
 ## 11. 2026-12-23 已完成的单场完整 JSON 数据导出
@@ -200,7 +200,7 @@
 - 后端验证：在 `E:\软件工程-ai面试\backend` 执行 `.\.venv\Scripts\python.exe -m pytest -q`，结果 **57 passed, 2 warnings**；`ruff check app tests alembic` 通过。`backend/tests/test_model_usage_api.py` 新增 2 项预算测试，`backend/tests/test_migrations.py` 覆盖升级、回滚、旧数据保留和新列。
 - 数据与 HTTP：`backend/runtime/dev.db` 从 `a7c4e2f8b6d1` 升级到 `1d6e97460f73`；迁移前保留忽略的本地备份 `backend/runtime/dev.db.pre-1d6e97460f73.bak`。升级前后仍为 2 个场次、60 个问题组、79 个问题、78 个回答、218 条转写、79 条复习任务、0 条重答、0 条 Mock 调用，所有场次 `budget_limit` 为 `null`，`integrity_check=ok`、外键违例 0。隔离副本在 8013 端口验证设置 `0.010000` 后未超额、负数 422、清除后两个预算字段为 `null`，CORS 预检允许 `http://localhost:3000`。
 - 前端验证：ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）；8000/3000 headless Edge DOM 断言确认预算表单、保存/清除入口、“未超出”和 `0.010000` 可见。只做了渲染断言，没有人工点击/键盘交互式 E2E；Docker 和 PostgreSQL 仍未验证。
-- 未验证与边界：没有真实供应商计费、调用前硬性拦截、自动停止或跨场次成本看板。未读取私有参考样本、未调用真实付费服务、未 push 或创建 PR/Release。
+- 未验证与边界：没有真实供应商计费、调用前硬性拦截或自动停止（跨场次调用/费用总览后由 D039 补齐）。未读取私有参考样本、未调用真实付费服务、未 push 或创建 PR/Release。
 - Git：功能提交 `122e755`（`feat: add per-session estimated budget limit`）；文档同步后分支仍未推送，以 `git status` 为准。
 
 ## 15. 2026-12-23 已完成的只读全库 JSON 备份导出
@@ -319,7 +319,16 @@ D038 补齐 FR-04 的分类纠错：原问题卡 PATCH 只接受组标题、题�
 - 验证：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **96 passed, 3 warnings in 31.91s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。`test_question_groups_api.py` 共 9 项测试（新增 2 项）。在隔离 SQLite 副本上用 headless Edge/CDP 实际点击保存并整页刷新：考察方向从 `decision_basis/ownership/theory` 改为 `evidence/ownership/theory`、严重度从 4 改为 5 后，API、页面和刷新结果一致且显示“已人工修改”；原值保存不误标。
 - 边界与 Git：未实现问题类型/追问结构、缺口、掌握状态、备注或批量/历史编辑；未新增迁移，开发库未改动（仍为 `f7dc23021300`），未调用真实 LLM/ASR，未读取私有样本，未 push。功能提交 `e103352`。
 
-## 26. 本地运行与复核
+## 26. 2026-12-24 已完成的跨场次模型调用与估算费用总览（D039）
+
+D039 补齐 FR-09 的跨场次成本视图：首页原有“最近场次模型调用”只看最新活动场次，新增只读总览后可直接看到全部记录累计、失败与预算余额。本轮不新增表、迁移、查询参数或写入接口。
+
+- 数据与接口：`GET /api/v1/model-usage/summary` 直接聚合全部 `ModelUsage`，包含已软删除场次、失败调用和 `session_id` 为空的未建场次失败，与 D031 全库预算、D032 全局失败列表同口径。返回 `call_count`、`success_count`、`failed_count`、`session_count`、`input_tokens`、`output_tokens`、`estimated_cost`、`total_latency_ms`、`total_demo_budget`、`remaining_demo_budget`、`demo_budget_reached` 和 `by_task_type`；`session_count` 只计非空场次，`by_task_type` 按 `task_type` 升序给出同一口径的统计。费用四舍五入到 6 位，余额下限为 0，`demo_budget_reached` 使用 `estimated_cost >= total_demo_budget`。
+- 前端：`frontend/src/components/model-usage-summary.tsx` 挂在首页概览下方，展示总调用/成功失败、token、估算费用、预算余额、预算进度条和按任务类型表格，并注明包含已软删除场次和无场次失败、费用不是供应商账单；`frontend/src/lib/api.ts` 增加响应类型与请求，加载/错误/刷新由组件处理。单场摘要、失败列表和预算拦截均不变。
+- 验证：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **99 passed, 3 warnings in 20.78s**，`ruff check app tests alembic` 通过；前端 ESLint 无输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `backend/tests/test_model_usage_summary_api.py` 3 项，覆盖空库、软删除场次与无场次失败聚合、预算达到口径。用隔离 SQLite 副本和 `LLM_PROVIDER=mock` 实际启动 8000/3000 服务，导入合成文字后接口返回 1 次成功调用、1 场次、105/204 tokens、0 费用和 20 预算余额，headless Edge DOM 确认首页总览卡片、问题提取分组与口径文案可见；这是 DOM 渲染断言，不是点击 E2E。
+- 边界与 Git：估算费用只求和已记录字段，不代表供应商账单，也不推断 ASR 单价；不做时间窗口、按场次明细或图表库，不返回错误全文、提示词、转写文字或密钥。未改 `backend/runtime/dev.db`，未新增迁移，未调用真实 LLM/ASR，未读取私有样本，未 push。功能提交 `9d58b03`。
+
+## 27. 本地运行与复核
 
 后端（PowerShell，工作目录 `E:\软件工程-ai面试\backend`）：
 
@@ -352,15 +361,15 @@ node 'node_modules\next\dist\bin\next' start --hostname 127.0.0.1 --port 3000
 
 验证写入功能时优先复制 `backend/runtime/dev.db` 到临时文件并给新进程设置独立的 `DATABASE_URL`，不要用临时验收请求污染开发库；验收结束删除自己创建的副本。不要删除、覆盖或重置现有 `dev.db`。
 
-## 27. 下一步与需要决策的点
+## 28. 下一步与需要决策的点
 
-1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）、单场完整 JSON 导出（D024）、提取规则离线评估基线（D025）、跨场次高频主题汇总（D026）、单场估算预算上限（D027）、全库只读 JSON 备份（D028）、真实 LLM 结构化提取（D029）、语音反思上传/转写（D030）、调用前配额/估算成本硬上限（D031）、失败模型调用观测（D032）、浏览器端语音录音（D033）、复习历史（D034）、Docker 启动路径加固（D035）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）和问题卡考察方向与严重度纠错（D038）均已闭环。后续可在“编辑历史/其余字段（问题类型、缺口、掌握状态和备注）编辑”、复习闭环的下一片（弱项诊断/自动对比）和转向其他 P0 之间选一个；整场永久擦除仍不得直接做成普通界面操作。
+1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）、单场完整 JSON 导出（D024）、提取规则离线评估基线（D025）、跨场次高频主题汇总（D026）、单场估算预算上限（D027）、全库只读 JSON 备份（D028）、真实 LLM 结构化提取（D029）、语音反思上传/转写（D030）、调用前配额/估算成本硬上限（D031）、失败模型调用观测（D032）、浏览器端语音录音（D033）、复习历史（D034）、Docker 启动路径加固（D035）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）和跨场次模型调用与估算费用总览（D039）均已闭环。后续可在“编辑历史/其余字段（问题类型、缺口、掌握状态和备注）编辑”、复习闭环的下一片（弱项诊断/自动对比）和转向其他 P0 之间选一个；整场永久擦除仍不得直接做成普通界面操作。
 2. 剩余 P0 仍包括真实供应商账单对账、自动语义对比（文字重答与用户自评基础版已完成）和 Docker 验证。D035 已修复迁移入口、Compose 健康依赖、前端构建时 API 地址与构建上下文，并用真实 Alembic 入口完成隔离 SQLite 的启动顺序验证；本机仍没有容器引擎，Docker 镜像构建和容器启动未完成；D036 已在临时 PostgreSQL 16.6 上验证空库迁移、时间列类型、导入与复习路径，并发/长时间运行仍未验证。真实 LLM Provider 与结构化输出校验已在 D029 完成；模型调用记录与单场摘要已覆盖 Mock、真实提取、成功 ASR 和失败提取/ASR（D023、D029、D031、D032），单场估算预算阈值已在 D027 完成；D031 已让三项用户硬上限在调用前生效（达到即 429）并把成功 ASR token 入账。待复习队列已有持久化任务、筛选、随机抽题、状态/自评、重答入口、跨场次高频主题汇总（D026，只读意图标签频次）和只追加复习历史（D034）；自适应间隔和更深弱项诊断未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复、单场完整 JSON 导出（D024）、全库只读 JSON 备份（D028，两者自 D037 起包含反思与复习历史）和 D030 语音反思文字；整场永久擦除、导出导入恢复与保留期尚未实现。D025 只完成 Mock 提取在固定合成样本上的离线回归，D029 只用合成文字验证了一次真实提取，仍不能替代真实答辩、语义质量或“复制给通用 AI”的对照评估。D033 已补齐浏览器内录音/暂停/重录并完成 headless Edge 假麦克风交互验证，D034 已补齐只追加复习历史并通过同页点击验证，但尚未进行真实物理麦克风录音质量评估。
 3. 用户已确认百炼 LLM、模型、单价与本地密钥，并允许安装 Docker 或使用其他部署验证方案；ASR 模型 `Qwen3-ASR-Flash` 与 `AUDIO_RETENTION=转写后删除` 已在 D030 落地为请求内存转写、不保存音频。`MAX_MODEL_CALLS_PER_SESSION=5`、`MAX_MODEL_COST_PER_SESSION=1`、`TOTAL_DEMO_BUDGET=20` 已由 D031 实现为调用前保护；不要写成仍未生效。
-4. 交互式浏览器点击 E2E 目前覆盖 D033 录音路径（headless Edge、fake media device、隔离库）、D034 复习历史（headless Edge、隔离库）和 D038 问题卡考察方向/严重度纠错（headless Edge、隔离库）：D033 的开始、暂停、继续、重录、停止转写、权限拒绝均有断言；D034 验证标记已掌握后历史同页自动出现且未整页刷新；D038 实际点击保存并整页刷新，断言考察方向、严重度与人工修改标记。D026、D027 只做了 headless Edge DOM 渲染断言，D028 只做 HTTP 和首页 HTML 检查，D029、D030 只做测试和隔离库 HTTP；不能把局部 E2E 写成全部流程已验证。
+4. 交互式浏览器点击 E2E 目前覆盖 D033 录音路径（headless Edge、fake media device、隔离库）、D034 复习历史（headless Edge、隔离库）和 D038 问题卡考察方向/严重度纠错（headless Edge、隔离库）：D033 的开始、暂停、继续、重录、停止转写、权限拒绝均有断言；D034 验证标记已掌握后历史同页自动出现且未整页刷新；D038 实际点击保存并整页刷新，断言考察方向、严重度与人工修改标记。D026、D027 与 D039 只做了 headless Edge DOM 渲染断言，D028 只做 HTTP 和首页 HTML 检查，D029、D030 只做测试和隔离库 HTTP；不能把局部 E2E 写成全部流程已验证。
 5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节，目前尚未达到；不能把问题卡编辑完成等同于整个 MVP 完成。
 
-## 28. 交接规则
+## 29. 交接规则
 
 - 每完成一个可验证小闭环，更新本文件、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`，并运行相关测试/构建。
 - 关键决策写 `docs/02-decision-log.md`；文档中的路径和阶段必须与当前磁盘、Git、测试一致，旧内容要核实、修正并保留决策来源，不能静默忽略。

@@ -449,7 +449,7 @@ queued
 - `GET /api/v1/sessions/{session_id}/usage` 对未知场次或已软删除场次返回 404；响应包含 `session_id`、`call_count`、`success_count`、`failed_count`、`input_tokens`、`output_tokens`、`estimated_cost`、`total_latency_ms`、`budget_limit`、`budget_exceeded`、`model_call_limit`、`model_cost_limit`、`total_demo_budget`、`total_demo_estimated_cost`、`next_model_call_allowed`、`next_model_call_block_reason` 和 `calls`。`calls` 按 `created_at`、`id` 倒序，每条记录带任务/供应商/模型、可空 `session_id`、tokens、估算费用、耗时、状态、可空 `error_message` 和创建时间。
 - 每次成功导入新增一条 `extraction` 调用记录：`provider="mock"`、`model_name="mock-rule-v1"`、`status="success"`、`estimated_cost=0.000000`。token 使用确定性启发式估算（非 ASCII 约 1 token/字，ASCII 约 4 字符/token），不是供应商精确 tokenizer；耗时只测 Mock 提取函数，不含解析、校验或写库。
 - 预算字段来自场次 `budget_limit` 与已记录 `calls` 的 `estimated_cost` 合计：未设置预算时两个字段均为 `null`；设置后仅当合计严格大于上限时 `budget_exceeded=true`（相等不算）。没有调用记录的历史场次返回零条 `calls`，不补写不可追溯的数据；不记录完整提示词、输入正文、模型原始输出或密钥。解析失败或没有识别到问题时不会创建场次，也不会写调用记录。
-- 早期 D023 只覆盖 Mock 提取的可观测性；D029 已加入真实提取的 tokens、模型和估算费用，D031 已加入调用前硬上限和成功 ASR 用量，D032 已补齐进入 Provider 调用后的失败记录及全局查询。真实供应商账单对账、失败重试/幂等与跨场次成本看板尚未实现。场次详情页展示调用记录与估算费用，首页第三张指标卡读取最近活动场次的真实汇总，并新增失败调用面板。
+- 早期 D023 只覆盖 Mock 提取的可观测性；D029 已加入真实提取的 tokens、模型和估算费用，D031 已加入调用前硬上限和成功 ASR 用量，D032 已补齐进入 Provider 调用后的失败记录及全局查询，D039 已加入跨场次调用与估算费用总览。真实供应商账单对账、失败重试/幂等仍未实现。场次详情页展示调用记录与估算费用，首页第三张指标卡读取最近活动场次的真实汇总，并新增失败调用面板和跨场次模型调用总览。
 
 已实现（D027）：
 
@@ -475,6 +475,14 @@ queued
 - 仅记录已经进入 Provider 调用后的提取/ASR 异常：`status="failed"`，tokens 与估算费用为 0，保留任务、provider、模型、耗时和用户可读错误；不保存原始发言、提示词、音频、上游响应或密钥。缺失密钥、音频为空/超限/类型不支持、预算 429 等调用前错误不记录。失败仍返回 502，不创建半成品场次或反思。
 - ASR 失败关联当前场次，因此单场 usage 的 `calls`、`failed_count` 也包含它；0 估算费用不改变已有预算合计。迁移 `d59b07b94084` 将 `model_usages.session_id` 放宽为可空，降级时先清理无场次失败行再恢复 NOT NULL。
 - D032 验证：新增 `backend/tests/test_model_failure_observability.py` 3 项与迁移升降级断言，更新预算测试和迁移 HEAD；全量 **86 passed, 3 warnings in 16.41s**，`ruff`、前端 ESLint 和 `next build` 通过。开发库从 `b97021ef319e` 升到 `d59b07b94084` 且数据计数不变；未做独立 HTTP 预览、交互式浏览器点击或真实账单对账。
+
+已实现（D039）：跨场次模型调用与估算费用总览
+
+`GET /api/v1/model-usage/summary`
+
+- 只读接口，无查询参数；聚合全部 `ModelUsage`（含已软删除场次、失败调用和 `session_id=NULL` 的未建场次失败），与 D031 全库预算、D032 全局失败列表采用同一数据范围。返回 `call_count`、`success_count`、`failed_count`、`session_count`、`input_tokens`、`output_tokens`、`estimated_cost`、`total_latency_ms`、`total_demo_budget`、`remaining_demo_budget`、`demo_budget_reached` 和 `by_task_type`。
+- `session_count` 只统计 `session_id` 非空的场次数；`by_task_type` 按 `task_type` 升序，每项返回同一口径的 `task_type`、`call_count`、`success_count`、`failed_count`、`input_tokens`、`output_tokens`、`estimated_cost`、`total_latency_ms`。估算费用汇总保留 6 位小数，余额下限为 0；`demo_budget_reached` 使用 `estimated_cost >= total_demo_budget`，与 D031 的硬上限判断同口径。费用只汇总已记录估算值，不代表供应商账单，也不推断 ASR 单价。
+- 首页 `frontend/src/components/model-usage-summary.tsx` 展示累计调用、token、估算费用、预算余额、预算进度条及按任务类型表格，并提供刷新；数据只读，不改变任何单场 budget 或失败列表。D039 验证：新增 `backend/tests/test_model_usage_summary_api.py` 3 项，全量 **99 passed, 3 warnings in 20.78s**，`ruff`、前端 ESLint 和 `next build` 通过；隔离 SQLite + Mock 的 HTTP 调用及 headless Edge DOM 渲染已确认，但不是完整点击 E2E。未修改 `backend/runtime/dev.db`，未调用真实模型。
 
 ### 4.16 删除和导出
 

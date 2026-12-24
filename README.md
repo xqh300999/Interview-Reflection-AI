@@ -135,6 +135,7 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 - PostgreSQL 时间戳兼容（D036）：模型中的 19 个时间列统一为带时区的 UTC，迁移在 PostgreSQL 把旧 naive 值按 UTC 转为 `timestamptz`，SQLite 跳过；已在临时 PostgreSQL 16.6 验证空库全量迁移、拟真导入与复习，修复了 D035 冒烟时 `asyncpg` 的 naive/aware 相减错误。Docker 容器仍未验证。
 - 完整 JSON 备份补全（D037）：单场和全库 JSON 的 `export_version` 升为 2，每道题新增 `reflection`（对象或 `null`）与按 `reviewed_at`/`id` 升序的 `review_events`；已软删除问题中的反思与复习历史仍保留，不导出音频本体、密钥或内部路径。
 - 问题卡考察方向与严重度纠错（D038）：问题卡编辑态为每道题提供 7 个考察方向复选与 1–5 严重度选择，只提交实际变化的字段；原值保存不误标人工修改，严重度在只读卡片上直接可见。仍沿用原有 PATCH，不新增迁移或接口。
+- 跨场次模型调用与估算费用总览（D039）：首页在最新场次调用卡之外新增只读总览，汇总全部已记录调用（含已软删除场次和未建场次的失败）的调用/成功/失败次数、场次数、tokens、估算费用、耗时和预算余额，并按任务类型分组；预算余额与 D031 硬上限同口径，费用不是供应商账单。
 
 ## 本地运行
 
