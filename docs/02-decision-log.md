@@ -562,3 +562,16 @@
 - 返回内容：总计包含调用数、成功/失败数、有调用的场次数（`session_count`）、输入/输出 token、估算费用和总耗时；`by_task_type` 按 `task_type` 给出相同口径的分组；另返回 `total_demo_budget`、`remaining_demo_budget` 和 `demo_budget_reached`。`remaining_demo_budget` 为 0 时表示余额已用尽，不负数；`demo_budget_reached` 与调用前硬上限的 `>=` 判定一致。
 - 边界：估算费用只求和已记录字段，不代表供应商账单，也不会推断 ASR 单价；不做时间窗口、按场次明细或图表库，不返回错误全文、提示词、转写文字或密钥。本切片只读统计，不改变预算拦截、单场用量或失败列表。
 - 验证（2026-12-24，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **99 passed, 3 warnings in 20.78s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `backend/tests/test_model_usage_summary_api.py` 3 项，覆盖空库、含已软删除场次与无场次失败的总计、按 `task_type` 分组和预算达到口径。隔离 SQLite 副本上以 `LLM_PROVIDER=mock` 启动 API 与生产构建前端，导入一段合成问答后 `GET /api/v1/model-usage/summary` 返回 1 次成功调用、1 个场次、105 输入 token、204 输出 token、0.000000 估算费用和 20.000000 演示预算余额，`by_task_type` 含 `extraction`；headless Edge DOM 确认首页总览卡片、问题提取分组与口径说明可见。未新增表或迁移，未改 `backend/runtime/dev.db`，未调用真实 LLM/ASR，未读取私有样本，未 push。
+
+## D040：已软删除场次可由用户确认后永久擦除
+
+- 日期：2026-12-24
+- 状态：接受
+- 问题：D022 提供的是软删除，只把场次从复盘和练习入口隐藏；原始转写、问题卡、回答、反思、重答和复习历史仍保存在数据库里。FR-10 要求隐私性删除，但直接做“一键清空”误删代价高，也没有回收站之外的可恢复备份。
+- 决策：新增 `POST /api/v1/sessions/{session_id}/purge`，只允许擦除已软删除的场次。请求体为 `{"confirm_title": "场次原标题"}`，必须与数据库中的标题完全一致；用户需先在已删除场次列表中点击“永久擦除”，再输入标题并再次确认。该动作不新建表、不新增迁移，也不改变现有删除/恢复接口；`GET /sessions?include_deleted=true` 不再返回已擦除场次，重复擦除或尝试恢复返回 404。
+- 校验与错误：未知场次 404；仍为活跃状态 409（必须先软删除）；`confirm_title` 缺失、空白或超过 200 字 422；标题不一致 400，且不改变任何数据。确认成功后返回 `{"session_id": "...", "purged": true}`。
+- 数据清理范围：删除该场次的原始转写、问题组（含已软删除项）、所有问题（含追问与已软删除项）、回答、待复习任务、复习历史、重答和反思。SQLite 当前没有依赖外键强制级联，因此服务端按子表到父表顺序显式删除，并在同一个数据库事务提交；不依赖 ORM 延迟加载或数据库方言行为。当前没有持久化音频文件，因此不执行文件系统删除。
+- 费用记录：`ModelUsage` 不物理删除，而是把该场次的 `session_id` 设为 NULL、清空 `error_message`，保留任务类型、token、估算费用与延迟；因此 D031 的全库估算费用和 D039 的总调用/Token/费用不会因擦除降低。已经无场次的失败记录不处理；D039 的 `session_count` 会相应减少，文档要明确“有调用的场次数”不等于保留内容场次数。
+- 前端：在“已删除的场次”中增加“永久擦除”入口，只有用户输入与当前场次完全一致的标题后才能提交；进入确认区和点击确认是两个明确动作，取消不发起请求，失败时显示后端错误并保留列表。
+- 不纳入本轮：保留期自动清理、恢复密钥、备份导入/还原、对象存储文件删除、账号权限或操作审计。
+- 验证（2026-12-24，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **101 passed, 3 warnings in 21.92s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `backend/tests/test_session_purge_api.py` 2 项，覆盖活跃 409、未知 404、错误标题 400、缺字段/空白/超长 422、全部子表清空、同场 `ModelUsage` 脱钩且费用保留、另一场次与无场次失败记录不受影响。隔离 SQLite 副本上以 `LLM_PROVIDER=mock` 启动 8000/3000，用 soft-deleted 场次通过 headless Edge/CDP 实际点击验证：确认区展开、错误标题时按钮保持禁用、原标题匹配后可提交；成功后列表消失、`GET` 与恢复均 404、整页刷新后不再出现，并检查了不可恢复与费用记录保留文案。未新增表或迁移，`backend/runtime/dev.db` 仍为 `f7dc23021300`；未调用真实 LLM/ASR，未读取私有样本，未 push。功能提交 `ad7728d`。

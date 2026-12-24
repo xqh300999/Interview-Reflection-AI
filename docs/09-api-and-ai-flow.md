@@ -317,7 +317,7 @@ queued
 
 `DELETE /api/v1/question-groups/{group_id}` 软删除整组，`POST /api/v1/question-groups/{group_id}/restore` 恢复整组。两个接口都返回更新后的问题组树，成功状态码为 200，并遵循 D017。
 
-- 删除仅写入 `QuestionGroup.deleted_at` 与 `updated_at`，保留问题、回答、编辑标记和原始转写；不提供硬删除或永久擦除。
+- 删除仅写入 `QuestionGroup.deleted_at` 与 `updated_at`，保留问题、回答、编辑标记和原始转写；不提供问题组级硬删除，整场永久擦除由 D040 的场次级接口处理。
 - `DELETE` 和 `restore` 都是幂等操作：重复删除保留原 `deleted_at`，重复恢复保留原 `updated_at`；未知问题组返回 404。
 - 已删除组仍可通过显式恢复接口恢复，但对它执行 `PATCH` 返回 404；恢复后才能继续编辑。
 - 场次详情默认只返回活动问题组。`GET /api/v1/sessions/{session_id}?include_deleted=true` 同时返回已删除组，供前端“已删除问题组”区使用；场次统计只计算活动组。
@@ -449,7 +449,7 @@ queued
 - `GET /api/v1/sessions/{session_id}/usage` 对未知场次或已软删除场次返回 404；响应包含 `session_id`、`call_count`、`success_count`、`failed_count`、`input_tokens`、`output_tokens`、`estimated_cost`、`total_latency_ms`、`budget_limit`、`budget_exceeded`、`model_call_limit`、`model_cost_limit`、`total_demo_budget`、`total_demo_estimated_cost`、`next_model_call_allowed`、`next_model_call_block_reason` 和 `calls`。`calls` 按 `created_at`、`id` 倒序，每条记录带任务/供应商/模型、可空 `session_id`、tokens、估算费用、耗时、状态、可空 `error_message` 和创建时间。
 - 每次成功导入新增一条 `extraction` 调用记录：`provider="mock"`、`model_name="mock-rule-v1"`、`status="success"`、`estimated_cost=0.000000`。token 使用确定性启发式估算（非 ASCII 约 1 token/字，ASCII 约 4 字符/token），不是供应商精确 tokenizer；耗时只测 Mock 提取函数，不含解析、校验或写库。
 - 预算字段来自场次 `budget_limit` 与已记录 `calls` 的 `estimated_cost` 合计：未设置预算时两个字段均为 `null`；设置后仅当合计严格大于上限时 `budget_exceeded=true`（相等不算）。没有调用记录的历史场次返回零条 `calls`，不补写不可追溯的数据；不记录完整提示词、输入正文、模型原始输出或密钥。解析失败或没有识别到问题时不会创建场次，也不会写调用记录。
-- 早期 D023 只覆盖 Mock 提取的可观测性；D029 已加入真实提取的 tokens、模型和估算费用，D031 已加入调用前硬上限和成功 ASR 用量，D032 已补齐进入 Provider 调用后的失败记录及全局查询，D039 已加入跨场次调用与估算费用总览。真实供应商账单对账、失败重试/幂等仍未实现。场次详情页展示调用记录与估算费用，首页第三张指标卡读取最近活动场次的真实汇总，并新增失败调用面板和跨场次模型调用总览。
+- 早期 D023 只覆盖 Mock 提取的可观测性；D029 已加入真实提取的 tokens、模型和估算费用，D031 已加入调用前硬上限和成功 ASR 用量，D032 已补齐进入 Provider 调用后的失败记录及全局查询，D039 已加入跨场次调用与估算费用总览，D040 的永久擦除只将同场用量脱钩为 `session_id=NULL` 而不删除，以保留全库费用口径。真实供应商账单对账、失败重试/幂等仍未实现。场次详情页展示调用记录与估算费用，首页第三张指标卡读取最近活动场次的真实汇总，并新增失败调用面板和跨场次模型调用总览。
 
 已实现（D027）：
 
@@ -498,6 +498,14 @@ queued
 - 删除/恢复不级联改写问题组、问题、回答、原始转写、重答或复习任务，也不移动数据；恢复场次后，此前单独软删除的问题组/问题仍保持删除。
 - 前端在场次详情页提供“删除本场”二次确认，成功后返回首页；首页“已删除的场次”区读取 `include_deleted=true` 的列表并提供恢复按钮。
 
+已实现（D040）：整场已软删除数据的人工永久擦除
+
+`POST /api/v1/sessions/{session_id}/purge`
+
+- 请求体 `{ "confirm_title": "<当前场次标题完全一致>" }`。仅允许已软删除场次：活动场次 409、未知场次 404、标题不一致 400；缺字段、空白或超过 200 字符 422。成功返回 `{ "session_id": "...", "purged": true }`。
+- 永久删除该场的原始发言、转写轮次、问题组、问题、回答、反思、复习任务、复习事件和重答，已软删除的子项同样清理。为保留 D031 全库预算与 D039 跨场次成本口径，同场 `ModelUsage.session_id` 置空并清空 `error_message`，不物理删除用量；其他场次与无场次失败记录不变。
+- 首页“已删除的场次”提供“永久擦除”入口；需展开确认区并输入原标题后才能提交，界面说明不可恢复、清理范围与费用保留口径。取消不发请求，失败保留列表并显示错误。无新增表、字段或迁移；D040 验证为后端 **101 passed, 3 warnings in 21.92s**、`ruff`、前端 ESLint/build 通过，隔离 SQLite 副本 headless Edge/CDP 点击确认区、错标题禁用、原标题提交、行消失、`GET`/restore 404 与刷新后不可见。未改 `backend/runtime/dev.db`。
+
 已实现（D019 / D024）：
 
 `GET /api/v1/sessions/{session_id}/export?format=markdown|json`
@@ -512,7 +520,7 @@ queued
 
 尚未实现：
 
-整场永久擦除、导出导入恢复和保留期策略尚未实现（全库只读备份见 4.18）。真正擦除时应清理：
+导出导入恢复和保留期策略尚未实现（全库只读备份见 4.18）。D040 的手动整场永久擦除已清理：
 
 - 原始文本。
 - 录音和视频。
@@ -543,7 +551,7 @@ queued
 - 只读接口。`include_deleted` 默认 `true`，因此默认包含已软删除场次；传 `false` 只打包活动场次。每个被纳入的场次仍保留其已软删除的问题组/问题等子项，与单场 JSON 一致。
 - 200 返回 `application/json; charset=utf-8` 和 `Content-Disposition: attachment; filename="interview-reflection-export-<UTC 时间戳>.json"`。顶层字段为 `export_version`（D028 时为 1；D037 起为 2）、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`。
 - `sessions` 按 `created_at` 倒序、同时间按 `id` 倒序；每项包含 `session`、`transcript_turns`、`question_groups`、`model_usages`，字段与单场 JSON 的对应字段一致。它包含原始发言、转写、软删除内容和模型调用统计，仅用于本地备份，不是公开分享格式。
-- 不修改数据库，不新增模型、迁移或依赖；没有导出导入恢复、永久擦除、保留期或加密，也不包含系统密钥或本机路径。
+- 不修改数据库，不新增模型、迁移或依赖；没有导出导入恢复、保留期或加密（永久擦除见 4.16 的 D040 接口），也不包含系统密钥或本机路径。
 - 首页“数据备份”区提供“导出全库 JSON 备份”和“仅活动场次”两个下载链接，并明确包含软删除范围和隐私边界。单场 Markdown/JSON 的既有语义不变。
 - D037：单场和全库 JSON 的每道题同步包含 `reflection` 与 `review_events`，反思保留文本、自评、原因、下一步及时间，事件按 `reviewed_at`、`id` 升序；已软删除问题仍保留其反思与历史。软删除场次、问题组、问题的可见性仍按原有备份语义；不导出音频本体、密钥或本机路径。
 

@@ -104,7 +104,7 @@ erDiagram
 - `(user_id, occurred_at desc)`
 - `(status)`
 
-`deleted_at` 只标记整场软删除，不批量改写问题组、问题、回答、重答或复习任务；默认场次列表和所有子资源接口把已删除场次视为不存在，`include_deleted=true` 的列表用于恢复入口。恢复场次只清除自身的 `deleted_at`，此前单独软删除的问题组/问题不会自动复活（D022）。
+`deleted_at` 只标记整场软删除，不批量改写问题组、问题、回答、重答或复习任务；默认场次列表和所有子资源接口把已删除场次视为不存在，`include_deleted=true` 的列表用于恢复入口。恢复场次只清除自身的 `deleted_at`，此前单独软删除的问题组/问题不会自动复活（D022）。D040 起，已软删除场次可在请求体标题与原场次完全一致后调用 `POST /api/v1/sessions/{session_id}/purge` 永久擦除整场及其子数据；活动场次返回 409，标题不一致返回 400，未知场次 404，缺字段/空白/超 200 字符 422。该操作不新增表或迁移，且不可恢复。
 
 `budget_limit` 是 D027 增加的单场估算费用上限，可空；只与 `ModelUsage.estimated_cost` 的合计比较，严格大于才标记超额。软删除场次不清空该值，恢复后保留；不随子项删除改变，也不构成调用前硬性预算控制。
 
@@ -366,7 +366,7 @@ D038 起，`intent_codes` 与 `severity` 可通过现有问题组 PATCH 人工�
 - `(session_id, created_at)`
 - `(task_type, status)`
 
-实现说明（2026-12-23，D023；D029、D032 更新）：`session_id` 随场次硬删除级联；可空的 `session_id` 让尚未创建场次的导入失败也能留痕。SQLite 当前实现使用 `numeric(12,6)` 保存费用，默认 `0`，状态为 `success` 或 `failed`，失败信息可空。每次成功导入只写一条提取记录：默认 `provider="mock"`、`model_name="mock-rule-v1"` 使用启发式 token；当 `LLM_PROVIDER=bailian` 时，D029 的真实 provider 按百炼返回的实际 prompt/completion tokens 和本地配置单价（本轮 2 / 8 元每百万）计算 `estimated_cost`，并记录 provider、模型和延迟。模型输出非法、超时或 HTTP 失败返回 502，不写半成品场次；D032 起，已经进入 Provider 调用后的提取/ASR 失败写一条 `status="failed"` 的 `ModelUsage`（0 tokens、0 估算费用、可读错误、耗时；导入失败 `session_id=NULL`，ASR 失败关联当前场次）。未发起调用的缺失密钥、音频校验失败和预算 429 不记录。迁移 `d59b07b94084` 将 `session_id` 放宽为可空。不保存输入正文、提示词、模型原始输出或密钥。D027 的预算字段在 `DefenseSession.budget_limit`，它只是已记录调用估算费用合计的观测阈值，不是供应商账单，也不是调用前硬拦截。
+实现说明（2026-12-23，D023；D029、D032、D040 更新）：`session_id` 外键默认随场次删除级联；可空的 `session_id` 让尚未创建场次的导入失败也能留痕。D040 的整场永久擦除不物理删除同场 `ModelUsage`，而是将 `session_id` 置空、`error_message` 清空，使 D031 全库预算与 D039 跨场次总览仍保留已发生费用；其他场次与无场次失败记录不变。SQLite 当前实现使用 `numeric(12,6)` 保存费用，默认 `0`，状态为 `success` 或 `failed`，失败信息可空。每次成功导入只写一条提取记录：默认 `provider="mock"`、`model_name="mock-rule-v1"` 使用启发式 token；当 `LLM_PROVIDER=bailian` 时，D029 的真实 provider 按百炼返回的实际 prompt/completion tokens 和本地配置单价（本轮 2 / 8 元每百万）计算 `estimated_cost`，并记录 provider、模型和延迟。模型输出非法、超时或 HTTP 失败返回 502，不写半成品场次；D032 起，已经进入 Provider 调用后的提取/ASR 失败写一条 `status="failed"` 的 `ModelUsage`（0 tokens、0 估算费用、可读错误、耗时；导入失败 `session_id=NULL`，ASR 失败关联当前场次）。未发起调用的缺失密钥、音频校验失败和预算 429 不记录。迁移 `d59b07b94084` 将 `session_id` 放宽为可空。不保存输入正文、提示词、模型原始输出或密钥。D027 的预算字段在 `DefenseSession.budget_limit`，它只是已记录调用估算费用合计的观测阈值，不是供应商账单，也不是调用前硬拦截。
 
 D039 不新增字段或迁移：跨场次模型调用总览直接从 `ModelUsage` 读取全部行，包含已软删除场次的记录与 `session_id` 为空的失败，并按 `task_type` 汇总调用数、成功/失败数、tokens、估算费用和耗时；场次数只计非空 `session_id`。估算费用不是供应商账单，不包含尚未确认的 ASR 单价。
 
@@ -514,7 +514,7 @@ pending
 ## 6. 数据保留与隐私
 
 - `raw_text`、录音引用和项目材料默认属于私有数据。
-- 用户删除场次时，应同时删除转写、问题卡、录音引用和模型使用明细。
+- D040 的整场永久擦除删除原始文本、转写、问题卡、反思、复习任务/事件、重答与录音引用；关联 `ModelUsage` 不删除，只将 `session_id` 置空并清空错误文案，保留全库费用口径；不提供自动保留期、批量擦除或导出导入恢复。
 - 导出时提供 Markdown 和 JSON。D024 的 Markdown 只包含当前活动问题卡，JSON 是单场完整备份，包含原始 `raw_text`、组织化转写、软删除组/题及 `deleted_at`、回答、复习任务、重答与自评、Mock 调用统计；JSON 顶层为 `export_version`、`exported_at`、`includes_deleted`、`session`、`transcript_turns`、`question_groups`、`model_usages`，不新增表和字段。D037 起单场和全库 `export_version` 均为 2：每道题新增 `reflection`（对象或 `null`）与按 `reviewed_at`/`id` 升序的 `review_events`，并保留软删除问题中的反思与历史；仍不新增表、字段或导入接口。D028 的全库 JSON 顶层为 `export_version`、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`；每个 `sessions` 项复用上述 `session`/`transcript_turns`/`question_groups`/`model_usages` 四字段，同样不新增表和字段。
 - 公开演示数据必须人工替换为模拟项目。
 - `ModelUsage` 不应保存完整输入文本，只保存统计和任务类型。
