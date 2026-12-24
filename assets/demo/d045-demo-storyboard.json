@@ -1,0 +1,104 @@
+[
+  {
+    "id": "01-title",
+    "kind": "title",
+    "section": "课程两周 MVP 演示",
+    "caption": "",
+    "narration": "这是答辩错题本：把一次面试或答辩的问答，变成下一次更好的回答。下面的演示使用隔离数据库里的合成数据，模型由本地 Mock 提供，不包含真实付费调用，也不使用私有材料。"
+  },
+  {
+    "id": "02-home-overview",
+    "kind": "screenshot",
+    "section": "01 / 11 · 首页总览",
+    "image": "d045-screens/02-home-overview.png",
+    "caption": "首页：待复习、掌握进度、跨场次模型调用与估算费用",
+    "narration": "首页先告诉我们哪里还需要练。待复习问题、本周已掌握、最近模型调用，以及跨场次的 token、耗时和估算费用都在这里。所有数字来自真实本地接口，刷新页面后仍然一致。"
+  },
+  {
+    "id": "03-import-form",
+    "kind": "screenshot",
+    "section": "02 / 11 · 文字导入",
+    "image": "d045-screens/04-import-form.png",
+    "caption": "文字导入：问题组、主问题、追问链与考察方向",
+    "narration": "新建复盘时，可以粘贴带用户、面试官等角色标签的问答记录。系统把每道提问、原回答、主问题与追问链整理成问题组，并标注考察方向和严重度。演示中已预填一份完全合成的校园项目答辩记录。"
+  },
+  {
+    "id": "04-session-overview",
+    "kind": "screenshot",
+    "section": "03 / 11 · 场次详情",
+    "image": "d045-screens/05-session-overview.png",
+    "caption": "场次详情：问题组、追问链、调用次数与估算费用",
+    "narration": "这是导入后的场次页。四个问题组、七道问题、三条追问链一目了然；模型调用只记录 token、耗时和估算费用，不保存提示词或原始模型输出。默认的 Mock 提取费用为零。"
+  },
+  {
+    "id": "05-session-reflection",
+    "kind": "screenshot",
+    "section": "04 / 11 · 语音与文字反思",
+    "image": "d045-screens/06-session-reflection.png",
+    "caption": "问题卡：反思、自评、原因与下一步动作可编辑",
+    "narration": "点开问题卡，可以看到原始回答和考察标签。用户可以用文字补充反思，或点击开始录音，也可以上传已有音频，得到可编辑的转写。音频只在本次转写请求中使用，转写后会删除，不长期保存。"
+  },
+  {
+    "id": "06-retry-original",
+    "kind": "screenshot",
+    "section": "05 / 11 · 再答一次",
+    "image": "d045-screens/07-retry-original.png",
+    "caption": "重答：先看问题，再组织一次新的回答",
+    "narration": "复习不只看答案。针对同一道题，可以先回到问题本身，重新组织一次回答。每次重答都会独立保存，不会覆盖原回答。"
+  },
+  {
+    "id": "07-retry-version",
+    "kind": "screenshot",
+    "section": "06 / 11 · 重答版本链",
+    "image": "d045-screens/08-retry-retry.png",
+    "caption": "重答版本链：每次重答独立保存，可回看",
+    "narration": "保存后会生成新的重答版本和可回看的版本链。首次对比以原回答为基准，之后以相邻的上一次重答为基准。截图里保留了第一次重答和它的人工对比记录。"
+  },
+  {
+    "id": "08-retry-comparison",
+    "kind": "screenshot",
+    "section": "07 / 11 · 逐维自评对比",
+    "image": "d045-screens/09-retry-comparison.png",
+    "caption": "对比：结论、证据、边界与取舍，逐项用户自评",
+    "narration": "对比分成结论、证据、边界与取舍三个维度。用户逐项选择更好、持平或更差，并写下具体变化。这里没有自动评分，也不会把用户自评伪装成 AI 结论。"
+  },
+  {
+    "id": "09-review-topics",
+    "kind": "screenshot",
+    "section": "08 / 11 · 跨场次复习中心",
+    "image": "d045-screens/10-review-topics.png",
+    "caption": "复习中心：跨场次高频主题与复习重点",
+    "narration": "复习中心把多个场次按考察方向聚合。高频主题展示出现频次；复习重点把尚未掌握、严重度高的问题排在前面。它们帮助安排学习优先级，不是能力评分。"
+  },
+  {
+    "id": "10-review-queue",
+    "kind": "screenshot",
+    "section": "09 / 11 · 复习队列",
+    "image": "d045-screens/11-review-queue.png",
+    "caption": "复习队列：筛选、随机抽题、标记已掌握或先跳过",
+    "narration": "复习队列支持按状态和问题类型筛选，也可以随机抽一道待复习题。完成后记录自评，标记已掌握或先跳过。每道题还能直接跳到重答，继续修改自己的回答。"
+  },
+  {
+    "id": "11-review-history",
+    "kind": "screenshot",
+    "section": "10 / 11 · 复习历史",
+    "image": "d045-screens/12-review-history.png",
+    "caption": "复习历史：每次操作保留状态快照与到期时间",
+    "narration": "每次标记都会写入最近复习记录，保留当时的状态快照和下一次到期时间。这里可以看到先跳过、已掌握以及不同自评分数的历史。"
+  },
+  {
+    "id": "12-backup",
+    "kind": "screenshot",
+    "section": "11 / 11 · 备份与边界",
+    "image": "d045-screens/03-home-backup.png",
+    "caption": "备份入口：全库导出、单场导入、全库导入为副本",
+    "narration": "最后看数据安全与备份。首页的数据备份区可以导出全部场次的 JSON，也可以把单场或全库备份导入为独立的新副本，不覆盖已有数据。软删除、恢复和永久擦除也都有明确的确认和边界。"
+  },
+  {
+    "id": "13-closing",
+    "kind": "closing",
+    "section": "进入下一轮复习",
+    "caption": "",
+    "narration": "从文字导入、问题组与追问链，到重答对比和跨场次复习，课程两周 MVP 的核心复盘闭环已经可以在本地完整演示。工程文档、测试和已知边界都记录在仓库中。谢谢观看。"
+  }
+]

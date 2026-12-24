@@ -68,7 +68,7 @@ export default function Home() {
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <div>
                 <h3 className="font-semibold text-slate-950">最近复盘</h3>
-                <p className="mt-1 text-xs text-slate-500">还没有导入任何记录</p>
+                <p className="mt-1 text-xs text-slate-500">最近导入的场次会显示在这里</p>
               </div>
               <FileText className="size-5 text-slate-400" aria-hidden="true" />
             </div>
