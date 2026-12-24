@@ -325,6 +325,7 @@ D038 起，`intent_codes` 与 `severity` 可通过现有问题组 PATCH 人工�
 - 每次成功的 `POST /api/v1/questions/{question_id}/review`（含自动补建首个任务）插入一条新事件，不覆盖旧事件；404/422 不写。
 - `GET /api/v1/review/history?limit=20` 默认 20、范围 1–50，按 `reviewed_at` 倒序、`id` 倒序，返回复用 question/group/session 摘要的条目。
 - 事件与问题/组/场次的可见性保持一致：父级软删除时隐藏，恢复后仍可见；没有历史回填，不包含重答事件。D037 起单场/全库 JSON 导出也包含反思与这些复习事件（`export_version=2`），同问题事件按 `reviewed_at`、`id` 升序。
+- D043 的跨场次复习重点不新增表或字段：服务层基于活跃问题、复习任务和活跃题的意图标签只读聚合，`pending`、`skipped` 计未掌握，`completed` 计已掌握；不是新的持久化复习状态，也不参与自适应调度。
 
 ### 3.15 EvidenceItem
 

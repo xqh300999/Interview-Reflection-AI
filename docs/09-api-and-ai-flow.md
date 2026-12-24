@@ -581,6 +581,14 @@ D042 在既有 `PATCH /api/v1/question-groups/{group_id}` 的问题卡更新项�
 
 验证：新增问题类型 PATCH 与复习筛选测试，问题卡 API 共 10 项通过；后端全量 **104 passed, 3 warnings in 22.82s**，`ruff`、前端 ESLint/build 通过；隔离 SQLite 上以 headless Edge/CDP 实际点击保存，API 与整页刷新一致，`/review` 类型筛选只显示澄清任务。无表、字段、迁移或接口路径变化；`backend/runtime/dev.db` 未改，未调用真实 LLM/ASR，未读取私有样本。功能提交 `78018e2`。
 
+### 4.22 跨场次复习重点（D043）
+
+已实现只读 `GET /api/v1/review/focus`，默认 `limit=5`（范围 1–20，越界返回 422）：
+
+- 只取活跃场次、题组、问题和复习任务；按 `intent_codes` 汇总，`pending` 和 `skipped` 都算未掌握，`completed` 算已掌握，`severity>=4` 且未掌握算高严重度。只返回未掌握数大于 0 的方向，按未掌握数、高严重度数、场次数、题数、代码排序。
+- 每条含 `code`、`label`、`question_count`、`pending_count`、`skipped_count`、`completed_count`、`unmastered_count`、`high_severity_unmastered_count`、`session_count`；同一道题的重复方向代码只计一次，未知代码按原值展示。它是学习优先级的只读提示，不是模型能力评分，不写入数据。
+- 前端 `/review` 增加“复习重点”卡（前五方向、进度条、刷新按钮）；标为已掌握后重取重点、主题、队列与历史。新增 `backend/tests/test_review_focus_api.py` 2 项；后端全量 **106 passed, 3 warnings in 23.43s**，`ruff`、前端 ESLint/build 通过；隔离 SQLite + headless Edge/CDP 验证点击后首项从 79 个未掌握 / 55 个高严重度变为 78 / 54，任务数 79→78，整页刷新后一致。无表、字段或迁移，开发库未改；功能提交 `2f3470c`。
+
 ## 5. AI 调用流程与预算
 
 ### 5.1 文字导入版本
