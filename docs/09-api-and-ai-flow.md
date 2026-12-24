@@ -522,7 +522,7 @@ queued
 
 尚未实现：
 
-全库批量导入和保留期策略尚未实现（单场备份导入见 4.20；全库只读备份见 4.18）。D040 的手动整场永久擦除已清理：
+保留期、加密、覆盖/合并式还原与导入历史尚未实现（单场备份导入见 4.20；全库只读备份见 4.18；全库导入为独立新副本见 4.23）。D040 的手动整场永久擦除已清理：
 
 - 原始文本。
 - 录音和视频。
@@ -553,7 +553,7 @@ queued
 - 只读接口。`include_deleted` 默认 `true`，因此默认包含已软删除场次；传 `false` 只打包活动场次。每个被纳入的场次仍保留其已软删除的问题组/问题等子项，与单场 JSON 一致。
 - 200 返回 `application/json; charset=utf-8` 和 `Content-Disposition: attachment; filename="interview-reflection-export-<UTC 时间戳>.json"`。顶层字段为 `export_version`（D028 时为 1；D037 起为 2）、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`。
 - `sessions` 按 `created_at` 倒序、同时间按 `id` 倒序；每项包含 `session`、`transcript_turns`、`question_groups`、`model_usages`，字段与单场 JSON 的对应字段一致。它包含原始发言、转写、软删除内容和模型调用统计，仅用于本地备份，不是公开分享格式。
-- 不修改数据库，不新增模型、迁移或依赖；没有全库批量导入、保留期或加密（单场备份导入见 4.20，永久擦除见 4.16 的 D040 接口），也不包含系统密钥或本机路径。
+- 不修改数据库，不新增模型、迁移或依赖；全库导入为独立新副本见 4.23，单场备份导入见 4.20，永久擦除见 4.16 的 D040 接口；没有保留期、导入历史或加密，也不包含系统密钥或本机路径。
 - 首页“数据备份”区提供“导出全库 JSON 备份”和“仅活动场次”两个下载链接，并明确包含软删除范围和隐私边界。单场 Markdown/JSON 的既有语义不变。
 - D037：单场和全库 JSON 的每道题同步包含 `reflection` 与 `review_events`，反思保留文本、自评、原因、下一步及时间，事件按 `reviewed_at`、`id` 升序；已软删除问题仍保留其反思与历史。软删除场次、问题组、问题的可见性仍按原有备份语义；不导出音频本体、密钥或本机路径。
 
@@ -572,7 +572,7 @@ queued
 
 - 只接受 D037 的 `export_version=2` 单场完整导出 JSON（顶层包含 `session` 及同级 `transcript_turns`、`question_groups`、`model_usages`）；旧版本、全库 `sessions` 格式、已软删场次、未知字段、重复题组编号/转写序号/问题 ID、悬空或成环父链及其他校验失败均返回 422，不留下部分写入。接口非幂等 upsert，每次导入都生成新场次和全部子记录 ID。
 - 保留原场次文本、分类、严重度、人工编辑标记、软删除标记、时间戳、预算阈值、反思、复习事件、重答与模型用量历史；`exported_at` 不入库。恢复的 `ModelUsage` 只作为副本的历史用量，不触发新 LLM/ASR 调用，仍参与 D031/D039 的预算口径。
-- 前端首页“数据备份”卡提供单文件 `.json` 选择器；浏览器本地读取并提交，成功显示“导入成功”与新场次链接并刷新首页，失败显示后端错误。只允许单场导入，不做全库批量导入或覆盖还原。
+- 前端首页“数据备份”卡提供单文件 `.json` 选择器；浏览器本地读取并提交，成功显示“导入成功”与新场次链接并刷新首页，失败显示后端错误。该单场接口不接受全库格式、已软删场次或覆盖还原；全库导入为独立新副本见 4.23。
 - 验证：新增 `backend/tests/test_session_backup_import_api.py` 2 项；隔离 SQLite HTTP（2→3 场次，副本导出为 `export_version=2`、20 组且结构一致）和 headless Edge/CDP 文件选择验证通过；后端全量 **103 passed, 3 warnings in 22.05s**，`ruff`、前端 ESLint/build 通过。功能提交 `a1b80c7`。
 
 ### 4.21 问题卡问题类型人工纠错（D042）
@@ -588,6 +588,16 @@ D042 在既有 `PATCH /api/v1/question-groups/{group_id}` 的问题卡更新项�
 - 只取活跃场次、题组、问题和复习任务；按 `intent_codes` 汇总，`pending` 和 `skipped` 都算未掌握，`completed` 算已掌握，`severity>=4` 且未掌握算高严重度。只返回未掌握数大于 0 的方向，按未掌握数、高严重度数、场次数、题数、代码排序。
 - 每条含 `code`、`label`、`question_count`、`pending_count`、`skipped_count`、`completed_count`、`unmastered_count`、`high_severity_unmastered_count`、`session_count`；同一道题的重复方向代码只计一次，未知代码按原值展示。它是学习优先级的只读提示，不是模型能力评分，不写入数据。
 - 前端 `/review` 增加“复习重点”卡（前五方向、进度条、刷新按钮）；标为已掌握后重取重点、主题、队列与历史。新增 `backend/tests/test_review_focus_api.py` 2 项；后端全量 **106 passed, 3 warnings in 23.43s**，`ruff`、前端 ESLint/build 通过；隔离 SQLite + headless Edge/CDP 验证点击后首项从 79 个未掌握 / 55 个高严重度变为 78 / 54，任务数 79→78，整页刷新后一致。无表、字段或迁移，开发库未改；功能提交 `2f3470c`。
+
+### 4.23 全库 JSON 备份导入为独立新副本（D044）
+
+已实现 `POST /api/v1/export/import`（201）：
+
+- 只接受 D028/D037 的 `export_version=2` 全库完整导出（顶层 `exported_at` 可省略，另有 `includes_deleted_sessions`、`session_count`、`sessions[]`）；每项场次复用 D041 的 `SessionBackupRecord`，含 `session`、`transcript_turns`、`question_groups`、`model_usages`。每条记录生成全新场次和全部子记录 UUID，重映射 `session_id`、`group_id`、`question_id`、`parent_question_id` 等引用，保留原时间、预算、人工标记、软删场次 `deleted_at` 及问题组/问题软删状态、反思、复习任务/事件、重答和 `ModelUsage` 历史；不覆盖、不合并、不自动恢复软删场次，也不触发 LLM/ASR。
+- 共享 D041 的字段/引用校验；全库另要求 `session_count` 与 `sessions` 长度一致、源场次 ID 唯一、`includes_deleted_sessions=false` 时不得含已删除场次。未知字段、旧版/单场格式、缺失字段、嵌套子记录未知字段、重复题组编号/转写序号/问题 ID/重答编号、悬空/成环父链、跨场引用均 422 且整批不写入。空 `session_count=0, sessions=[]` 返回 201 和三个 0/空数组。校验与写库顺序为先在内存完整构造，再一次性 flush/commit；写库或提交异常回滚，不留部分场次。
+- 201 响应为 `imported_session_count`、`imported_deleted_session_count`、`imported_session_ids`；源格式的 `exported_at` 不入库。每次重复导入同一文件都产生另一组独立 UUID，不幂等 upsert。无新表、字段、迁移或依赖。
+- 前端首页“数据备份”区新增独立“导入全库 JSON 备份”文件入口，接受 `.json`，只在浏览器本地解析，提交 JSON 而不保存/上传原文件；成功显示“已导入 N 个新场次，其中 M 个保留为已删除场次。”并刷新首页最近场次、已删除区、复习数字和模型总览，失败显示后端或 JSON 错误并保留页面，文件输入重置。
+- 验证：新增 `backend/tests/test_library_backup_import_api.py` 5 项，覆盖完整副本全量字段/新 UUID/原场不变、仅活动导出与子层软删保留、空清单、非法输入/跨场引用 422 无写入、写入异常整批回滚；后端全量 **111 passed, 3 warnings in 24.44s**，`ruff`、前端 ESLint/build 通过。隔离 SQLite 上以 Mock 和 headless Edge/CDP 文件选择导入 2 场（1 活跃、1 已删）：总场次 2→4、活跃 1→2、已删 1→2、题 79→158、转写 218→436、反思 1→2、复习事件 1→2、复习任务 79→158，成功提示、首页各区和整页刷新后保持，旧场导出不变，源/副本 UUID 全部不相交。开发库未改，未读取私有样本；功能与测试提交 `66ba834`。
 
 ## 5. AI 调用流程与预算
 

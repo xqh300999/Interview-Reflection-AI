@@ -515,9 +515,10 @@ pending
 ## 6. 数据保留与隐私
 
 - `raw_text`、录音引用和项目材料默认属于私有数据。
-- D040 的整场永久擦除删除原始文本、转写、问题卡、反思、复习任务/事件、重答与录音引用；关联 `ModelUsage` 不删除，只将 `session_id` 置空并清空错误文案，保留全库费用口径；不提供自动保留期、批量擦除或全库批量导入，单场备份导入见 D041。
+- D040 的整场永久擦除删除原始文本、转写、问题卡、反思、复习任务/事件、重答与录音引用；关联 `ModelUsage` 不删除，只将 `session_id` 置空并清空错误文案，保留全库费用口径；不提供自动保留期或批量擦除，单场备份导入见 D041，全库备份导入为独立新副本见 D044。
 - 导出时提供 Markdown 和 JSON。D024 的 Markdown 只包含当前活动问题卡，JSON 是单场完整备份，包含原始 `raw_text`、组织化转写、软删除组/题及 `deleted_at`、回答、复习任务、重答与自评、Mock 调用统计；JSON 顶层为 `export_version`、`exported_at`、`includes_deleted`、`session`、`transcript_turns`、`question_groups`、`model_usages`，不新增表和字段。D037 起单场和全库 `export_version` 均为 2：每道题新增 `reflection`（对象或 `null`）与按 `reviewed_at`/`id` 升序的 `review_events`，并保留软删除问题中的反思与历史。D028 的全库 JSON 顶层为 `export_version`、`exported_at`、`includes_deleted_sessions`、`session_count`、`sessions`；每个 `sessions` 项复用上述 `session`/`transcript_turns`/`question_groups`/`model_usages` 四字段，同样不新增表和字段。
 - D041 的单场 JSON 备份导入（`POST /api/v1/sessions/import-backup`）只接受 `export_version=2` 的单场完整导出并创建独立新副本；全库 `sessions` 格式与 `export_version=1` 返回 422。新副本逐层生成新 UUID 并重映射所有父引用，保留原时间戳、人工修订标记、软删标记、预算和复习/重答/反思历史，`exported_at` 不入库；`ModelUsage` 也新建记录，使历史费用随副本进入 D031/D039 口径。导入模型开启 `extra="forbid"`，并校验同场归属、题组编号/转写序号/问题 ID 唯一性及问题父链无悬空或成环；无新表、字段或迁移。
+- D044 的全库 JSON 备份导入（`POST /api/v1/export/import`）只接受 `export_version=2` 的完整全库导出，顶层为 `exported_at`（可省略）、`includes_deleted_sessions`、`session_count`、`sessions`；每个场次项复用 D041 的 `SessionBackupRecord`（`session`、`transcript_turns`、`question_groups`、`model_usages`），并逐项生成独立新副本。除 D041 的字段和引用校验外，还要求计数与数组长度一致、源场次 ID 唯一、`includes_deleted_sessions=false` 时不得含已删除场次；通过校验后先在内存构造全部新 UUID 与父引用再一次提交，任何失败回滚整批。保留原时间、预算、人工标记、场次/问题子层软删状态和全部历史，不覆盖、不合并或自动恢复，`exported_at` 不入库、`ModelUsage` 作为副本历史用量参与 D031/D039 口径；空清单有效，响应含导入数量、其中已删数量和新场次 ID 列表。无新表、字段或迁移。
 - D042 复用既有 `Question.question_type` 字符串列，只允许 `main`、`follow_up`、`clarification`；人工纠错不改变父子关系或 `depth`，不新增表、字段或迁移。`is_user_edited` 也会因只修改问题类型而置真。
 - 公开演示数据必须人工替换为模拟项目。
 - `ModelUsage` 不应保存完整输入文本，只保存统计和任务类型。
