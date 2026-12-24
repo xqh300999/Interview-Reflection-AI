@@ -1,27 +1,27 @@
 # 上下文与聊天交接
 
-- 更新时间：2026-12-24（D044 已实现、验证并回填；未 push）
+- 更新时间：2026-12-24（D045 课程两周 MVP 演示视频已交付、验证并回填；未 push）
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固（D035，容器引擎仍缺）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环；课程两周 MVP 进行中
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固（D035，容器引擎仍缺）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045）；课程两周 MVP 进行中
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
-## 0. 2026-12-24 D044 交付交接快照
+## 0. 2026-12-24 D045 交付交接快照
 
-> 用户在本轮明确解除暂停，并限定本轮只完成 D044：全库 JSON 备份导入为独立新副本。该切片的功能、后端测试、前端入口、隔离库浏览器验收和文档回填均已完成并在本地提交，未 push。逐轮证据见第 3–31 节，路线图以 `docs/13-project-status-and-roadmap.md` 为准。
+> 用户要求继续自动推进课程两周 MVP 的剩余验收，不再每完成一个小片就等待确认（目标不是长期完整产品）。本轮交付 D045：课程两周 MVP 演示视频及可复现的旁白稿、素材说明，完成成片检查和文档回填并在本地提交，未 push。逐轮证据见第 3–32 节，路线图以 `docs/13-project-status-and-roadmap.md` 为准。
 
 ### 0.1 项目目标与课程 MVP 验收标准
 
 - 项目目标：在 `E:\软件工程-ai面试` 中交付“答辩错题本”——面向应届生和在校生的事后面试复盘助手。当前目标是可运行、可验证的课程两周 MVP；长期完整产品不是本周期的验收对象（`docs/13-project-status-and-roadmap.md` 第 7 节）。
 - 课程 MVP 必须同时满足（`docs/13-project-status-and-roadmap.md` 第 7 节）：（1）能导入文字问答；（2）能生成问题组和追问链；（3）用户能编辑问题卡；（4）能录制或上传语音反思并得到可编辑转写（真实物理麦克风质量尚未评估）；（5）能重答并看到对比；（6）能进入复习队列；（7）能看到模型调用与估算成本并设置单场估算预算阈值（账单对账尚未验证）；（8）能通过 Docker 启动；（9）有自动化评估和演示视频。
-- 当前判断：`docs/13-project-status-and-roadmap.md:6` 人工估算课程两周 MVP 约 **82%**、长期产品约 20%–25%，明确写着“仍不等于可发布的课程 MVP”。按上述标准仍缺 Docker 容器验证、演示视频、真实语义质量对照、真实物理麦克风质量等；不要报成 MVP 已完成。
+- 当前判断：`docs/13-project-status-and-roadmap.md:6` 人工估算课程两周 MVP 约 **83%**、长期产品约 20%–25%，明确写着“仍不等于可发布的课程 MVP”。D045 已交付演示视频；按上述标准仍缺 Docker 容器验证、真实语义质量对照、真实物理麦克风录音质量评估，供应商账单和真实 ASR 单价也未验证；不要报成 MVP 已完成。
 
 ### 0.2 当前 Git、提交与未提交 diff
 
-- 分支 `feat/project-scaffold`；本轮开始时 HEAD 为 `eef1766`（`docs: record D043 review focus delivery`），领先 `origin/feat/project-scaffold` **57 个提交**，没有 push，也没有 PR/Release。
-- 按用户授权先提交暂停时留下的两份文档：`2491e6f`（`docs: record D044 decision draft and resume checkpoint`）。随后功能、测试与前端入口提交为 `66ba834`（`feat: import full-library JSON backups`，8 files changed, 834 insertions(+), 34 deletions(-)）；功能提交后领先 59，本轮文档同步提交后领先 **60 个提交**，最终以 `git log -1 --oneline` 与 `git status` 为准。
-- D044 已实现并验证；没有未跟踪业务代码。文档提交后工作区应干净，未提交的临时库、脚本和截图都位于已忽略的 `backend/runtime/`，不得提交。
-- 开发库 `backend/runtime/dev.db` 本轮未改动、未升级；全部写入验收在隔离副本上完成。
+- 分支 `feat/project-scaffold`；D044 收尾时 HEAD 为 `25eb81c`，领先 `origin/feat/project-scaffold` **60 个提交**，没有 push，也没有 PR/Release。
+- D045 先把视频、封面、旁白稿、素材说明和首页空态文案小修提交为 `eecbe2a`（`feat: add narrated course MVP demo video`，5 files changed, 129 insertions(+), 1 deletion(-)）；本轮文档同步提交后分支领先 **62 个提交**，最终以 `git log -1 --oneline` 与 `git status` 为准。D044 的暂停交接文档、实现与测试提交为 `2491e6f`、`66ba834`，详见第 31 节。
+- D045 已交付并验证；没有未跟踪业务代码。文档提交后工作区应干净，未提交的临时库、脚本、截图、语音和抽帧都位于已忽略的 `backend/runtime/`，不得提交。
+- 开发库 `backend/runtime/dev.db` 在 D044、D045 中均未改动、未升级；全部写入验收在隔离副本上完成。
 
 ### 0.3 本轮实际运行的验证（2026-12-24）
 
@@ -29,12 +29,13 @@
 
 ```text
 .\.venv\Scripts\python.exe -m pytest -q
-→ 111 passed, 3 warnings in 24.44s
+→ 切片开始基线：111 passed, 3 warnings in 34.96s
+→ 文档同步前最终复跑：111 passed, 3 warnings in 23.62s
 .\.venv\Scripts\python.exe -m ruff check app tests alembic
 → All checks passed!
 ```
 
-实现前基线为 **106 passed, 3 warnings in 22.23s**；D044 新增的 `backend/tests/test_library_backup_import_api.py` 5 项覆盖完整副本、非法输入与中途失败回滚，最终全量 **111 passed, 3 warnings in 24.44s**。3 条警告是既有环境/依赖提示，不是失败：`fastapi.testclient` 的 Starlette/httpx 弃用提示、Starlette `HTTP_413_REQUEST_ENTITY_TOO_LARGE` 弃用提示、`.pytest_cache` 无写权限的 `PytestCacheWarning`。
+D045 没有修改后端代码或增加后端测试；切片开始基线为 **111 passed, 3 warnings in 34.96s**，`ruff check app tests alembic` 通过。3 条警告是既有环境/依赖提示，不是失败：`fastapi.testclient` 的 Starlette/httpx 弃用提示、Starlette `HTTP_413_REQUEST_ENTITY_TOO_LARGE` 弃用提示、`.pytest_cache` 无写权限的 `PytestCacheWarning`。文档同步前再次执行后端测试与 Ruff，结果同样是 **111 passed, 3 warnings in 23.62s** 和 **All checks passed!**；前端 ESLint、Next build 也再次通过。
 
 前端工作目录 `E:\软件工程-ai面试\frontend`：
 
@@ -47,33 +48,35 @@ node node_modules\next\dist\bin\next build
 → Next.js 16.4.6 构建成功；TypeScript 通过；7/7 静态页面生成
 ```
 
-隔离库验收：将 `backend/runtime/dev.db` 复制到 `backend/runtime/d044-browser-e2e.db`，仅给新进程设置该 `DATABASE_URL`，以 `LLM_PROVIDER=mock` 启动本地 8000/3000。用 headless Edge/CDP 经“导入全库 JSON 备份”文件选择导入准备好的 2 场（1 活跃、1 已删）；全库 2→4 场、题 79→158、转写 218→436、反思 1→2、复习事件 1→2、复习任务 79→158，成功文案为“已导入 2 个新场次，其中 1 个保留为已删除场次。”；页面立即刷新活跃与已删除列表、复习重点、任务和调用统计，整页刷新后仍在。旧场导出复核不变，副本去掉新 ID 后与源一致，所有 UUID 与源不相交。E2E 结束后已停止临时进程与端口；未使用真实 LLM/ASR、未保存音频。
+演示与隔离库验收：新建隔离 SQLite `backend/runtime/mvp-demo-d045.db`，在 `backend` 下用项目 venv 执行 `alembic upgrade head`，以 `LLM_PROVIDER=mock` 启动本地 8000/3000；用本轮新写的合成“校园二手交易平台答辩”文字走导入 API，并仅在隔离库存放重答、反思、复习等学习状态。headless Edge 从该实例采集 11 张实际 Next.js 页面状态截图（1600×900，`backend/runtime/d045-screens/`），逐张查看布局和内容；画面是预置状态后的讲解式走查，不是从空白开始的连续鼠标操作录播。由 11 段分镜截图、片头片尾和环境旁白合成 3:55.09 的成片（1920×1080、30fps，H.264 High/yuv420p，AAC LC 单声道 48kHz，17,856,225 字节）：FFmpeg 全解码退出码 0，`volumedetect` 平均 -25.7 dB、峰值 -1.5 dB，抽取 9.18s/48.05s/138.33s/225.58s 四帧并查看；封面 173,610 字节，11 张截图和 13 个分镜逐张查看。旁白由 Windows 本地中文语音合成，未人工听审。D045 服务随后已停止并释放 8000/3000，未调用真实 LLM/ASR、未保存用户音频、未读取私有样本。
 
-开发库只读检查：本轮前后 `backend/runtime/dev.db` 字节哈希未变，`alembic_version` 为 `f7dc23021300`（head 为 `2f8937f32558`，本轮无迁移）；业务计数仍为 `defense_sessions=2, question_groups=60, questions=79, answers=78, transcript_turns=218, review_tasks=79, review_events=0, retry_answers=0, reflections=0, model_usages=0`，`pragma integrity_check=ok`、外键检查 0 项。继续写入前先决定是否备份并迁移本库，不能把临时测试库当开发库。
+开发库只读检查：本轮前后 `backend/runtime/dev.db` 的 SHA256 均为 `D7846983CF1DFA92D1FC034C05BC06A50156DB624100E0216197D010A7176BE8`，`alembic_version` 仍为 `f7dc23021300`（head 为 `2f8937f32558`，本轮无迁移），没有把临时测试库当开发库或写回 `dev.db`。继续写入前先决定是否备份并迁移本库。
 
-### 0.4 已完成切片（截至 D044）
+### 0.4 已完成切片（截至 D045）
 
-完整验收、命令和独立隔离库/浏览器证据见 `docs/13-project-status-and-roadmap.md` 第 0 节与本文第 3–31 节。按主题速查：
+完整验收、命令和独立隔离库/浏览器证据见 `docs/13-project-status-and-roadmap.md` 第 0 节与本文第 3–32 节。按主题速查：
 
 - 问题卡与删除：D015 问题卡文本编辑；D017 整组软删除/恢复；D018 单题软删除/恢复；D038 考察方向与严重度纠错；D040 已软删除整场的人工永久擦除；D042 问题类型人工纠错。
 - 导出与导入：D019 活动问题卡 Markdown；D024 单场完整 JSON；D028 全库只读 JSON 备份；D037 反思/复习历史纳入 JSON；D041 单场 JSON 导入为独立新副本；D044 全库 JSON 导入为独立新副本（保留软删状态与全部子项，整批单事务）。
 - 复习与重答：D020 待复习队列；D021 文字重答与用户自评对比；D026 跨场次高频主题；D027 单场估算预算阈值；D034 只追加复习历史；D043 跨场次复习重点聚合。
 - 模型与可观测性：D023 Mock `ModelUsage` 与单场统计；D029 百炼真实提取（默认仍 Mock）；D031 调用前次数/估算费用/演示总预算硬上限；D032 失败模型调用观测；D039 跨场次调用与估算费用总览；D025 固定合成样本的离线提取回归基线。
 - 语音与运行环境：D030 本地音频上传/百炼 ASR/文字反思（音频不落盘）；D033 浏览器内录音/暂停/继续/重录；D035 Docker 启动路径加固（没有容器引擎验证）；D036 PostgreSQL 时区修复（临时 PostgreSQL 16.6 已做一次迁移、导入、复习冒烟）；D016 接手旧路径和阶段说明的文档纠偏。
+- 演示与评估：D025 固定合成样本的 Mock 提取回归基线；D045 课程两周 MVP 演示视频（3 分 55 秒、1080p、13 分镜、11 个隔离实例页面状态、合成数据 + 本地 Mock；成片已全解码、抽帧并查看截图/分镜，未人工听审）。
 
 ### 0.5 仍未完成/未充分验证
 
-- 课程 MVP 验收标准尚未达到：缺 Docker 镜像构建与容器启动验证、演示视频、真实语义质量/通用 AI 对照、真实物理麦克风录音质量评估；供应商账单对账和真实 ASR 单价未验证（`docs/13-project-status-and-roadmap.md` 第 3、4、7 节）。
+- 课程 MVP 验收标准尚未达到：D045 已交付演示视频，但仍缺 Docker 镜像构建与容器启动验证、真实语义质量/通用 AI 对照、真实物理麦克风录音质量评估；供应商账单对账和真实 ASR 单价未验证（`docs/13-project-status-and-roadmap.md` 第 3、4、7 节）。演示视频是合成数据、本地 Mock 和预置状态的讲解式成片，不能替代真实语义、真实录音、Docker 或完整交互 E2E。
 - 数据能力：D044 已实现全库 JSON 导入为独立新副本；保留期、覆盖/合并式还原和导入历史仍未实现。问题卡仍缺缺口、掌握状态、备注和编辑历史；复习仍缺自适应间隔和更深弱项诊断；重答仍缺自动语义对比和语音重答（`docs/13-project-status-and-roadmap.md` 第 4、6 节）。
 - 基础设施注意：当前 `dev.db` 仍停在 `f7dc23021300`，head 是 `2f8937f32558`，后续如要写库需要先备份再决定升级；不要直接用迁移后的临时库覆盖开发库。Docker/Podman 引擎、容器镜像构建未在本机完成，D035/D036 只验证了可验证的启动顺序和临时 PostgreSQL 路径。
 
 ### 0.6 关键文件路径与入口
 
-- 路线图与决策：`docs/13-project-status-and-roadmap.md`（状态权威）、`docs/02-decision-log.md`（D015–D044 的取舍与验证）、本文件、`README.md`、`CHANGELOG.md`、`AGENTS.md`。
+- 路线图与决策：`docs/13-project-status-and-roadmap.md`（状态权威）、`docs/02-decision-log.md`（D015–D045 的取舍与验证）、本文件、`README.md`、`CHANGELOG.md`、`AGENTS.md`。
 - 后端：`backend/app/main.py`、`backend/app/api/router.py`、`backend/app/api/routes/`、`backend/app/models/session.py`、`backend/app/schemas/`、`backend/app/services/`、`backend/app/providers/`；数据库与迁移在 `backend/runtime/dev.db`、`backend/alembic.ini`、`backend/alembic/versions/`；测试在 `backend/tests/`。
 - 前端：`frontend/src/app/page.tsx`、`frontend/src/app/sessions/[id]/page.tsx`、`frontend/src/app/review/page.tsx`、`frontend/src/app/review/[questionId]/page.tsx`、`frontend/src/components/`、`frontend/src/lib/api.ts`。D044 的文件入口是 `frontend/src/components/library-backup-import.tsx`，接口封装在 `frontend/src/lib/api.ts`。
+- 演示素材：`assets/demo/d045-mvp-demo.mp4`、`assets/demo/d045-mvp-cover.png`、`assets/demo/d045-demo-storyboard.json`、`assets/demo/README.md`。隔离库、11 张预渲染截图、逐句语音、抽帧、渲染/编码脚本和原始 storyboard 位于已忽略的 `backend/runtime/`（D045 素材），可复现但不得提交。
 - 部署：`infra/docker-compose.yml`、`backend/Dockerfile`、`backend/docker-entrypoint.sh`、`frontend/Dockerfile`；本地密钥仅在未提交的 `backend/.env`，不得打印、复制或提交。
-- 本地运行和测试命令见本文第 32 节；隔离 E2E 脚本、截图和数据库副本位于已忽略的 `backend/runtime/`，不得提交。开发库是本地数据，不是 Git 交付物。
+- 本地运行和测试命令见本文第 33 节；隔离 E2E 脚本、D045 视频制作中间产物、截图和数据库副本位于已忽略的 `backend/runtime/`，不得提交。开发库是本地数据，不是 Git 交付物。
 
 ### 0.7 踩过的坑、已否决方案与注意事项
 
@@ -82,17 +85,17 @@ node node_modules\next\dist\bin\next build
 - SQLite 上的时间测试没有发现 PostgreSQL 的 naive/aware 差异；D036 在 PostgreSQL 实测中暴露导入 500，已用 19 列 `DateTime(timezone=True)` + 迁移修复。此类方言差异要继续用 PostgreSQL 验证。
 - 早期桌面 CUA `getApp('MSEdge')` 多次超时，之后采用 headless Edge/CDP 和隔离库做交互验收；不能把 lint/build 或 HTTP 200 说成浏览器 E2E。浏览器逐条结论只覆盖已记录的路径。
 - 已否决/保留边界的方案：删除整场时**不删除** `ModelUsage`，而是脱钩保留以不绕过 D031 全库预算（D040）；单场/全库导入都生成新 UUID 并追加，不覆盖或合并已有场次（D041、D044）；音频只作请求内存，不落盘（D030/D033）；不把 ModelUsage/人工自评伪装成供应商账单或自动语义评分；未获确认不读私有样本、不 push、不调用扩大范围的真实付费服务。
+- D045 视频制作是本地一次性工具链：Windows 本地中文语音合成、Pillow 13.0.0 渲染字幕帧、imageio-ffmpeg 0.8.2（ffmpeg 9.0.2）编码与检查，只装在 `backend/.venv`，没有加入 `pyproject.toml`/应用依赖。修改旁白、分镜或页面时必须同步重算音频、时长、帧、字幕/抽帧并重新看片；不要把制作中间产物提交到仓库。
 - PowerShell 行内 Python 引号曾使只读统计命令失败，改用 stdin 后成功；不要把命令报错当成数据问题。`pytest` 缓存访问警告和 Starlette 弃用警告是既有警告。`docs/13` 曾有多处旧计数/阶段文字，遇到冲突以当前代码、命令输出、Git 和 docs13 的权威状态为准。
 
 ### 0.8 下一步最小切片与待用户决定事项
 
-- 本轮 D044 已在用户明确解除暂停后完成并回填；该授权只限本轮 D044，不能据此自动开始下一片，也不能把本文件当作无用户指令时的继续执行许可。
-- 若用户下一轮指定继续，可从剩余 P0（真实账单对账、自动语义对比、Docker 容器验证、演示视频/答辩材料）或问题卡编辑、复习诊断增强中选一个最小切片；先明确验收目标，再实现、测试、隔离库验证、文档回填与本地提交。本轮没有批准任何下一片。
-- 可选的用户决策/解除阻塞项：要完成课程 MVP 的 Docker 验收，需要可用的 Docker/Podman 环境（本机无引擎、无管理员/WSL 分发）；真实账单对账需要用户提供或授权访问供应商账单；演示视频/答辩材料若要用真实答辩样本，需用户明确授权读取 `assets/references/private/`；若继续真实 LLM/ASR 验证，需遵守既有费用上限和再次确认；push/PR/Release 仍需用户明确授权。
+- 用户已要求继续自动推进课程两周 MVP 的剩余验收，不再每完成一个小片就等待确认（本文件记录该授权；目标不是长期完整产品）。D045 演示视频已交付；下一轮从 `docs/13-project-status-and-roadmap.md` 第 7 节验收标准和剩余 P0 中选择不依赖私有资料、新付费调用或管理员权限的最小可验收切片，先给简短基线，再按“基线→实现→测试/E2E→文档→本地提交”推进。
+- 仍需一次性请示用户的真实阻塞：Docker 容器验收需要可用的 Docker/Podman 引擎与管理员权限（本机当前无引擎、无管理员/WSL 分发）；真实账单对账需要用户提供或授权访问供应商账单；若要用真实答辩样本（包括演示/答辩材料）需用户明确授权读取 `assets/references/private/`；扩大真实 LLM/ASR 调用或新增付费接口需另行确认；push/PR/Release 仍需用户明确授权。除此之外的常规实现、测试、构建与依赖安装可自主完成。
 
 ### 0.9 禁止事项（持续有效）
 
-- 未经用户确认：不 `git push`、不创建 PR/Release；不读取、公开或复制 `assets/references/private/` 私有原文/截图；不使用超出已授权范围的付费 LLM/ASR/API Key 或产生费用；不修改项目外文件、DSH profile/skills/plugins；不删除项目数据、不重置现有运行环境或以临时库覆盖 `backend/runtime/dev.db`。任何密钥不得写入仓库、日志或聊天摘录；真实 LLM 默认保持 Mock。本轮目标仅限 D044；验证完成后不自动开启新的代码切片，如果用户要继续，以其下一轮指令为准。
+- 未经用户确认：不 `git push`、不创建 PR/Release；不读取、公开或复制 `assets/references/private/` 私有原文/截图；不使用超出已授权范围的付费 LLM/ASR/API Key 或产生费用；不修改项目外文件、DSH profile/skills/plugins；不删除项目数据、不重置现有运行环境或以临时库覆盖 `backend/runtime/dev.db`。任何密钥不得写入仓库、日志或聊天摘录；真实 LLM 默认保持 Mock。用户已授权在课程两周 MVP 剩余验收范围内自动推进并逐片本地提交（不再每片询问）；若遇到管理员权限/Docker、新付费、私有资料、push 或需求冲突，再一次性说明选项并询问。
 
 ## 1. 新聊天启动
 
@@ -466,7 +469,16 @@ D044 把 D028/D037 的全库只读备份接回应用：换机或重建演示库�
 - 验证：新增 `backend/tests/test_library_backup_import_api.py` 5 项，覆盖活跃+已删副本全量字段/新 UUID/原场不变、仅活动导出与子层软删保留、空清单、非法计数/标记/唯一性/跨场引用等 422 无写入、提交异常回滚；后端全量 `.\.venv\Scripts\python.exe -m pytest -q` **111 passed, 3 warnings in 24.44s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出、`next build` 成功（Next.js 16.4.6，7 个页面）。隔离 SQLite 副本以 `LLM_PROVIDER=mock` 启动本地站点，headless Edge/CDP 经真实文件选择导入 2 场（1 活跃、1 已删）：活跃 1→2、已删 1→2、总场次 2→4，题 79→158、转写 218→436、反思 1→2、复习事件 1→2、复习任务 79→158；成功文案、两个新副本、已删除区新增、复习数字和模型总览在刷新后一致，整页刷新后仍在，旧场导出不变，源/副本 UUID 全部不相交，表单重置。完成后已停进程并释放测试端口。
 - 边界与 Git：不做覆盖/合并还原、导入历史、上传前大小上限、通用保留期或旧备份迁移；未改开发库（仍 `f7dc23021300`，无迁移），未调用真实付费 LLM/ASR，未读取私有样本，未 push。功能与测试提交 `66ba834`。
 
-## 32. 本地运行与复核
+## 32. 2026-12-24 课程两周 MVP 演示视频（D045）
+
+D045 补齐 `docs/13-project-status-and-roadmap.md` 第 7 节的演示视频交付物。用户已授权继续自动推进课程两周 MVP 的剩余验收，本轮选择不依赖私有材料、真实付费调用或 Docker 管理员权限的演示切片；不新增 API、表、字段、迁移或应用依赖。
+
+- 素材与口径：新增 `assets/demo/d045-mvp-demo.mp4`（17,856,225 字节，3:55.09，1920×1080/30fps，H.264 High/yuv420p + AAC LC 单声道 48kHz）、`assets/demo/d045-mvp-cover.png`（173,610 字节）、13 段旁白稿 `assets/demo/d045-demo-storyboard.json` 和 `assets/demo/README.md`。分镜顺序为片头→首页总览→文字导入→场次总览→反思→重答原文→保存重答→三维度自评对比→跨场次复习主题/重点→复习队列→复习历史→备份/软删→片尾。页面素材来自本轮隔离 SQLite `backend/runtime/mvp-demo-d045.db` 上实际运行的 Next.js 页面，共 11 个页面状态；重答、反思和复习状态是在隔离库预置的学习记录，是讲解式状态走查，不是从空白开始用鼠标完成全部操作的连续录播。
+- 数据与隐私：使用本轮新写的合成“校园二手交易平台答辩”文字，以 `LLM_PROVIDER=mock` 启动本地 8000/3000；只写入隔离 SQLite，不修改 `backend/runtime/dev.db`；未调用真实 LLM/ASR、未保存真实用户音频、未读取 `assets/references/private/`、未 push。旁白由 Windows 本地中文语音合成，仅用于本地制作。Pillow 13.0.0 和 imageio-ffmpeg 0.8.2（ffmpeg 9.0.2）只装在 `backend/.venv`，未加入 `pyproject.toml` 或应用依赖；成片和素材说明已明确“合成数据 / 本地 Mock / 隔离库 / 未人工听审”。
+- 验证：切片开始后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **111 passed, 3 warnings in 34.96s**，`ruff check app tests alembic` 通过；本轮不改后端代码、不新增后端测试。文档同步前最终复跑为 **111 passed, 3 warnings in 23.62s**，Ruff、ESLint、Next build 均再次通过。前端只修正首页“最近复盘”空态文案（`还没有导入任何记录` → `最近导入的场次会显示在这里`），重跑 ESLint 无错误输出、`next build` 成功（Next.js 16.4.6，7 个页面）。对成片用 FFmpeg 完整解码退出码 0，`volumedetect` 平均 -25.7 dB、峰值 -1.5 dB；抽取 9.18s/48.05s/138.33s/225.58s 四帧并查看，逐张查看 11 张截图与 13 个分镜；未人工听审旁白，也没有把 ffmpeg 成功解码当作真实语义或物理麦克风验收。
+- 边界与 Git：演示视频使用合成数据、本地 Mock 和预置状态，不是真实交互录播，不证明真实语义质量、真实物理麦克风录音质量、供应商账单或 Docker 容器验证。素材、旁白稿、说明与首页空态文案小修提交为 `eecbe2a`（`feat: add narrated course MVP demo video`，5 files changed, 129 insertions(+), 1 deletion(-)）；未改 `backend/runtime/dev.db`，未读取私有样本，未 push。素材同步提交后工作区应为干净，最终以 `git log -1 --oneline` 与 `git status` 为准。
+
+## 33. 本地运行与复核
 
 后端（PowerShell，工作目录 `E:\软件工程-ai面试\backend`）：
 
@@ -499,15 +511,15 @@ node 'node_modules\next\dist\bin\next' start --hostname 127.0.0.1 --port 3000
 
 验证写入功能时优先复制 `backend/runtime/dev.db` 到临时文件并给新进程设置独立的 `DATABASE_URL`，不要用临时验收请求污染开发库；验收结束删除自己创建的副本。不要删除、覆盖或重置现有 `dev.db`。
 
-## 33. 下一步与需要决策的点
+## 34. 下一步与需要决策的点
 
-1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）、单场完整 JSON 导出（D024）、提取规则离线评估基线（D025）、跨场次高频主题汇总（D026）、单场估算预算上限（D027）、全库只读 JSON 备份（D028）、真实 LLM 结构化提取（D029）、语音反思上传/转写（D030）、调用前配额/估算成本硬上限（D031）、失败模型调用观测（D032）、浏览器端语音录音（D033）、复习历史（D034）、Docker 启动路径加固（D035）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、整场已软删除数据的人工永久擦除（D040）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）均已闭环。D044 已在用户明确授权的本轮收口，下一片尚未获授权，不能自动开始；后续可在问题卡编辑增强、复习诊断/自动对比和剩余 P0 之间选一个。永久擦除仍只允许已软删除场次并须标题确认，不得对活动场次直接开放。
-2. 剩余 P0 仍包括真实供应商账单对账、自动语义对比（文字重答与用户自评基础版已完成）和 Docker 验证。D035 已修复迁移入口、Compose 健康依赖、前端构建时 API 地址与构建上下文，并用真实 Alembic 入口完成隔离 SQLite 的启动顺序验证；本机仍没有容器引擎，Docker 镜像构建和容器启动未完成；D036 已在临时 PostgreSQL 16.6 上验证空库迁移、时间列类型、导入与复习路径，并发/长时间运行仍未验证。真实 LLM Provider 与结构化输出校验已在 D029 完成；模型调用记录与单场摘要已覆盖 Mock、真实提取、成功 ASR 和失败提取/ASR（D023、D029、D031、D032），单场估算预算阈值已在 D027 完成；D031 已让三项用户硬上限在调用前生效（达到即 429）并把成功 ASR token 入账。待复习队列已有持久化任务、筛选、随机抽题、状态/自评、重答入口、跨场次高频主题汇总（D026，只读意图标签频次）、只追加复习历史（D034）和跨场次复习重点聚合（D043）；自适应间隔和更深弱项诊断未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复、单场完整 JSON 导出（D024）、全库只读 JSON 备份（D028，两者自 D037 起包含反思与复习历史）、D030 语音反思文字、D040 已软删除整场的手动永久擦除、D041 单场 JSON 备份导入和 D044 全库 JSON 备份导入为独立新副本（保留软删状态及全部子项）；保留期、覆盖/合并还原与导入历史尚未实现。D025 只完成 Mock 提取在固定合成样本上的离线回归，D029 只用合成文字验证了一次真实提取，仍不能替代真实答辩、语义质量或“复制给通用 AI”的对照评估。D033 已补齐浏览器内录音/暂停/重录并通过 headless Edge 假麦克风交互验证，D034 已补齐只追加复习历史并通过同页点击验证，D040 已实现已软删除整场的标题确认永久擦除并通过 CDP 点击验证，D041 已支持单场 JSON 备份导入并通过文件选择交互验证，D042 已支持问题类型纠错与复习队列澄清筛选并通过 CDP 点击验证，D043 已新增跨场次复习重点聚合并用 headless Edge/CDP 点击验证同页刷新，D044 已新增全库 JSON 导入并通过 headless Edge 文件选择验证刷新与数据隔离，但尚未进行真实物理麦克风录音质量评估。
+1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）、单场完整 JSON 导出（D024）、提取规则离线评估基线（D025）、跨场次高频主题汇总（D026）、单场估算预算上限（D027）、全库只读 JSON 备份（D028）、真实 LLM 结构化提取（D029）、语音反思上传/转写（D030）、调用前配额/估算成本硬上限（D031）、失败模型调用观测（D032）、浏览器端语音录音（D033）、复习历史（D034）、Docker 启动路径加固（D035）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、整场已软删除数据的人工永久擦除（D040）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）均已闭环；D045 的课程 MVP 演示视频也已交付并回填文档。用户已要求继续自动推进课程 MVP 剩余验收，不再每片等待确认；下一片从剩余 P0 和不依赖新权限的验收缺口选最小切片。永久擦除仍只允许已软删除场次并须标题确认，不得对活动场次直接开放。
+2. 剩余 P0/验收缺口仍包括真实供应商账单对账、自动语义对比（文字重答与用户自评基础版已完成）和 Docker 验证。D045 已交付演示视频（合成数据、本地 Mock、预置状态，未人工听审）；D035 已修复迁移入口、Compose 健康依赖、前端构建时 API 地址与构建上下文，并用真实 Alembic 入口完成隔离 SQLite 的启动顺序验证；本机仍没有容器引擎，Docker 镜像构建和容器启动未完成；D036 已在临时 PostgreSQL 16.6 上验证空库迁移、时间列类型、导入与复习路径，并发/长时间运行仍未验证。真实 LLM Provider 与结构化输出校验已在 D029 完成；模型调用记录与单场摘要已覆盖 Mock、真实提取、成功 ASR 和失败提取/ASR（D023、D029、D031、D032），单场估算预算阈值已在 D027 完成；D031 已让三项用户硬上限在调用前生效（达到即 429）并把成功 ASR token 入账。待复习队列已有持久化任务、筛选、随机抽题、状态/自评、重答入口、跨场次高频主题汇总（D026，只读意图标签频次）、只追加复习历史（D034）和跨场次复习重点聚合（D043）；自适应间隔和更深弱项诊断未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复、单场完整 JSON 导出（D024）、全库只读 JSON 备份（D028，两者自 D037 起包含反思与复习历史）、D030 语音反思文字、D040 已软删除整场的手动永久擦除、D041 单场 JSON 备份导入和 D044 全库 JSON 备份导入为独立新副本（保留软删状态及全部子项）；保留期、覆盖/合并还原与导入历史尚未实现。D025 只完成 Mock 提取在固定合成样本上的离线回归，D029 只用合成文字验证了一次真实提取，仍不能替代真实答辩、语义质量或“复制给通用 AI”的对照评估。D033 已补齐浏览器内录音/暂停/重录并通过 headless Edge 假麦克风交互验证，D034 已补齐只追加复习历史并通过同页点击验证，D040 已实现已软删除整场的标题确认永久擦除并通过 CDP 点击验证，D041 已支持单场 JSON 备份导入并通过文件选择交互验证，D042 已支持问题类型纠错与复习队列澄清筛选并通过 CDP 点击验证，D043 已新增跨场次复习重点聚合并用 headless Edge/CDP 点击验证同页刷新，D044 已新增全库 JSON 导入并通过 headless Edge 文件选择验证刷新与数据隔离，但尚未进行真实物理麦克风录音质量评估，也未做人工语义质量对照或供应商账单对账。
 3. 用户已确认百炼 LLM、模型、单价与本地密钥，并允许安装 Docker 或使用其他部署验证方案；ASR 模型 `Qwen3-ASR-Flash` 与 `AUDIO_RETENTION=转写后删除` 已在 D030 落地为请求内存转写、不保存音频。`MAX_MODEL_CALLS_PER_SESSION=5`、`MAX_MODEL_COST_PER_SESSION=1`、`TOTAL_DEMO_BUDGET=20` 已由 D031 实现为调用前保护；不要写成仍未生效。
-4. 交互式浏览器点击 E2E 目前覆盖 D033 录音路径（headless Edge、fake media device、隔离库）、D034 复习历史、D038 问题卡考察方向/严重度纠错、D040 已软删除场次永久擦除、D041 单场 JSON 备份导入、D042 问题类型纠错、D043 复习重点聚合和 D044 全库 JSON 备份导入（后六者用 headless Edge 与隔离库）：D033 的开始、暂停、继续、重录、停止转写、权限拒绝均有断言；D034 验证标记已掌握后历史同页自动出现且未整页刷新；D038 实际点击保存并整页刷新，断言考察方向、严重度与人工修改标记；D040 实际展开确认区、验证错标题时确认禁用、原标题提交后行消失且 GET/restore 404、刷新后不出现；D041 实际通过文件选择提交 JSON，断言成功提示、新场次链接、刷新后仍在和表单重置；D042 实际把问题类型改为主问题外的澄清，断言保存后刷新、人工标记、文本与 depth 保留，以及复习类型筛选只显示澄清任务；D043 实际点击第一道待复习题的“标记已掌握”，断言复习重点在同页从 79 个未掌握更新为 78、高严重度从 55 更新为 54，整页刷新后仍一致，非法 `limit=0/21` 返回 422；D044 实际通过全库文件选择导入 2 场（1 活跃、1 已删），断言成功数量文案、首页活跃/已删/复习数字与模型总览刷新、整页刷新后仍在、源/副本 UUID 全部不相交、旧场不变和文件输入重置。D026、D027 与 D039 只做了 headless Edge DOM 渲染断言，D028 只做 HTTP 和首页 HTML 检查，D029、D030 只做测试和隔离库 HTTP；不能把局部 E2E 写成全部流程已验证。
-5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节，目前尚未达到；不能把问题卡编辑完成等同于整个 MVP 完成。
+4. 交互式浏览器点击 E2E 目前覆盖 D033 录音路径（headless Edge、fake media device、隔离库）、D034 复习历史、D038 问题卡考察方向/严重度纠错、D040 已软删除场次永久擦除、D041 单场 JSON 备份导入、D042 问题类型纠错、D043 复习重点聚合和 D044 全库 JSON 备份导入（后六者用 headless Edge 与隔离库）：D033 的开始、暂停、继续、重录、停止转写、权限拒绝均有断言；D034 验证标记已掌握后历史同页自动出现且未整页刷新；D038 实际点击保存并整页刷新，断言考察方向、严重度与人工修改标记；D040 实际展开确认区、验证错标题时确认禁用、原标题提交后行消失且 GET/restore 404、刷新后不出现；D041 实际通过文件选择提交 JSON，断言成功提示、新场次链接、刷新后仍在和表单重置；D042 实际把问题类型改为主问题外的澄清，断言保存后刷新、人工标记、文本与 depth 保留，以及复习类型筛选只显示澄清任务；D043 实际点击第一道待复习题的“标记已掌握”，断言复习重点在同页从 79 个未掌握更新为 78、高严重度从 55 更新为 54，整页刷新后仍一致，非法 `limit=0/21` 返回 422；D044 实际通过全库文件选择导入 2 场（1 活跃、1 已删），断言成功数量文案、首页活跃/已删/复习数字与模型总览刷新、整页刷新后仍在、源/副本 UUID 全部不相交、旧场不变和文件输入重置。D026、D027 与 D039 只做了 headless Edge DOM 渲染断言，D028 只做 HTTP 和首页 HTML 检查，D029、D030 只做测试和隔离库 HTTP；D045 只做截图/成片检查与解码验证，不是交互式 E2E；不能把局部 E2E 写成全部流程已验证。
+5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节，目前尚未达到；D045 已提供演示视频，但仍缺真实语义质量对照、真实物理麦克风录音质量评估和 Docker 容器验证等，不能把演示视频、问题卡编辑或局部 E2E 等同于整个 MVP 完成。
 
-## 34. 交接规则
+## 35. 交接规则
 
 - 每完成一个可验证小闭环，更新本文件、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`，并运行相关测试/构建。
 - 关键决策写 `docs/02-decision-log.md`；文档中的路径和阶段必须与当前磁盘、Git、测试一致，旧内容要核实、修正并保留决策来源，不能静默忽略。

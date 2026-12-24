@@ -621,3 +621,13 @@
 - 前端：首页“数据备份”卡新增“导入全库 JSON 备份”的文件入口，独立于单场导入；上传后显示成功的新场次数与保留已删除状态的条数，刷新场次、复习重点、调用统计等数据，失败时保留原页面并给出可读错误。不会自动恢复软删除记录为可见状态，也不会去重或按标题匹配。
 - 不纳入本轮：覆盖/合并现有场次、导入历史、压缩包或超大文件流式/异步处理、加密密码、全库导出格式版本迁移。
 - 验证（2026-12-24，已回填）：新增 `backend/tests/test_library_backup_import_api.py` 5 项，覆盖活动场次与已删除场次的完整副本及子项软删除状态、反思/重答/复习事件/模型用量等全部子结构、原数据与 ID 引用隔离、活动场次快照、空快照、旧版本/缺字段/计数不符/未知字段/单场格式/源场次 ID 重复/已删标记矛盾/重复编号与 ID/悬空或成环父链/非法重答序号等 422 不写入，以及插入中途失败后整批回滚（相关表计数不变）。后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **111 passed, 3 warnings in 24.44s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。隔离 SQLite 副本以 headless Edge/CDP 经文件选择导入 `runtime/d044-source-backup.json`：2 个新场次（1 活跃、1 已删）成功创建，全库从 2 场/79 题/218 转写/1 反思/1 复习事件增至 4 场/158 题/436 转写/2 反思/2 复习事件；页面显示“已导入 2 个新场次，其中 1 个保留为已删除场次。”并立即刷新活跃与已删除列表、复习重点、待复习任务和调用统计，整页刷新后仍在。导入后原场次导出不变，活动/已删副本去 ID 后与各自源一致且 UUID 全部不相交；活动-only 快照与空快照由 API 测试覆盖。未新增表、字段或迁移，开发库未改动；未调用真实 LLM/ASR，未读取私有样本，未 push。功能提交 `66ba834`。
+
+## D045：课程两周 MVP 演示视频
+
+- 日期：2026-12-24
+- 状态：接受
+- 问题：`docs/13-project-status-and-roadmap.md` 第 7 节要求“有一份自动化评估和演示视频”。D025 的离线评估和后续隔离库 E2E 已有证据，但仓库一直没有可直接观看的演示成片；制作视频也不应以读取私有样本、扩大真实付费调用或先安装 Docker 权限为前提。
+- 决策：新增 `assets/demo/d045-mvp-demo.mp4`（3 分 55 秒、1920×1080、30fps、H.264/AAC）及封面 `assets/demo/d045-mvp-cover.png`；用 13 个分镜的讲解式演示呈现课程两周 MVP 的学习闭环。11 个页面画面来自实际 Next.js 页面，但部分重答、反思、复习历史与复习队列状态事先写入隔离库；它不是从空白开始的鼠标操作录播。`assets/demo/d045-demo-storyboard.json` 保留 13 段旁白稿，`assets/demo/README.md` 说明素材口径与边界。
+- 数据与边界：演示只用本轮新写的合成答辩“校园二手交易平台答辩”、隔离 SQLite 数据库、`LLM_PROVIDER=mock` 和本地页面；不读取 `assets/references/private/`，不调用真实 LLM/ASR、不产生付费、不生成或保存反思音频，不改 `backend/runtime/dev.db`。视频为讲解式状态走查，不证明真实 AI 语义质量、真实物理麦克风录音质量、Docker 容器启动或全部流程的交互式 E2E。旁白由本机 Windows 中文语音合成，未做人工听审。
+- 验证：`assets/demo/d045-mvp-demo.mp4` 为 17,856,225 字节、3:55.09；ffprobe 显示 1920×1080/30fps、H.264 High/yuv420p、AAC LC 单声道 48kHz。ffmpeg 完整解码退出码 0，volumedetect 平均 -25.7 dB、峰值 -1.5 dB；抽取编码后 9.18s/48.05s/138.33s/225.58s 四帧确认标题、导入、对比与结语；11 张预渲染页面截图与 13 个分镜均逐张查看。视频制作使用本地 venv 的 Pillow 13.0.0、imageio-ffmpeg 0.8.2（ffmpeg 9.0.2）和本机 Windows 中文语音，未把它们写入应用依赖清单。切片开始后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **111 passed, 3 warnings in 34.96s**，`ruff check app tests alembic` 通过；本轮不改后端代码或测试。文档同步前最终复跑为 **111 passed, 3 warnings in 23.62s**，Ruff、ESLint、Next build 均再次通过。前端修正首页“最近复盘”空态文案后，ESLint 无错误输出、`next build` 成功（Next.js 16.4.6，7 个页面）。隔离库（`backend/runtime/mvp-demo-d045.db`）预置合成学习状态并截图，完成后停止临时服务，开发库未改。
+- 边界与 Git：不新增 API、表、字段、迁移、后端依赖或真实 Provider 调用；不把这支合成数据、预置状态的视频当作真实交互录播、真实语音质量或真实语义质量评估。封面 173,610 字节；素材与首页文案小修提交 `eecbe2a`（5 files changed, 129 insertions(+), 1 deletion(-)）。未 push；未读取私有样本。
