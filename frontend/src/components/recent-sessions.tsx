@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, FileText, LoaderCircle } from "lucide-react";
 
 import { getSessions, type SessionListItem } from "@/lib/api";
+import { HOME_DATA_CHANGED_EVENT } from "@/lib/home-data-events";
 
 export function RecentSessions() {
   const [sessions, setSessions] = useState<SessionListItem[]>([]);
@@ -12,12 +13,36 @@ export function RecentSessions() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    getSessions()
-      .then(setSessions)
-      .catch((requestError: unknown) => {
-        setError(requestError instanceof Error ? requestError.message : "加载失败");
-      })
-      .finally(() => setIsLoading(false));
+    let cancelled = false;
+
+    function loadSessions() {
+      getSessions()
+        .then((data) => {
+          if (!cancelled) {
+            setSessions(data);
+            setError("");
+          }
+        })
+        .catch((requestError: unknown) => {
+          if (!cancelled) {
+            setError(
+              requestError instanceof Error ? requestError.message : "加载失败",
+            );
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setIsLoading(false);
+          }
+        });
+    }
+
+    loadSessions();
+    window.addEventListener(HOME_DATA_CHANGED_EVENT, loadSessions);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(HOME_DATA_CHANGED_EVENT, loadSessions);
+    };
   }, []);
 
   if (isLoading) {

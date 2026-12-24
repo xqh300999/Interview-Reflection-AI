@@ -8,6 +8,7 @@ import {
   getSessionUsage,
   type SessionUsageResponse,
 } from "@/lib/api";
+import { HOME_DATA_CHANGED_EVENT } from "@/lib/home-data-events";
 
 type ReviewMetricsState = {
   pending: number;
@@ -47,6 +48,7 @@ export function ReviewMetrics() {
   const [metrics, setMetrics] = useState<ReviewMetricsState | null>(null);
   const [hasError, setHasError] = useState(false);
   const [usageState, setUsageState] = useState<UsageState>({ kind: "loading" });
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let ignored = false;
@@ -77,7 +79,7 @@ export function ReviewMetrics() {
     return () => {
       ignored = true;
     };
-  }, []);
+  }, [refreshKey]);
 
   useEffect(() => {
     let ignored = false;
@@ -111,6 +113,17 @@ export function ReviewMetrics() {
 
     return () => {
       ignored = true;
+    };
+  }, [refreshKey]);
+
+  useEffect(() => {
+    function handleHomeDataChanged() {
+      setRefreshKey((value) => value + 1);
+    }
+
+    window.addEventListener(HOME_DATA_CHANGED_EVENT, handleHomeDataChanged);
+    return () => {
+      window.removeEventListener(HOME_DATA_CHANGED_EVENT, handleHomeDataChanged);
     };
   }, []);
 

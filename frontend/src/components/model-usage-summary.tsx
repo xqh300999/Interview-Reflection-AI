@@ -7,6 +7,7 @@ import {
   getModelUsageSummary,
   type ModelUsageSummaryResponse,
 } from "@/lib/api";
+import { HOME_DATA_CHANGED_EVENT } from "@/lib/home-data-events";
 
 type SummaryState =
   | { kind: "loading" }
@@ -66,6 +67,17 @@ export function ModelUsageSummary() {
       ignored = true;
     };
   }, [refreshKey]);
+
+  useEffect(() => {
+    function handleHomeDataChanged() {
+      setRefreshKey((value) => value + 1);
+    }
+
+    window.addEventListener(HOME_DATA_CHANGED_EVENT, handleHomeDataChanged);
+    return () => {
+      window.removeEventListener(HOME_DATA_CHANGED_EVENT, handleHomeDataChanged);
+    };
+  }, []);
 
   function refresh() {
     setState({ kind: "loading" });

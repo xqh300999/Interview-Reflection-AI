@@ -14,6 +14,7 @@ import { ReviewMetrics } from "@/components/review-metrics";
 import { DeletedSessions } from "@/components/deleted-sessions";
 import { ModelFailurePanel } from "@/components/model-failure-panel";
 import { ModelUsageSummary } from "@/components/model-usage-summary";
+import { SessionBackupImport } from "@/components/session-backup-import";
 
 export default function Home() {
   return (
@@ -105,6 +106,7 @@ export default function Home() {
                   仅活动场次
                 </a>
               </div>
+              <SessionBackupImport />
             </div>
             <ModelFailurePanel />
             <Link

@@ -34,6 +34,7 @@ from app.schemas.session import (
     SessionResponse,
     SessionUsageResponse,
 )
+from app.schemas.session_backup import SessionBackupImport
 from app.schemas.transcript import (
     TranscriptPreviewRequest,
     TranscriptPreviewResponse,
@@ -45,6 +46,7 @@ from app.services.model_budget import (
     model_budget_block_reason,
 )
 from app.services.model_usage import build_extraction_usage, build_failed_usage
+from app.services.session_backup_import import import_session_backup as restore_session_backup
 from app.services.session_export import render_session_json, render_session_markdown
 from app.services.transcript_parser import count_question_turns, parse_transcript
 
@@ -229,6 +231,15 @@ async def import_session(
         .options(*_session_load_options())
     )
     return result.scalar_one()
+
+
+@router.post("/import-backup", response_model=SessionResponse, status_code=201)
+async def import_session_backup(
+    payload: SessionBackupImport,
+    db: DbSession,
+) -> DefenseSession:
+    session = await restore_session_backup(db, payload)
+    return await _reload_session(db, session.id)
 
 
 @router.get("", response_model=list[SessionListItem])

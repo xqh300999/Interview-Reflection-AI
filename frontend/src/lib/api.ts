@@ -286,6 +286,22 @@ export async function importSession(
   return response.json() as Promise<SessionResponse>;
 }
 
+export async function importSessionBackup(backup: unknown): Promise<SessionResponse> {
+  const response = await fetch(`${apiBaseUrl}/sessions/import-backup`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(backup),
+  });
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "导入单场备份失败"));
+  }
+
+  return response.json() as Promise<SessionResponse>;
+}
+
 export async function getSessions(
   includeDeleted = false,
 ): Promise<SessionListItem[]> {
