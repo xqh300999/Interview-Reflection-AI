@@ -1,29 +1,33 @@
 # 上下文与聊天交接
 
-- 更新时间：2026-12-24（D045 课程两周 MVP 演示视频已交付、验证并回填；未 push）
+- 更新时间：2026-12-24（D035 Docker Compose 容器链路已实测、验证并回填；未 push）
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固（D035，容器引擎仍缺）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045）；课程两周 MVP 进行中
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固及容器链路实测（D035，2026-12-24）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045）、完成 D035 Docker Compose 容器链路实测；课程两周 MVP 进行中
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
-## 0. 2026-12-24 D045 交付交接快照
+## 0. 2026-12-24 D035 Docker Compose 容器链路验证交接快照
 
-> 用户要求继续自动推进课程两周 MVP 的剩余验收，不再每完成一个小片就等待确认（目标不是长期完整产品）。本轮交付 D045：课程两周 MVP 演示视频及可复现的旁白稿、素材说明，完成成片检查和文档回填并在本地提交，未 push。逐轮证据见第 3–32 节，路线图以 `docs/13-project-status-and-roadmap.md` 为准。
+> 用户要求继续自动推进课程两周 MVP 的剩余验收，不再每完成一个小片就等待确认（目标不是长期完整产品）。用户重启后确认可继续，并允许在 WSL2 中安装 Docker 做容器链路验证。本轮不改产品代码：在 WSL2 Ubuntu 26.04.1 LTS 安装 Docker Engine 29.1.3 与 Compose 2.40.3+ds1，从干净 HEAD 导出的 ext4 上下文构建 API/Web 镜像，启动 PostgreSQL 16.16、API、Web 三容器，完成空卷迁移、健康检查及 Mock 导入/复习/重答冒烟，回填文档并本地提交，未 push。逐轮证据见第 3–33 节，路线图以 `docs/13-project-status-and-roadmap.md` 为准。
 
 ### 0.1 项目目标与课程 MVP 验收标准
 
 - 项目目标：在 `E:\软件工程-ai面试` 中交付“答辩错题本”——面向应届生和在校生的事后面试复盘助手。当前目标是可运行、可验证的课程两周 MVP；长期完整产品不是本周期的验收对象（`docs/13-project-status-and-roadmap.md` 第 7 节）。
 - 课程 MVP 必须同时满足（`docs/13-project-status-and-roadmap.md` 第 7 节）：（1）能导入文字问答；（2）能生成问题组和追问链；（3）用户能编辑问题卡；（4）能录制或上传语音反思并得到可编辑转写（真实物理麦克风质量尚未评估）；（5）能重答并看到对比；（6）能进入复习队列；（7）能看到模型调用与估算成本并设置单场估算预算阈值（账单对账尚未验证）；（8）能通过 Docker 启动；（9）有自动化评估和演示视频。
-- 当前判断：`docs/13-project-status-and-roadmap.md:6` 人工估算课程两周 MVP 约 **83%**、长期产品约 20%–25%，明确写着“仍不等于可发布的课程 MVP”。D045 已交付演示视频；按上述标准仍缺 Docker 容器验证、真实语义质量对照、真实物理麦克风录音质量评估，供应商账单和真实 ASR 单价也未验证；不要报成 MVP 已完成。
+- 当前判断：`docs/13-project-status-and-roadmap.md:6` 人工估算课程两周 MVP 约 **84%**、长期产品约 20%–25%，明确写着“仍不等于可发布的课程 MVP”。D045 已交付演示视频，D035 回填已完成 WSL2 Docker Compose 容器链路实测；按上述标准仍缺真实语义质量对照、真实物理麦克风录音质量评估，供应商账单和真实 ASR 单价也未验证，并发/长时间运行、迁移失败重试及完整交互式 E2E 也未验证；不要报成 MVP 已完成。
 
 ### 0.2 当前 Git、提交与未提交 diff
 
-- 分支 `feat/project-scaffold`；D044 收尾时 HEAD 为 `25eb81c`，领先 `origin/feat/project-scaffold` **60 个提交**，没有 push，也没有 PR/Release。
-- D045 先把视频、封面、旁白稿、素材说明和首页空态文案小修提交为 `eecbe2a`（`feat: add narrated course MVP demo video`，5 files changed, 129 insertions(+), 1 deletion(-)）；本轮文档同步提交后分支领先 **62 个提交**，最终以 `git log -1 --oneline` 与 `git status` 为准。D044 的暂停交接文档、实现与测试提交为 `2491e6f`、`66ba834`，详见第 31 节。
-- D045 已交付并验证；没有未跟踪业务代码。文档提交后工作区应干净，未提交的临时库、脚本、截图、语音和抽帧都位于已忽略的 `backend/runtime/`，不得提交。
-- 开发库 `backend/runtime/dev.db` 在 D044、D045 中均未改动、未升级；全部写入验收在隔离副本上完成。
+- 分支 `feat/project-scaffold`；D045 收尾时 HEAD 为 `874a796`，领先 `origin/feat/project-scaffold` **62 个提交**，没有 push，也没有 PR/Release。
+- D045 的视频、封面、旁白稿、素材说明和首页空态文案小修提交为 `eecbe2a`（`feat: add narrated course MVP demo video`，5 files changed, 129 insertions(+), 1 deletion(-)）；D045 文档同步提交为 `874a796`。D035 回填为纯文档提交，不改产品代码，提交后分支领先 **63 个提交**，最终以 `git log -1 --oneline` 与 `git status` 为准。D044 的暂停交接文档、实现与测试提交为 `2491e6f`、`66ba834`，详见第 31 节。
+- D035 回填已交付并验证；没有未跟踪业务代码。文档提交后工作区应干净，临时构建上下文在 WSL `/tmp/d035-verify-context`、截图在已忽略的 `backend/runtime/`，均不得提交。
+- 开发库 `backend/runtime/dev.db` 在 D044、D045 和 D035 回填中均未改动、未升级；全部写入验收在隔离库或容器 PostgreSQL 卷上完成。
 
 ### 0.3 本轮实际运行的验证（2026-12-24）
+
+本轮 D035 容器链路（详见第 33 节）：WSL2 Ubuntu 26.04.1 LTS 内 Docker Engine 29.1.3 + Compose 2.40.3+ds1；从 `git archive HEAD` 的干净 `874a796` 导出到 `/tmp/d035-verify-context` 构建 API（306 MB）和 Web（1.52 GB）镜像，`docker compose -p d035verify up -d --wait --wait-timeout 240` 后 PostgreSQL 16.16、API、Web 三容器健康；空卷执行 13 个迁移到 `2f8937f32558 (head)`，health 与首页 200，Mock 导入 201（1 场/4 组/7 题/14 转写），首题复习与文字重答 200，数据库为 7 条复习任务、1 条复习事件、1 条重答、1 条 `ModelUsage`（702/1102 tokens、0.000000 估算费用）；容器无 LLM/ASR 密钥，未调用真实付费服务。切片开始后端全量 **111 passed, 3 warnings in 26.25s**，文档同步前复跑 **111 passed, 3 warnings in 27.13s**，`ruff check app tests alembic`、ESLint 和 Next build（7 页）均通过；`backend/runtime/dev.db` 前后哈希一致（`D7846983…A7176BE8`、557,056 字节、mtime 2026-12-23T21:59:09+08:00）。headless Edge 首页截图确认导入场次与调用数字；测试后 `down -v --remove-orphans` 清掉三容器、项目卷和网络，端口无监听，镜像保留。直接构建 E: 目录时旧 `.pytest_cache` 的 Windows ACL 引发 BuildKit `xattr` 失败，改用 ext4 导出上下文；Docker Hub 直连超时后使用 WSL daemon `registry-mirrors`。
+
+以下保留 D045 视频切片的本地验证记录作为历史：
 
 后端工作目录 `E:\软件工程-ai面试\backend`：
 
@@ -52,22 +56,22 @@ node node_modules\next\dist\bin\next build
 
 开发库只读检查：本轮前后 `backend/runtime/dev.db` 的 SHA256 均为 `D7846983CF1DFA92D1FC034C05BC06A50156DB624100E0216197D010A7176BE8`，`alembic_version` 仍为 `f7dc23021300`（head 为 `2f8937f32558`，本轮无迁移），没有把临时测试库当开发库或写回 `dev.db`。继续写入前先决定是否备份并迁移本库。
 
-### 0.4 已完成切片（截至 D045）
+### 0.4 已完成切片（截至 D035 容器链路实测）
 
-完整验收、命令和独立隔离库/浏览器证据见 `docs/13-project-status-and-roadmap.md` 第 0 节与本文第 3–32 节。按主题速查：
+完整验收、命令和独立隔离库/浏览器证据见 `docs/13-project-status-and-roadmap.md` 第 0 节与本文第 3–33 节。按主题速查：
 
 - 问题卡与删除：D015 问题卡文本编辑；D017 整组软删除/恢复；D018 单题软删除/恢复；D038 考察方向与严重度纠错；D040 已软删除整场的人工永久擦除；D042 问题类型人工纠错。
 - 导出与导入：D019 活动问题卡 Markdown；D024 单场完整 JSON；D028 全库只读 JSON 备份；D037 反思/复习历史纳入 JSON；D041 单场 JSON 导入为独立新副本；D044 全库 JSON 导入为独立新副本（保留软删状态与全部子项，整批单事务）。
 - 复习与重答：D020 待复习队列；D021 文字重答与用户自评对比；D026 跨场次高频主题；D027 单场估算预算阈值；D034 只追加复习历史；D043 跨场次复习重点聚合。
 - 模型与可观测性：D023 Mock `ModelUsage` 与单场统计；D029 百炼真实提取（默认仍 Mock）；D031 调用前次数/估算费用/演示总预算硬上限；D032 失败模型调用观测；D039 跨场次调用与估算费用总览；D025 固定合成样本的离线提取回归基线。
-- 语音与运行环境：D030 本地音频上传/百炼 ASR/文字反思（音频不落盘）；D033 浏览器内录音/暂停/继续/重录；D035 Docker 启动路径加固（没有容器引擎验证）；D036 PostgreSQL 时区修复（临时 PostgreSQL 16.6 已做一次迁移、导入、复习冒烟）；D016 接手旧路径和阶段说明的文档纠偏。
+- 语音与运行环境：D030 本地音频上传/百炼 ASR/文字反思（音频不落盘）；D033 浏览器内录音/暂停/继续/重录；D035 Docker 启动路径加固及 2026-12-24 的 WSL2 Docker Compose 容器链路实测（镜像构建、三容器启动、13 个迁移到 head、Mock 导入/复习/文字重答）；D036 PostgreSQL 时区修复（临时 PostgreSQL 16.6 已做一次迁移、导入、复习冒烟）；D016 接手旧路径和阶段说明的文档纠偏。
 - 演示与评估：D025 固定合成样本的 Mock 提取回归基线；D045 课程两周 MVP 演示视频（3 分 55 秒、1080p、13 分镜、11 个隔离实例页面状态、合成数据 + 本地 Mock；成片已全解码、抽帧并查看截图/分镜，未人工听审）。
 
 ### 0.5 仍未完成/未充分验证
 
-- 课程 MVP 验收标准尚未达到：D045 已交付演示视频，但仍缺 Docker 镜像构建与容器启动验证、真实语义质量/通用 AI 对照、真实物理麦克风录音质量评估；供应商账单对账和真实 ASR 单价未验证（`docs/13-project-status-and-roadmap.md` 第 3、4、7 节）。演示视频是合成数据、本地 Mock 和预置状态的讲解式成片，不能替代真实语义、真实录音、Docker 或完整交互 E2E。
+- 课程 MVP 验收标准尚未达到：D045 已交付演示视频，D035 已于 2026-12-24 完成 WSL2 Docker Compose 容器链路实测；但仍缺真实语义质量/通用 AI 对照和真实物理麦克风录音质量评估，供应商账单对账和真实 ASR 单价未验证（`docs/13-project-status-and-roadmap.md` 第 3、4、7 节）。D035 只做单次容器链路冒烟，并发、长时间运行和迁移失败重试未验证；演示视频是合成数据、本地 Mock 和预置状态的讲解式成片，不能替代真实语义、真实录音或完整交互 E2E。
 - 数据能力：D044 已实现全库 JSON 导入为独立新副本；保留期、覆盖/合并式还原和导入历史仍未实现。问题卡仍缺缺口、掌握状态、备注和编辑历史；复习仍缺自适应间隔和更深弱项诊断；重答仍缺自动语义对比和语音重答（`docs/13-project-status-and-roadmap.md` 第 4、6 节）。
-- 基础设施注意：当前 `dev.db` 仍停在 `f7dc23021300`，head 是 `2f8937f32558`，后续如要写库需要先备份再决定升级；不要直接用迁移后的临时库覆盖开发库。Docker/Podman 引擎、容器镜像构建未在本机完成，D035/D036 只验证了可验证的启动顺序和临时 PostgreSQL 路径。
+- 基础设施注意：当前 `dev.db` 仍停在 `f7dc23021300`，head 是 `2f8937f32558`，后续如要写库需要先备份再决定升级；不要直接用迁移后的临时库覆盖开发库。Windows 主机仍没有 Docker；WSL2 Ubuntu 26.04.1 LTS 已安装 Docker Engine 29.1.3 与 Compose 2.40.3+ds1 并完成一次三容器链路实测（第 33 节）。并发、长时间运行和迁移失败重试未验证。
 
 ### 0.6 关键文件路径与入口
 
@@ -76,12 +80,12 @@ node node_modules\next\dist\bin\next build
 - 前端：`frontend/src/app/page.tsx`、`frontend/src/app/sessions/[id]/page.tsx`、`frontend/src/app/review/page.tsx`、`frontend/src/app/review/[questionId]/page.tsx`、`frontend/src/components/`、`frontend/src/lib/api.ts`。D044 的文件入口是 `frontend/src/components/library-backup-import.tsx`，接口封装在 `frontend/src/lib/api.ts`。
 - 演示素材：`assets/demo/d045-mvp-demo.mp4`、`assets/demo/d045-mvp-cover.png`、`assets/demo/d045-demo-storyboard.json`、`assets/demo/README.md`。隔离库、11 张预渲染截图、逐句语音、抽帧、渲染/编码脚本和原始 storyboard 位于已忽略的 `backend/runtime/`（D045 素材），可复现但不得提交。
 - 部署：`infra/docker-compose.yml`、`backend/Dockerfile`、`backend/docker-entrypoint.sh`、`frontend/Dockerfile`；本地密钥仅在未提交的 `backend/.env`，不得打印、复制或提交。
-- 本地运行和测试命令见本文第 33 节；隔离 E2E 脚本、D045 视频制作中间产物、截图和数据库副本位于已忽略的 `backend/runtime/`，不得提交。开发库是本地数据，不是 Git 交付物。
+- 本地运行和测试命令见本文第 34 节，Docker 容器验证记录见第 33 节；隔离 E2E 脚本、D045 视频制作中间产物、截图和数据库副本位于已忽略的 `backend/runtime/`，不得提交。开发库是本地数据，不是 Git 交付物。
 
 ### 0.7 踩过的坑、已否决方案与注意事项
 
-- `.venv` 的 `pyvenv.cfg` 曾指向不存在的 `X:\anaconda3`，已修复为 `E:\anaconda3\python.exe`（3.13.5）；不要删掉或覆盖 `backend/runtime/dev.db`。`git` 不在 PATH，临时调用要用 `E:\Git\cmd\git.exe -c safe.directory='E:/软件工程-ai面试'`；Node 当前在 PATH，v26.15.1。
-- Docker 不是“配置写了就算验证”：本机没有容器引擎，且当前非管理员/WSL 无安装分发；D035 只验证了 Dockerfile/Compose 契约、真实 Alembic 控制台入口在隔离 SQLite 上的启动顺序，D036 用临时 PostgreSQL 16.6 验证时区迁移/导入/复习；镜像和容器启动仍拒绝报为通过。
+- `.venv` 的 `pyvenv.cfg` 曾指向不存在的 `X:\anaconda3`，已修复为 `E:\anaconda3\python.exe`（3.13.5）；不要删掉或覆盖 `backend/runtime/dev.db`。Windows PowerShell 当前没有可用 `git`，本轮用 WSL Ubuntu 的 `git -C '/mnt/e/软件工程-ai面试' -c safe.directory=/mnt/e/软件工程-ai面试`；Node 当前在 Windows PATH，v26.15.1。
+- Docker 不是“配置写了就算验证”：D035 旧边界只在无语引擎时验证配置与 SQLite 入口；2026-12-24 已在 WSL2 Ubuntu 26.04.1 LTS 的 Docker Engine 29.1.3 + Compose 2.40.3+ds1 中完成真实镜像构建、三容器启动、空卷迁移到 head、健康检查及 Mock 导入/复习/重答冒烟（第 33 节）。Windows 主机仍没有 Docker，直接构建 E: 目录受旧 `.pytest_cache` 的 Windows ACL 限制，需使用干净 ext4 导出上下文；并发、长时间运行和迁移失败重试仍未验证。
 - SQLite 上的时间测试没有发现 PostgreSQL 的 naive/aware 差异；D036 在 PostgreSQL 实测中暴露导入 500，已用 19 列 `DateTime(timezone=True)` + 迁移修复。此类方言差异要继续用 PostgreSQL 验证。
 - 早期桌面 CUA `getApp('MSEdge')` 多次超时，之后采用 headless Edge/CDP 和隔离库做交互验收；不能把 lint/build 或 HTTP 200 说成浏览器 E2E。浏览器逐条结论只覆盖已记录的路径。
 - 已否决/保留边界的方案：删除整场时**不删除** `ModelUsage`，而是脱钩保留以不绕过 D031 全库预算（D040）；单场/全库导入都生成新 UUID 并追加，不覆盖或合并已有场次（D041、D044）；音频只作请求内存，不落盘（D030/D033）；不把 ModelUsage/人工自评伪装成供应商账单或自动语义评分；未获确认不读私有样本、不 push、不调用扩大范围的真实付费服务。
@@ -90,12 +94,12 @@ node node_modules\next\dist\bin\next build
 
 ### 0.8 下一步最小切片与待用户决定事项
 
-- 用户已要求继续自动推进课程两周 MVP 的剩余验收，不再每完成一个小片就等待确认（本文件记录该授权；目标不是长期完整产品）。D045 演示视频已交付；下一轮从 `docs/13-project-status-and-roadmap.md` 第 7 节验收标准和剩余 P0 中选择不依赖私有资料、新付费调用或管理员权限的最小可验收切片，先给简短基线，再按“基线→实现→测试/E2E→文档→本地提交”推进。
-- 仍需一次性请示用户的真实阻塞：Docker 容器验收需要可用的 Docker/Podman 引擎与管理员权限（本机当前无引擎、无管理员/WSL 分发）；真实账单对账需要用户提供或授权访问供应商账单；若要用真实答辩样本（包括演示/答辩材料）需用户明确授权读取 `assets/references/private/`；扩大真实 LLM/ASR 调用或新增付费接口需另行确认；push/PR/Release 仍需用户明确授权。除此之外的常规实现、测试、构建与依赖安装可自主完成。
+- 用户已要求继续自动推进课程两周 MVP 的剩余验收，不再每完成一个小片就等待确认（本文件记录该授权；目标不是长期完整产品）。D045 演示视频已交付，D035 的 WSL2 Docker Compose 容器链路已于 2026-12-24 实测并回填；下一轮从 `docs/13-project-status-and-roadmap.md` 第 7 节验收标准和剩余 P0 中选择不依赖私有资料或新付费调用的最小可验收切片，先给简短基线，再按“基线→实现→测试/E2E→文档→本地提交”推进。
+- 仍需一次性请示用户的真实阻塞：真实账单对账需要用户提供或授权访问供应商账单；若要用真实答辩样本（包括演示/答辩材料）需用户明确授权读取 `assets/references/private/`；扩大真实 LLM/ASR 调用或新增付费接口需另行确认；push/PR/Release 仍需用户明确授权。Docker 已在 WSL2 安装并完成三容器验证，不再列为当前阻塞；Windows 主机仍没有 Docker。除此之外的常规实现、测试、构建与依赖安装可自主完成。
 
 ### 0.9 禁止事项（持续有效）
 
-- 未经用户确认：不 `git push`、不创建 PR/Release；不读取、公开或复制 `assets/references/private/` 私有原文/截图；不使用超出已授权范围的付费 LLM/ASR/API Key 或产生费用；不修改项目外文件、DSH profile/skills/plugins；不删除项目数据、不重置现有运行环境或以临时库覆盖 `backend/runtime/dev.db`。任何密钥不得写入仓库、日志或聊天摘录；真实 LLM 默认保持 Mock。用户已授权在课程两周 MVP 剩余验收范围内自动推进并逐片本地提交（不再每片询问）；若遇到管理员权限/Docker、新付费、私有资料、push 或需求冲突，再一次性说明选项并询问。
+- 未经用户确认：不 `git push`、不创建 PR/Release；不读取、公开或复制 `assets/references/private/` 私有原文/截图；不使用超出已授权范围的付费 LLM/ASR/API Key 或产生费用；不修改项目外文件、DSH profile/skills/plugins；不删除项目数据、不重置现有运行环境或以临时库覆盖 `backend/runtime/dev.db`。任何密钥不得写入仓库、日志或聊天摘录；真实 LLM 默认保持 Mock。用户已授权在课程两周 MVP 剩余验收范围内自动推进并逐片本地提交（不再每片询问）；若遇到新的管理员权限需求、新付费、私有资料、push 或需求冲突，再一次性说明选项并询问。
 
 ## 1. 新聊天启动
 
@@ -112,9 +116,9 @@ node node_modules\next\dist\bin\next build
 - 工作区为 `E:\软件工程-ai面试`，本轮写入、迁移和测试均在此目录内完成。
 - Python：`E:\anaconda3\python.exe` 是 3.13.5；`backend/.venv/pyvenv.cfg` 的手工修复已使其指向该解释器，`backend\.venv\Scripts\python.exe` 现在可用。当前 shell 的 `python` 是 WindowsApps 别名，请显式使用项目 venv。此前它曾指向不存在的 `X:\anaconda3`。修复 venv 前不得删除或覆盖 `backend/runtime/dev.db`。
 - Node：2026-12-23 实测 `Get-Command node` 解析到 `C:\Program Files\nodejs\node.exe`（v26.15.1），`npm.ps1` 也在 PATH；前轮文档写死的 DSH 运行时绝对路径不再需要，也不要再用。Next 版本为 16.4.6，`frontend/node_modules` 已安装。
-- Git：不在 PATH。使用 `E:\Git\cmd\git.exe`；遇到所有权提示时单条命令传 `-c safe.directory='E:/软件工程-ai面试'`。
+- Git：Windows PowerShell 当前没有可用 `git`。本轮 Docker 验证使用 WSL Ubuntu 的 `git -C '/mnt/e/软件工程-ai面试' -c safe.directory=/mnt/e/软件工程-ai面试`。
 - Alembic：D035 发现本地 venv 的 `alembic.exe` 控制台入口静默退出（`python -m alembic` 正常）；本轮只在项目 venv 内重装 Alembic 1.20.1 修复，未改应用代码。现在 `backend\.venv\Scripts\alembic.exe --version` 输出正常，D035 的入口验证使用真实控制台入口。
-- Docker：未安装，容器引擎、镜像构建和容器启动未验证。D035 已用真实 Alembic 控制台入口在隔离 SQLite 空库验证入口脚本的迁移顺序；D036 已在临时 PostgreSQL 16.6 上验证空库全量迁移、19 个带时区时间列、导入和复习路径，但这不是 Docker 容器验证，也未验证并发或长时间运行。
+- Docker：Windows 主机仍没有 Docker；2026-12-24 已在 WSL2 Ubuntu 26.04.1 LTS 内安装 Docker Engine 29.1.3 与 Compose 2.40.3+ds1，并完成三容器、空卷迁移、健康检查、Mock 导入/复习/重答实测（第 33 节）。D035 功能提交仍是 `8bbedde`，本轮只回填验证。D036 的临时 PostgreSQL 16.6 验证（19 个带时区时间列等）仍保留；并发、长时间运行和迁移失败重试未验证。
 - 接手测试基线：后端在修复 venv 后为 11 passed；前端 lint 与 build 通过。
 - 接手数据库基线：`backend/runtime/dev.db` 为 SQLite，初始 Alembic revision `44f77705f015`；升级前有 2 个场次、60 个问题组、79 个问题、78 个回答、218 条原始发言。开发库是本地数据，不提交。
 - 旧路径 `X:\软件工程-ai面试` 和 Sprint 0 描述已在本轮由 `docs/02-decision-log.md` 的 D016 及文档修正取代；历史决策记录保留作来源说明。
@@ -478,7 +482,15 @@ D045 补齐 `docs/13-project-status-and-roadmap.md` 第 7 节的演示视频交�
 - 验证：切片开始后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **111 passed, 3 warnings in 34.96s**，`ruff check app tests alembic` 通过；本轮不改后端代码、不新增后端测试。文档同步前最终复跑为 **111 passed, 3 warnings in 23.62s**，Ruff、ESLint、Next build 均再次通过。前端只修正首页“最近复盘”空态文案（`还没有导入任何记录` → `最近导入的场次会显示在这里`），重跑 ESLint 无错误输出、`next build` 成功（Next.js 16.4.6，7 个页面）。对成片用 FFmpeg 完整解码退出码 0，`volumedetect` 平均 -25.7 dB、峰值 -1.5 dB；抽取 9.18s/48.05s/138.33s/225.58s 四帧并查看，逐张查看 11 张截图与 13 个分镜；未人工听审旁白，也没有把 ffmpeg 成功解码当作真实语义或物理麦克风验收。
 - 边界与 Git：演示视频使用合成数据、本地 Mock 和预置状态，不是真实交互录播，不证明真实语义质量、真实物理麦克风录音质量、供应商账单或 Docker 容器验证。素材、旁白稿、说明与首页空态文案小修提交为 `eecbe2a`（`feat: add narrated course MVP demo video`，5 files changed, 129 insertions(+), 1 deletion(-)）；未改 `backend/runtime/dev.db`，未读取私有样本，未 push。素材同步提交后工作区应为干净，最终以 `git log -1 --oneline` 与 `git status` 为准。
 
-## 33. 本地运行与复核
+## 33. 2026-12-24 Docker Compose 容器链路实测（D035 回填）
+
+D035 原有功能提交为 `8bbedde`；本轮为纯验证与文档回填，不改代码、测试或依赖。用户重启后确认可继续，并提供可用的 WSL2 Ubuntu 26.04.1 LTS（Linux 6.18.40.1-microsoft-standard-WSL2）。在该发行版内安装 Docker Engine 29.1.3 与 Compose 2.40.3+ds1；Windows 主机仍没有 Docker。
+
+- 构建环境：直接构建 `/mnt/e/软件工程-ai面试/infra` 时，BuildKit 被旧 `backend/.pytest_cache` 的 Windows ACL 拒绝 `xattr`（`.dockerignore` 已排除该目录；未改原目录 ACL 或绕过权限）。用 `git archive 874a796` 导出干净提交到 `/tmp/d035-verify-context`（ext4）；Docker Hub 直连超时后，在 WSL Docker daemon 配置 `registry-mirrors`。`docker compose -p d035verify build` 生成 API（306 MB，Python 3.13-slim）与 Web（1.52 GB，Node 24-alpine）镜像；Compose 提示缺少 buildx/Bake，默认 BuildKit 构建仍成功。
+- 真实链路：`docker compose -p d035verify up -d --wait --wait-timeout 240` 后 PostgreSQL 16.16、API、Web 三服务健康并映射 5432/8000/3000。空卷由 API 的 `docker-entrypoint.sh` 执行全部 13 个 Alembic 迁移到 `2f8937f32558 (head)`；`GET /api/v1/health` 返回 200，`GET http://127.0.0.1:3000/` 返回 200（25,357 字节）。以 Mock 导入合成“校园二手交易平台答辩复盘”返回 201（1 场、4 组、7 题、14 条转写）；首题复习 `completed`/自评 4/间隔 1 天返回 200，文字重答返回 200；数据库最终有 7 条复习任务、1 条复习事件、1 条重答和 1 条 `ModelUsage`（`extraction`/`mock`/`mock-rule-v1`/`success`/702 输入、1102 输出/0.000000 费用），API 容器没有 LLM/ASR 密钥环境变量。Windows headless Edge 访问 3000 并查看 `backend/runtime/d035-web.png`，确认导入场次、“API 正常，版本 0.1.0”、待复习 6、本周已掌握 1、调用 1 次和 702/1102 token/0.000000 估算费用。
+- 验证与收尾：切片开始后端全量 **111 passed, 3 warnings in 26.25s**，文档同步前复跑 **111 passed, 3 warnings in 27.13s**，`ruff check app tests alembic`、前端 ESLint 和 Next build（Next.js 16.4.6，7 页）均通过。`backend/runtime/dev.db` 前后 SHA256 均为 `D7846983…A7176BE8`（557,056 字节，mtime 2026-12-23T21:59:09+08:00），仍停 `f7dc23021300`。容器日志无 Traceback/ERROR；`docker compose -p d035verify down -v --remove-orphans` 后三容器、项目卷和网络已删除，8000/3000/5432 无监听，镜像保留。`npm ci` 提示现有锁文件有 2 个漏洞（1 low、1 critical），本轮未升级或处置依赖；并发、长时间运行、迁移失败重试未验证。未读取私有样本、未调用真实 LLM/ASR、未 push。
+
+## 34. 本地运行与复核
 
 后端（PowerShell，工作目录 `E:\软件工程-ai面试\backend`）：
 
@@ -511,15 +523,15 @@ node 'node_modules\next\dist\bin\next' start --hostname 127.0.0.1 --port 3000
 
 验证写入功能时优先复制 `backend/runtime/dev.db` 到临时文件并给新进程设置独立的 `DATABASE_URL`，不要用临时验收请求污染开发库；验收结束删除自己创建的副本。不要删除、覆盖或重置现有 `dev.db`。
 
-## 34. 下一步与需要决策的点
+## 35. 下一步与需要决策的点
 
-1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）、单场完整 JSON 导出（D024）、提取规则离线评估基线（D025）、跨场次高频主题汇总（D026）、单场估算预算上限（D027）、全库只读 JSON 备份（D028）、真实 LLM 结构化提取（D029）、语音反思上传/转写（D030）、调用前配额/估算成本硬上限（D031）、失败模型调用观测（D032）、浏览器端语音录音（D033）、复习历史（D034）、Docker 启动路径加固（D035）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、整场已软删除数据的人工永久擦除（D040）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）均已闭环；D045 的课程 MVP 演示视频也已交付并回填文档。用户已要求继续自动推进课程 MVP 剩余验收，不再每片等待确认；下一片从剩余 P0 和不依赖新权限的验收缺口选最小切片。永久擦除仍只允许已软删除场次并须标题确认，不得对活动场次直接开放。
-2. 剩余 P0/验收缺口仍包括真实供应商账单对账、自动语义对比（文字重答与用户自评基础版已完成）和 Docker 验证。D045 已交付演示视频（合成数据、本地 Mock、预置状态，未人工听审）；D035 已修复迁移入口、Compose 健康依赖、前端构建时 API 地址与构建上下文，并用真实 Alembic 入口完成隔离 SQLite 的启动顺序验证；本机仍没有容器引擎，Docker 镜像构建和容器启动未完成；D036 已在临时 PostgreSQL 16.6 上验证空库迁移、时间列类型、导入与复习路径，并发/长时间运行仍未验证。真实 LLM Provider 与结构化输出校验已在 D029 完成；模型调用记录与单场摘要已覆盖 Mock、真实提取、成功 ASR 和失败提取/ASR（D023、D029、D031、D032），单场估算预算阈值已在 D027 完成；D031 已让三项用户硬上限在调用前生效（达到即 429）并把成功 ASR token 入账。待复习队列已有持久化任务、筛选、随机抽题、状态/自评、重答入口、跨场次高频主题汇总（D026，只读意图标签频次）、只追加复习历史（D034）和跨场次复习重点聚合（D043）；自适应间隔和更深弱项诊断未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复、单场完整 JSON 导出（D024）、全库只读 JSON 备份（D028，两者自 D037 起包含反思与复习历史）、D030 语音反思文字、D040 已软删除整场的手动永久擦除、D041 单场 JSON 备份导入和 D044 全库 JSON 备份导入为独立新副本（保留软删状态及全部子项）；保留期、覆盖/合并还原与导入历史尚未实现。D025 只完成 Mock 提取在固定合成样本上的离线回归，D029 只用合成文字验证了一次真实提取，仍不能替代真实答辩、语义质量或“复制给通用 AI”的对照评估。D033 已补齐浏览器内录音/暂停/重录并通过 headless Edge 假麦克风交互验证，D034 已补齐只追加复习历史并通过同页点击验证，D040 已实现已软删除整场的标题确认永久擦除并通过 CDP 点击验证，D041 已支持单场 JSON 备份导入并通过文件选择交互验证，D042 已支持问题类型纠错与复习队列澄清筛选并通过 CDP 点击验证，D043 已新增跨场次复习重点聚合并用 headless Edge/CDP 点击验证同页刷新，D044 已新增全库 JSON 导入并通过 headless Edge 文件选择验证刷新与数据隔离，但尚未进行真实物理麦克风录音质量评估，也未做人工语义质量对照或供应商账单对账。
+1. 问题卡编辑（D015）、整组软删除/恢复（D017）、单题软删除/恢复（D018）、活动问题卡 Markdown 导出（D019）、待复习队列最小闭环（D020）、文字重答/用户自评对比（D021）、整场软删除/恢复（D022）、Mock 模型调用统计（D023）、单场完整 JSON 导出（D024）、提取规则离线评估基线（D025）、跨场次高频主题汇总（D026）、单场估算预算上限（D027）、全库只读 JSON 备份（D028）、真实 LLM 结构化提取（D029）、语音反思上传/转写（D030）、调用前配额/估算成本硬上限（D031）、失败模型调用观测（D032）、浏览器端语音录音（D033）、复习历史（D034）、Docker 启动路径加固及容器链路实测（D035，2026-12-24）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、整场已软删除数据的人工永久擦除（D040）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）均已闭环；D045 的课程 MVP 演示视频也已交付并回填文档，D035 回填的容器链路也已实测。用户已要求继续自动推进课程 MVP 剩余验收，不再每片等待确认；下一片从剩余 P0 和不依赖新权限的验收缺口选最小切片。永久擦除仍只允许已软删除场次并须标题确认，不得对活动场次直接开放。
+2. 剩余 P0/验收缺口仍包括真实供应商账单对账、自动语义对比（文字重答与用户自评基础版已完成）等；D035 的 Docker Compose 容器链路已于 2026-12-24 在 WSL2 实测并回填（第 33 节），不再列为未验证。D045 已交付演示视频（合成数据、本地 Mock、预置状态，未人工听审）；D036 已在临时 PostgreSQL 16.6 上验证空库迁移、时间列类型、导入与复习路径，并发/长时间运行仍未验证。真实 LLM Provider 与结构化输出校验已在 D029 完成；模型调用记录与单场摘要已覆盖 Mock、真实提取、成功 ASR 和失败提取/ASR（D023、D029、D031、D032），单场估算预算阈值已在 D027 完成；D031 已让三项用户硬上限在调用前生效（达到即 429）并把成功 ASR token 入账。待复习队列已有持久化任务、筛选、随机抽题、状态/自评、重答入口、跨场次高频主题汇总（D026，只读意图标签频次）、只追加复习历史（D034）和跨场次复习重点聚合（D043）；自适应间隔和更深弱项诊断未完成。数据删除与导出已完成活动问题卡 Markdown 导出、整场软删除/恢复、单场完整 JSON 导出（D024）、全库只读 JSON 备份（D028，两者自 D037 起包含反思与复习历史）、D030 语音反思文字、D040 已软删除整场的手动永久擦除、D041 单场 JSON 备份导入和 D044 全库 JSON 备份导入为独立新副本（保留软删状态及全部子项）；保留期、覆盖/合并还原与导入历史尚未实现。D025 只完成 Mock 提取在固定合成样本上的离线回归，D029 只用合成文字验证了一次真实提取，仍不能替代真实答辩、语义质量或“复制给通用 AI”的对照评估。D033 已补齐浏览器内录音/暂停/重录并通过 headless Edge 假麦克风交互验证，D034 已补齐只追加复习历史并通过同页点击验证，D040 已实现已软删除整场的标题确认永久擦除并通过 CDP 点击验证，D041 已支持单场 JSON 备份导入并通过文件选择交互验证，D042 已支持问题类型纠错与复习队列澄清筛选并通过 CDP 点击验证，D043 已新增跨场次复习重点聚合并用 headless Edge/CDP 点击验证同页刷新，D044 已新增全库 JSON 导入并通过 headless Edge 文件选择验证刷新与数据隔离，但尚未进行真实物理麦克风录音质量评估，也未做人工语义质量对照或供应商账单对账。
 3. 用户已确认百炼 LLM、模型、单价与本地密钥，并允许安装 Docker 或使用其他部署验证方案；ASR 模型 `Qwen3-ASR-Flash` 与 `AUDIO_RETENTION=转写后删除` 已在 D030 落地为请求内存转写、不保存音频。`MAX_MODEL_CALLS_PER_SESSION=5`、`MAX_MODEL_COST_PER_SESSION=1`、`TOTAL_DEMO_BUDGET=20` 已由 D031 实现为调用前保护；不要写成仍未生效。
 4. 交互式浏览器点击 E2E 目前覆盖 D033 录音路径（headless Edge、fake media device、隔离库）、D034 复习历史、D038 问题卡考察方向/严重度纠错、D040 已软删除场次永久擦除、D041 单场 JSON 备份导入、D042 问题类型纠错、D043 复习重点聚合和 D044 全库 JSON 备份导入（后六者用 headless Edge 与隔离库）：D033 的开始、暂停、继续、重录、停止转写、权限拒绝均有断言；D034 验证标记已掌握后历史同页自动出现且未整页刷新；D038 实际点击保存并整页刷新，断言考察方向、严重度与人工修改标记；D040 实际展开确认区、验证错标题时确认禁用、原标题提交后行消失且 GET/restore 404、刷新后不出现；D041 实际通过文件选择提交 JSON，断言成功提示、新场次链接、刷新后仍在和表单重置；D042 实际把问题类型改为主问题外的澄清，断言保存后刷新、人工标记、文本与 depth 保留，以及复习类型筛选只显示澄清任务；D043 实际点击第一道待复习题的“标记已掌握”，断言复习重点在同页从 79 个未掌握更新为 78、高严重度从 55 更新为 54，整页刷新后仍一致，非法 `limit=0/21` 返回 422；D044 实际通过全库文件选择导入 2 场（1 活跃、1 已删），断言成功数量文案、首页活跃/已删/复习数字与模型总览刷新、整页刷新后仍在、源/副本 UUID 全部不相交、旧场不变和文件输入重置。D026、D027 与 D039 只做了 headless Edge DOM 渲染断言，D028 只做 HTTP 和首页 HTML 检查，D029、D030 只做测试和隔离库 HTTP；D045 只做截图/成片检查与解码验证，不是交互式 E2E；不能把局部 E2E 写成全部流程已验证。
-5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节，目前尚未达到；D045 已提供演示视频，但仍缺真实语义质量对照、真实物理麦克风录音质量评估和 Docker 容器验证等，不能把演示视频、问题卡编辑或局部 E2E 等同于整个 MVP 完成。
+5. 课程 MVP 完成标准见 `docs/13-project-status-and-roadmap.md` 第 7 节，目前尚未达到；D045 已提供演示视频，D035 已完成 WSL2 Docker Compose 容器链路实测；但仍缺真实语义质量对照、真实物理麦克风录音质量评估等，不能把演示视频、问题卡编辑或局部 E2E 等同于整个 MVP 完成。
 
-## 35. 交接规则
+## 36. 交接规则
 
 - 每完成一个可验证小闭环，更新本文件、`docs/13-project-status-and-roadmap.md` 和 `CHANGELOG.md`，并运行相关测试/构建。
 - 关键决策写 `docs/02-decision-log.md`；文档中的路径和阶段必须与当前磁盘、Git、测试一致，旧内容要核实、修正并保留决策来源，不能静默忽略。

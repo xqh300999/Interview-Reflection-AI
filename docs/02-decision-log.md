@@ -513,14 +513,18 @@
 ## D035：修复 Docker 启动路径并排除构建上下文中的本地敏感文件
 
 - 日期：2026-12-23
-- 状态：接受
+- 状态：接受（容器链路于 2026-12-24 实测完成，见下方回填）
 - 问题：`infra/docker-compose.yml` 文档的启动方式直接运行 API 镜像，但旧 `backend/Dockerfile` 没有复制 `alembic.ini`/`alembic/`，也没有在启动前迁移；全新的 PostgreSQL 因而没有业务表。Next 的 `NEXT_PUBLIC_API_URL` 在构建时内联，旧 compose 只在运行时传递，覆盖会被忽略（当前回退值恰好是 localhost）。后端 `.dockerignore` 也未排除 `.env`、运行时数据库目录和本地密钥文件，后端曾明确依赖本地 `.env`。
 - 决策：后端镜像显式复制 Alembic 配置与迁移，增加 `/usr/local/bin/docker-entrypoint.sh` 先执行 `alembic upgrade head` 再 `exec` uvicorn；只对数据库暂时不可用的迁移失败做有上限的重试，重试耗尽或真实迁移错误以非零退出。compose 等后端健康检查通过后再启动 web；前端以 Docker build arg 注入 `NEXT_PUBLIC_API_URL`，运行时变量不能代替构建时值。
 - 构建上下文：`.dockerignore` 排除 `.env*`（保留 `.env.example`）、`*.enc`、运行时数据和缓存，前端排除 `runtime` 与本地环境文件，避免把本地开发密钥、浏览器配置或数据库副本送进构建上下文。默认仍用 Mock Provider；不把真实密钥写入镜像或 compose 文件，不增加新的服务或云依赖。
 - 范围：属于课程 MVP 的“能通过 Docker 启动”交付前置工作；不会把没有任何容器引擎时的静态检查说成容器已启动。可行时用项目内的临时 PostgreSQL 实例验证迁移与 API 启动，Docker/PG 的最终容器验证仍需容器引擎。
 - 验证（2026-12-23，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **93 passed, 3 warnings in 26.50s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。新增 `backend/tests/test_deployment_artifacts.py` 4 项，覆盖迁移文件与启动顺序、compose 的健康依赖与构建参数、前端构建期内联和 `.dockerignore` 排除项。
 - 入口验证：在隔离空 SQLite 库上运行真实的 `docker-entrypoint.sh`：先以 `alembic upgrade head` 从空库迁到 `f7dc23021300 (head)`，再执行传入命令，输出 `entrypoint-real-ok` 且退出码为 0。验证时用项目 venv 的 Alembic 控制台入口（本轮重装该入口已修复其静默退出），没有修改运行应用代码绕过启动脚本。
-- 未验证与边界：本机没有 Docker 引擎，未构建镜像、未启动三服务容器，也未验证迁移暂时失败后的重试等待时间；SQLite 入口验证不等于 PostgreSQL 或 Docker 容器启动成功。未改动开发库，未新增 LLM/ASR 调用，未读取私有样本，未 push。功能提交 `8bbedde`。
+- 当时未验证与边界（2026-12-23）：本机没有 Docker 引擎，未构建镜像、未启动三服务容器，也未验证迁移暂时失败后的重试等待时间；SQLite 入口验证不等于 PostgreSQL 或 Docker 容器启动成功。未改动开发库，未新增 LLM/ASR 调用，未读取私有样本，未 push。功能提交 `8bbedde`。
+- 容器验证（2026-12-24，D035 回填）：用户在重启后提供 WSL 2 Ubuntu 26.04.1 LTS（Linux 内核 6.18.40.1-microsoft-standard-WSL2）并恢复执行。在该发行版内安装 Docker Engine 29.1.3 与 Compose 2.40.3+ds1；Windows 主机仍没有 Docker。直接构建 `/mnt/e/软件工程-ai面试/infra` 时，BuildKit 被旧 `backend/.pytest_cache` 的 Windows ACL 拒绝 `xattr`（`.dockerignore` 已排除该目录；未删改原目录或绕过权限）。用 `git archive HEAD` 将干净的 `874a796` 导出到 `/tmp/d035-verify-context`（ext4）后构建；Docker Hub 直连超时，经 WSL Docker daemon 的 `registry-mirrors` 拉取。以上是本机环境处理，不是仓库代码或业务数据修改。
+- 容器链路结果：在 `/tmp/d035-verify-context/infra` 执行 `docker compose -p d035verify build` 成功生成 API（306 MB，Python 3.13-slim）和 Web（1.52 GB，Node 24-alpine）镜像；`docker compose -p d035verify up -d --wait --wait-timeout 240` 后 PostgreSQL 16.16、API、Web 容器均启动并通过健康检查。空卷由 API 容器的真实入口执行全部 13 个 Alembic 迁移到 `2f8937f32558 (head)`，`GET /api/v1/health` 返回 200（`service=Interview Reflection API`、`version=0.1.0`），`GET http://127.0.0.1:3000/` 返回 200（25,357 字节，含“答辩错题本”）。
+- 容器内业务冒烟：以 Mock 导入合成“校园二手交易平台答辩复盘”返回 201（1 场、4 组、7 题）；对首题完成复习（`completed`、自评 4、间隔 1 天）返回 200，文字重答返回 200 并生成 1 条 `retry_answers`；验收后 PostgreSQL 计数为 1 场、14 条转写、4 组、7 题、7 条复习任务、1 条复习事件、1 条重答、1 条模型用量（`extraction`/`mock`/`mock-rule-v1`/`success`/702 输入、1102 输出/0.000000 费用）。API 容器没有 LLM/ASR 密钥环境变量，未调用真实付费服务。Windows headless Edge 打开 3000 首页并查看 `backend/runtime/d035-web.png`：页面显示导入场次、“API 正常，版本 0.1.0”、待复习 6、本周已掌握 1、调用 1 次及 702/1102 token/0.000000 估算费用。
+- 收尾与边界：容器日志无 Traceback/ERROR；`docker compose -p d035verify down -v --remove-orphans` 后三容器、项目卷和网络已删除，8000/3000/5432 无监听；镜像保留以便复现，构建上下文在 `/tmp/d035-verify-context`。切片无代码/测试变更；开始基线 **111 passed, 3 warnings in 26.25s**，文档同步前再次 **111 passed, 3 warnings in 27.13s**，`ruff check app tests alembic`、前端 ESLint 和 Next build（Next.js 16.4.6，7 页）均通过。`backend/runtime/dev.db` 前后 SHA256 相同（`D7846983…A7176BE8`，557,056 字节，mtime 2026-12-23T21:59:09+08:00）；未读取私有样本，未 push。`npm ci` 构建日志提示现有锁文件有 2 个漏洞（1 low、1 critical），本轮未升级依赖或做漏洞处置；不把镜像构建通过等同于依赖审计通过。并发、长时间运行和迁移失败重试等待仍未验证。
 
 ## D036：把时间戳列改为带时区的 UTC（PostgreSQL 部署实测修复）
 

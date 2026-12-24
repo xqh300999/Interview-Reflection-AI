@@ -19,7 +19,7 @@ docker compose -f infra/docker-compose.yml up --build
 - API 文档: http://localhost:8000/docs
 - PostgreSQL: localhost:5432
 
-当前维护环境的检查结果见 `docs/13-project-status-and-roadmap.md`；没有容器引擎时只能做配置与入口验证，不能把静态检查当作容器启动成功。
+当前维护环境的检查结果见 `docs/13-project-status-and-roadmap.md`。2026-12-24 在 WSL2 Ubuntu 26.04.1 LTS 的 Docker Engine 29.1.3 + Compose 2.40.3+ds1 上完成一次三容器实测：从 HEAD 的干净 ext4 导出构建 API/Web 镜像，空卷执行 13 个 Alembic 迁移到 head，PostgreSQL 16.16、API、Web 启动，健康检查、Mock 导入、复习和文字重答冒烟通过，随后 `down -v` 清理。Windows 主机仍没有 Docker；直接构建 E: 目录时旧 `backend/.pytest_cache` 的 Windows ACL 可能让 BuildKit 报 `xattr` 拒绝，建议使用 POSIX 文件系统上的干净导出上下文。Docker Hub 直连超时后，本机通过 WSL Docker daemon 的 `registry-mirrors` 拉取。并发、长时间运行和迁移失败重试仍未验证；分步证据与边界见 `docs/02-decision-log.md` 的 D035 回填和 `docs/13-project-status-and-roadmap.md`。
 
 如果本机没有 Docker，可以分别运行前后端：
 

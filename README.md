@@ -132,8 +132,8 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 - 调用前配额与估算成本硬上限：单场调用次数、单场估算费用和演示总预算达到阈值时，导入或语音转写返回 429，不调用上游；全库累计包含已软删除场次，成功 ASR 也计入调用次数。手动预算上限仍是观测阈值；未来支持的 ASR 费用尚未计价。
 - 失败模型调用观测：进入 Provider 调用后的提取/ASR 失败写入 `ModelUsage(status="failed")`，记录任务、模型、耗时和可读错误，tokens/估算费用记 0；调用前的密钥、音频校验和预算错误不记。首页“最近模型调用失败”展示最近 5 条，尚未创建场次的导入失败以空场次显示；不再重试或预扣下一次费用。
 - 提取规则离线评估基线：用 3 份合成样本比较从原文到 Mock 提取的问题、追问链、回答关联、意图和严重度；评估报告与固定基线可复现，不依赖真实 LLM、私有样本或数据库。
-- PostgreSQL 配置、Docker Compose 与 D035 启动路径加固：API 入口执行 Alembic 迁移，Compose 等待 API 健康后启动 Web，前端 API 地址在构建期传入，构建上下文排除本地密钥与运行数据；本机没有容器引擎，镜像构建和容器启动仍未验证。
-- PostgreSQL 时间戳兼容（D036）：模型中的 19 个时间列统一为带时区的 UTC，迁移在 PostgreSQL 把旧 naive 值按 UTC 转为 `timestamptz`，SQLite 跳过；已在临时 PostgreSQL 16.6 验证空库全量迁移、拟真导入与复习，修复了 D035 冒烟时 `asyncpg` 的 naive/aware 相减错误。Docker 容器仍未验证。
+- Docker Compose 容器链路（D035 回填）：API 入口执行 Alembic 迁移，Compose 等待 PostgreSQL 和 API 健康后启动 Web，前端 API 地址在构建期传入，构建上下文排除本地密钥与运行数据。2026-12-24 已在 WSL2 Docker Engine 29.1.3 + Compose 2.40.3+ds1 上从未改动的 HEAD 导出干净上下文，构建 API/Web 镜像并启动 PostgreSQL 16.16、API、Web 三容器，验证空卷 13 个迁移到 head、健康检查、Mock 导入、复习和文字重答；Windows 主机仍没有 Docker，并发、长时间和迁移失败重试未验证。
+- PostgreSQL 时间戳兼容（D036）：模型中的 19 个时间列统一为带时区的 UTC，迁移在 PostgreSQL 把旧 naive 值按 UTC 转为 `timestamptz`，SQLite 跳过；已在临时 PostgreSQL 16.6 验证空库全量迁移、拟真导入与复习，修复了 D035 冒烟时 `asyncpg` 的 naive/aware 相减错误。D035 回填的 WSL2 Docker Compose 三容器链路已于 2026-12-24 验证。
 - 完整 JSON 备份补全（D037）：单场和全库 JSON 的 `export_version` 升为 2，每道题新增 `reflection`（对象或 `null`）与按 `reviewed_at`/`id` 升序的 `review_events`；已软删除问题中的反思与复习历史仍保留，不导出音频本体、密钥或内部路径。
 - 问题卡考察方向与严重度纠错（D038）：问题卡编辑态为每道题提供 7 个考察方向复选与 1–5 严重度选择，只提交实际变化的字段；原值保存不误标人工修改，严重度在只读卡片上直接可见。仍沿用原有 PATCH，不新增迁移或接口。
 - 跨场次模型调用与估算费用总览（D039）：首页在最新场次调用卡之外新增只读总览，汇总全部已记录调用（含已软删除场次和未建场次的失败）的调用/成功/失败次数、场次数、tokens、估算费用、耗时和预算余额，并按任务类型分组；预算余额与 D031 硬上限同口径，费用不是供应商账单。
@@ -150,11 +150,11 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 
 [播放演示视频](assets/demo/d045-mvp-demo.mp4)（3:55.09，1920×1080/30fps，H.264 + AAC） · [封面](assets/demo/d045-mvp-cover.png) · [13 段旁白稿](assets/demo/d045-demo-storyboard.json) · [素材说明](assets/demo/README.md)
 
-这是**合成数据、本地 Mock、隔离 SQLite** 的讲解式状态走查：部分重答、反思和复习记录已预置，不是从空白开始的连续鼠标操作录播。成片已用 FFmpeg 完整解码并抽帧检查，11 张页面截图和 13 个分镜逐张查看；旁白由本地中文语音合成，未人工听审。它不能替代真实语义质量对照、真实物理麦克风录音质量评估、供应商账单或 Docker 容器验证；详细验证与边界见 [D045 决策](docs/02-decision-log.md) 和 [交接第 32 节](docs/03-context-handoff.md#32-2026-12-24-课程两周-mvp-演示视频d045)。
+这是**合成数据、本地 Mock、隔离 SQLite** 的讲解式状态走查：部分重答、反思和复习记录已预置，不是从空白开始的连续鼠标操作录播。成片已用 FFmpeg 完整解码并抽帧检查，11 张页面截图和 13 个分镜逐张查看；旁白由本地中文语音合成，未人工听审。它不能替代真实语义质量对照、真实物理麦克风录音质量评估或供应商账单；Docker 容器链路另由 D035 回填实测。详细验证与边界见 [D045 决策](docs/02-decision-log.md) 和 [交接第 32 节](docs/03-context-handoff.md#32-2026-12-24-课程两周-mvp-演示视频d045)。
 
 ## 本地运行
 
-本机 Node v26.15.1 与 `npm` 已在 PATH；Git 仍不在 PATH，使用 `E:\Git\cmd\git.exe`。已修复的 `backend/.venv` 可直接使用；精确解释器路径、命令和修复记录见 [docs/03-context-handoff.md](docs/03-context-handoff.md)。重建虚拟环境前先备份 `backend/runtime/dev.db`，不要删除或覆盖现有数据库。
+本机 Node v26.15.1 与 `npm` 已在 PATH；Windows PowerShell 中当前未找到 `git`，本轮 Docker 验证使用 WSL Ubuntu 的 `git`（对 `/mnt/e/软件工程-ai面试` 显式设置 `safe.directory`）。已修复的 `backend/.venv` 可直接使用；精确解释器路径、命令和修复记录见 [docs/03-context-handoff.md](docs/03-context-handoff.md)。重建虚拟环境前先备份 `backend/runtime/dev.db`，不要删除或覆盖现有数据库。
 
 后端：
 
@@ -179,7 +179,7 @@ DATABASE_URL=sqlite+aiosqlite:///./runtime/dev.db
 docker compose up --build
 ```
 
-API 入口先执行 `alembic upgrade head`（默认最多重试 30 次、间隔 2 秒），迁移成功后才启动 uvicorn；Compose 等 PostgreSQL 和 API 健康后再启动 Web，Web 的 `NEXT_PUBLIC_API_URL` 在 `next build` 前通过构建参数传入。前后端 `.dockerignore` 排除 `.env*`、`*.enc` 和 `runtime`，不要提交本地密钥或运行数据库。具体命令和边界见 [`infra/README.md`](infra/README.md)。本机没有 Docker 引擎，本机尚未执行镜像构建或容器启动；在本地或服务器使用前需先验证。
+API 入口先执行 `alembic upgrade head`（默认最多重试 30 次、间隔 2 秒），迁移成功后才启动 uvicorn；Compose 等 PostgreSQL 和 API 健康后再启动 Web，Web 的 `NEXT_PUBLIC_API_URL` 在 `next build` 前通过构建参数传入。前后端 `.dockerignore` 排除 `.env*`、`*.enc` 和 `runtime`，不要提交本地密钥或运行数据库。具体命令和边界见 [`infra/README.md`](infra/README.md)。2026-12-24 已在 WSL2 Ubuntu 26.04.1 LTS 的 Docker Engine 29.1.3 + Compose 2.40.3+ds1 上完成一次三容器实测，详见 D035 回填与 `docs/13`；Windows 主机仍没有 Docker，构建使用从 HEAD 导出的 ext4 干净上下文，并发、长时间运行和迁移失败重试未验证。
 
 ### 可选：启用真实 LLM 提取
 
