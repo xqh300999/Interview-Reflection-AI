@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ReviewFocus } from "@/components/review-focus";
 import { ReviewHistory } from "@/components/review-history";
 import { ReviewQueue } from "@/components/review-queue";
 
@@ -10,6 +11,7 @@ export function ReviewWorkspace() {
 
   return (
     <div className="space-y-5">
+      <ReviewFocus refreshKey={historyRefreshKey} />
       <ReviewQueue
         onReviewed={() => setHistoryRefreshKey((value) => value + 1)}
       />

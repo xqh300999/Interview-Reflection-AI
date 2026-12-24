@@ -16,6 +16,7 @@ from app.models.session import (
     ReviewTask,
 )
 from app.schemas.review import (
+    ReviewFocusResponse,
     ReviewHistoryEntryResponse,
     ReviewStatus,
     ReviewTaskResponse,
@@ -23,6 +24,7 @@ from app.schemas.review import (
     ReviewUpdateRequest,
 )
 from app.schemas.session import QuestionType
+from app.services.review_focus import summarize_review_focus
 from app.services.review_topics import summarize_review_topics
 
 router = APIRouter()
@@ -120,6 +122,31 @@ async def list_review_topics(
         min_sessions=min_sessions,
         limit=limit,
     )
+
+
+@router.get("/review/focus", response_model=list[ReviewFocusResponse])
+async def list_review_focus(
+    db: DbSession,
+    limit: int = Query(default=5, ge=1, le=20),
+) -> list[ReviewFocusResponse]:
+    statement = (
+        select(
+            Question.intent_codes,
+            ReviewTask.status,
+            Question.severity,
+            QuestionGroup.session_id,
+        )
+        .join(ReviewTask, ReviewTask.question_id == Question.id)
+        .join(Question.group)
+        .join(QuestionGroup.session)
+        .where(
+            DefenseSession.deleted_at.is_(None),
+            Question.deleted_at.is_(None),
+            QuestionGroup.deleted_at.is_(None),
+        )
+    )
+    result = await db.execute(statement)
+    return summarize_review_focus(result.all(), limit=limit)
 
 
 @router.get("/review/history", response_model=list[ReviewHistoryEntryResponse])

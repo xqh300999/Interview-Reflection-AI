@@ -82,3 +82,15 @@ class ReviewTopicResponse(BaseModel):
     label: str
     question_count: int
     session_count: int
+
+
+class ReviewFocusResponse(BaseModel):
+    code: str
+    label: str
+    question_count: int
+    pending_count: int
+    skipped_count: int
+    completed_count: int
+    unmastered_count: int
+    high_severity_unmastered_count: int
+    session_count: int

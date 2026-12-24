@@ -217,6 +217,18 @@ export type ReviewTopic = {
   session_count: number;
 };
 
+export type ReviewFocus = {
+  code: string;
+  label: string;
+  question_count: number;
+  pending_count: number;
+  skipped_count: number;
+  completed_count: number;
+  unmastered_count: number;
+  high_severity_unmastered_count: number;
+  session_count: number;
+};
+
 export type ReviewUpdatePayload = {
   result: ReviewStatus;
   self_rating?: number | null;
@@ -649,6 +661,22 @@ export async function getReviewTopics(options: {
   }
 
   return response.json() as Promise<ReviewTopic[]>;
+}
+
+export async function getReviewFocus(
+  limit: number = 5,
+): Promise<ReviewFocus[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  const response = await fetch(
+    `${apiBaseUrl}/review/focus?${params.toString()}`,
+    { cache: "no-store" },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "获取复习重点失败"));
+  }
+
+  return response.json() as Promise<ReviewFocus[]>;
 }
 
 export type RetryAssessment = "better" | "same" | "worse";

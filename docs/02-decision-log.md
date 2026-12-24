@@ -599,3 +599,14 @@
 - 前端：问题卡编辑区每条问题增加类型下拉框（主问题 / 追问 / 澄清），类型作为草稿和差异 payload 的一部分；只有真实改变才启用保存并在成功后显示现有“已人工修改”标记。复习队列的类型筛选与问题类型标签同步支持 `clarification`；“主问题/追问”按层级显示的结构标签保持不变。
 - 不纳入本轮：缺口（gap）编辑、掌握状态独立字段、备注字段、批量重分类、修改父子关系或调整深度、AI 自动重分类。
 - 验证（2026-12-24，已回填）：新增 `backend/tests/test_question_groups_api.py::test_patch_question_type_and_review_filter` 并扩充非法类型覆盖（问题卡 API 测试共 10 项）；后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **104 passed, 3 warnings in 22.82s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。隔离 SQLite 副本上用 headless Edge/CDP 实际点击将问题类型由 `main` 改为 `clarification`，保存后页面显示“类型：澄清”和“已人工修改”，GET 与整页刷新一致，`question_text`、`depth` 未变；`/review` 的类型筛选出现“澄清”，过滤后只有 1 条澄清任务。未新增表、字段或迁移，开发库未改动；未调用真实 LLM/ASR，未读取私有样本，未 push。功能提交 `78018e2`。
+
+## D043：跨场次复习重点聚合
+
+- 日期：2026-12-24
+- 状态：接受
+- 问题：D026 的跨场次高频主题只回答“哪些考察方向出现得多”，不反映相应问题是否仍未掌握、严重度多高；复习队列虽能按单题筛选，但用户无法快速看出哪一类问题最值得先补。
+- 决策：新增只读接口 `GET /api/v1/review/focus`，按 `Question.intent_codes` 汇总活跃问题上的复习任务。`pending` 与 `skipped` 均算“未掌握”，`completed` 算已掌握；“高严重度”沿用现有 `severity >= 4`；`session_count` 统计该方向未掌握问题所在的活跃场次数。返回 `code`、`label`、`question_count`、`pending_count`、`skipped_count`、`completed_count`、`unmastered_count`、`high_severity_unmastered_count`、`session_count`，只展示 `unmastered_count > 0` 的方向，按高严重度未掌握数、未掌握数、问题总数降序和 `code` 升序排列。
+- API 与边界：`limit` 默认 5、范围 1–20，越界 422；同一问题重复的意图代码去重、每题只计一次；场次、问题组或问题已软删除时不计入，恢复后重新计入。`review_task` 缺失的活跃问题不凭空生成任务；不返回题目、回答或用户数据正文。未知意图代码使用原代码作为标签，与 D026 一致。
+- 前端：`/review` 在“跨场次高频主题”下方新增“复习重点”卡片，展示前 5 个未掌握方向及待复习/先跳过、高严重度未掌握数、涉及场次数；支持刷新、空态和失败提示，并在当前页完成复习动作后刷新。文案明确它是基于现有状态与严重度的复习优先级，不是 AI 能力评分或语义诊断。
+- 不纳入本轮：AI 自动判定薄弱点、权重学习、按自评分排序、个性化计划、编辑意图标签、新表/迁移、调用 LLM/ASR。
+- 验证（2026-12-24，已回填）：新增 `backend/tests/test_review_focus_api.py` 2 项，覆盖意图标签去重、状态与严重度聚合、排序/limit、完成或跳过后剔除/重算、非法 limit；后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **106 passed, 3 warnings in 23.43s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。隔离 SQLite 副本上以 headless Edge/CDP 实际点击第一道待复习题的“标记已掌握”：`/review` 的“复习重点”在页内从“个人贡献 79 个未掌握 · 55 个高严重度 · 2 个场次”刷新为“78 个未掌握 · 54 个高严重度 · 2 个场次”，任务数 79→78，API 显示该题 `completed`、其余意图方向同步减 1，整页刷新后仍一致；`limit=0` 与 `limit=21` 返回 422。未新增表、字段或迁移，开发库未改动；未调用真实 LLM/ASR，未读取私有样本，未 push。
