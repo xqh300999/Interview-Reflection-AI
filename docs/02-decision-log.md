@@ -541,3 +541,14 @@
 - 范围与边界：只扩展现有只读 JSON 备份，不新增导入恢复接口、数据库迁移或前端页面。主动排除的录音本体、密钥和内部音频存储引用继续不输出；`audio_reference` 仍按既有字段输出（正常为 `null`）。软删除场次、问题组和问题中已随备份带出的反思与历史继续保留，查询加载选项补齐 `Question.reflection` 与 `Question.review_events`，避免异步渲染时触发懒加载。
 - 原因：只输出当前最新 `ReviewTask` 会丢失多次复习动作，反思也只存在于单独接口中；完整备份应涵盖持久化的用户人工内容。版本号同步递增，避免旧字段约定被静默改变。
 - 验证（2026-12-23，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **94 passed, 3 warnings in 20.32s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。扩充既有导出测试：单场完整快照包含反思的关键字段与 `audio_reference`、按 `reviewed_at`/`id` 排序的 4 条复习事件，已软删除问题的反思和事件仍保留，其他问题为 `reflection=null`、`review_events=[]`；全库备份的已删除场次同样包含两项并与单场一致；两个顶层 `export_version` 断言更新为 2。`_session_full_export_load_options` 通过 `selectinload` 加载两项关系，避免异步懒加载。未新增迁移、未改前端或开发库，未调用真实 LLM/ASR，未读取私有样本；未验证导出导入恢复。功能提交 `632a7d2`。
+
+## D038：问题卡可人工修正考察方向与严重度
+
+- 日期：2026-12-23
+- 状态：接受
+- 问题：FR-04 要求“用户可以修改分类和状态”，但当前 `PATCH /api/v1/question-groups/{group_id}` 只接受问题组标题、问题文本和回答文本。提取器给出的 `intent_codes`（考察方向）与 `severity`（严重度）会直接出现在问题卡、跨场次主题和复习队列中，自动识别错误时用户无法在问题卡内纠正。`question_type` 与 `depth`/父子追问结构绑定，`status` 属于复习流程状态（已有独立复习接口），本轮不把它们当作普通文本字段改写。
+- 决策：扩展现有问题卡 PATCH，不新增路由、表或迁移。`QuestionCardUpdate` 增加可选的 `intent_codes` 与 `severity`；省略字段表示不修改。提交的考察方向必须是非空、去重且全部来自现有 7 个允许值（`INTENT_CODES`），严重度限制为 1–5 的整数。问题修改的“至少提供一个可修改字段”校验同步纳入这两个字段；未知问题、跨组问题或已删除问题的原子拒绝规则保持不变。
+- 编辑语义：仅当值确实改变时写入并置 `is_user_edited=True`、更新 `question.updated_at`；未改变的值不写库、不误标为人工修改，整次请求无有效变化时原样返回且不提升问题组 `updated_at`。不修改题文、回答、父链、`depth`、`question_type` 或原始转写。
+- 前端：问题卡编辑态为每道题显示 7 个考察方向复选框和 1–5 严重度选择，仍使用同一个编辑/保存动作与差异提交；数组按集合比较，避免只改变顺序时发送无意义 PATCH。问题组“优先级”是独立的组级字段，本轮不随题目严重度联动。
+- 不纳入本轮：修改问题类型/追问结构、直接修改复习状态、批量编辑、编辑历史、AI 重新分类、备注/证据缺口字段。
+- 验证（2026-12-23，已回填）：后端全量 `.\.venv\Scripts\python.exe -m pytest -q` 为 **96 passed, 3 warnings in 31.91s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。`test_question_groups_api.py` 共 9 项测试，新增考察方向多选、严重度 1–5、非法/空值、跨组或已删除问题原子拒绝、原值 no-op 不误标人工修改等断言。在隔离 SQLite 副本上用 headless Edge/CDP 实际打开问题卡，将考察方向改为 `evidence`、`ownership`、`theory`，把严重度从 4 改为 5 并点击保存后，API 与刷新后的页面均返回上述值和 `is_user_edited=true`；原值保存不误标。未新增迁移，开发库未改动（仍为 `f7dc23021300`），未调用真实 LLM/ASR，未读取私有样本，未 push。功能提交 `e103352`。

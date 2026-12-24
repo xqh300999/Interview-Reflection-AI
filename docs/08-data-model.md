@@ -165,13 +165,17 @@ erDiagram
 | question_text | text | 结构化问题文本 |
 | asker_role | varchar(50) | 提问者角色 |
 | question_type | varchar(50) | main、follow_up、clarification |
-| is_user_edited | boolean | 问题文本是否经过人工修改 |
+| intent_codes | json | 考察方向代码数组，当前允许 7 个代码；D038 起可在问题卡编辑 |
+| severity | smallint | 问题严重度 1–5；D038 起可在问题卡编辑 |
+| is_user_edited | boolean | 问题文本、考察方向或严重度是否经过人工修改 |
 | extraction_confidence | numeric(4,3) | 提取置信度 |
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 更新时间 |
 | deleted_at | timestamptz | 单题软删除时间，可空；非空时默认场次详情不返回该题，可恢复（D018） |
 
 `deleted_at` 只隐藏单题，不删除问题、回答或原始转写，也不改人工编辑标记。删除必须从没有活动追问的叶子开始；仍有活动子题时返回 409。恢复要求有父题的节点先有活动父题；删除或恢复一个节点都只更新该题和问题组的 `updated_at`，重复操作不再次更新时间。允许一个问题组的活动题列表为空，不自动软删该组。该列不是操作者审计或版本历史。
+
+D038 起，`intent_codes` 与 `severity` 可通过现有问题组 PATCH 人工纠错：方向数组必须非空、去重且来自 7 个允许代码，严重度为 1–5 整数；仅真实变化写库并置题目的 `is_user_edited`。`question_type`、父子层级和原始转写不随该接口改写。
 
 索引：
 
@@ -432,7 +436,7 @@ erDiagram
 
 ### 3.20 跨场次高频主题响应（无独立表，D026）
 
-跨场次高频主题不是持久化实体，也不新增数据表。当前直接读取 `Question.intent_codes`，只统计场次、问题组和问题均未软删除的数据；每个问题对同一意图代码至多计一次。该字段当前是问题卡上的标签列表；`IntentLabel` / `QuestionIntent` 仍是更完整的标签规范化设计，不在本切片范围内。
+跨场次高频主题不是持久化实体，也不新增数据表。当前直接读取 `Question.intent_codes`，只统计场次、问题组和问题均未软删除的数据；每个问题对同一意图代码至多计一次。该字段当前是问题卡上的标签列表，D038 起可由用户在编辑态纠错；`IntentLabel` / `QuestionIntent` 仍是更完整的标签规范化设计，不在本切片范围内。
 
 | 响应字段 | 类型 | 说明 |
 |---|---|---|
