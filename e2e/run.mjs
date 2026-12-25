@@ -929,6 +929,14 @@ async function main() {
     await writeFile(uploadAudioPath, Buffer.from("E2E synthetic audio bytes; never sent to a real ASR."));
     await page.navigate(`${WEB_BASE}/sessions/${sessionId}`);
     await page.waitForText(EDITED_QUESTION_TEXT);
+    await page.waitFor(
+      `(() => {
+        const section = document.querySelector(${JSON.stringify(reflectionArticleSelector)})?.querySelector('section[aria-label="语音反思"]');
+        return Boolean(section?.querySelector("textarea") && section?.querySelector('input[type="file"]') && section?.querySelector("select"));
+      })()`,
+      "reflection controls ready after reload",
+      20_000,
+    );
     await markReflectionControls(reflectionArticleSelector);
     await page.setFiles('[data-e2e-reflection-audio="1"]', [uploadAudioPath]);
     const uploadedTranscript = `${ASR_STUB_PREFIX} 第 2 次`;

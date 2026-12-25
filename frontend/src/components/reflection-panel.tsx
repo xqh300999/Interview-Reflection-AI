@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import {
+  ApiRequestError,
   deleteReflection,
   getReflection,
   saveReflection,
@@ -55,6 +56,11 @@ function formatDate(value: string): string {
 }
 
 type RecorderPhase = "idle" | "requesting" | "recording" | "paused" | "stopping";
+
+type FailedTranscription = {
+  audio: File;
+  source: "upload" | "recording";
+};
 
 function formatRecordingDuration(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
@@ -139,11 +145,16 @@ export default function ReflectionPanel({ questionId }: { questionId: string }) 
   const [notice, setNotice] = useState("");
   const [recorderPhase, setRecorderPhase] = useState<RecorderPhase>("idle");
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [failedTranscription, setFailedTranscription] =
+    useState<FailedTranscription | null>(null);
   const isMountedRef = useRef(true);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const recordingTimerRef = useRef<number | null>(null);
+  const transcriptionAttemptRef = useRef<{ signature: string; key: string } | null>(
+    null,
+  );
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -243,13 +254,35 @@ export default function ReflectionPanel({ questionId }: { questionId: string }) 
     setError("");
     setNotice("");
     setIsTranscribing(true);
+    setFailedTranscription(null);
+    const signature = `${questionId}:${source}:${audio.name}:${audio.size}:${audio.lastModified}`;
+    if (transcriptionAttemptRef.current?.signature !== signature) {
+      transcriptionAttemptRef.current = {
+        signature,
+        key: crypto.randomUUID(),
+      };
+    }
+    const idempotencyKey = transcriptionAttemptRef.current.key;
     try {
-      const result = await transcribeReflection(questionId, audio);
+      const result = await transcribeReflection(questionId, audio, idempotencyKey);
       setTranscript(result.transcript);
       const seconds = (result.latency_ms / 1000).toFixed(1);
       const sourceLabel = source === "recording" ? "录音" : "上传的音频";
       setNotice(`${sourceLabel}转写完成（${result.model_name}，${seconds} 秒）。请先核对文字，再点击保存。`);
+      transcriptionAttemptRef.current = null;
     } catch (transcribeFailure: unknown) {
+      const isClientError =
+        transcribeFailure instanceof ApiRequestError &&
+        transcribeFailure.status >= 400 &&
+        transcribeFailure.status < 500 &&
+        transcribeFailure.status !== 408 &&
+        transcribeFailure.status !== 429;
+      if (isClientError) {
+        transcriptionAttemptRef.current = null;
+        setFailedTranscription(null);
+      } else {
+        setFailedTranscription({ audio, source });
+      }
       setError(messageOf(transcribeFailure, "语音转写失败"));
     } finally {
       setIsTranscribing(false);
@@ -268,6 +301,8 @@ export default function ReflectionPanel({ questionId }: { questionId: string }) 
 
     setError("");
     setNotice("");
+    setFailedTranscription(null);
+    transcriptionAttemptRef.current = null;
     setRecordingSeconds(0);
     setRecorderPhase("requesting");
     let stream: MediaStream | null = null;
@@ -400,6 +435,8 @@ export default function ReflectionPanel({ questionId }: { questionId: string }) 
       return;
     }
     if (file.size > MAX_AUDIO_BYTES) {
+      setFailedTranscription(null);
+      transcriptionAttemptRef.current = null;
       setError("音频文件超过 10MB 限制。");
       return;
     }
@@ -766,6 +803,22 @@ export default function ReflectionPanel({ questionId }: { questionId: string }) 
             <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             {error}
           </p>
+        )}
+        {failedTranscription && (
+          <button
+            type="button"
+            onClick={() =>
+              void transcribeAudioFile(
+                failedTranscription.audio,
+                failedTranscription.source,
+              )
+            }
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <RotateCcw className="size-3.5" aria-hidden="true" />
+            {isTranscribing ? "正在重试…" : "重试同一段音频"}
+          </button>
         )}
         {notice && (
           <p

@@ -1,6 +1,7 @@
 from app.models.session import (
     Answer,
     DefenseSession,
+    IdempotencyRecord,
     ModelUsage,
     Question,
     QuestionGroup,
@@ -14,6 +15,7 @@ from app.models.session import (
 __all__ = [
     "Answer",
     "DefenseSession",
+    "IdempotencyRecord",
     "ModelUsage",
     "Question",
     "QuestionGroup",

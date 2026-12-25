@@ -1,9 +1,10 @@
 import mimetypes
+from hashlib import sha256
 from time import perf_counter
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +17,14 @@ from app.schemas.reflection import (
     ReflectionSaveRequest,
     ReflectionTranscriptionResponse,
 )
+from app.services.idempotency import (
+    IdempotencyError,
+    claim_idempotency,
+    inspect_idempotency,
+    mark_idempotency_failed,
+    mark_idempotency_succeeded,
+    request_fingerprint,
+)
 from app.services.model_budget import (
     ModelBudgetExceeded,
     ensure_model_call_allowed,
@@ -25,6 +34,7 @@ from app.services.model_usage import build_asr_usage, build_failed_usage
 router = APIRouter()
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
 QUESTION_NOT_FOUND = "问题不存在或已删除。"
+REFLECTION_TRANSCRIPTION_OPERATION = "reflection_transcription"
 AUDIO_MEDIA_TYPES = frozenset(
     {
         "audio/aac",
@@ -160,6 +170,7 @@ async def transcribe_reflection(
     question_id: UUID,
     db: DbSession,
     audio: Annotated[UploadFile, File(description="Reflection audio")],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> ReflectionTranscriptionResponse:
     question = await _load_active_question(db, question_id)
     if question is None:
@@ -176,6 +187,30 @@ async def transcribe_reflection(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail="音频文件超过 10MB 限制。",
         )
+
+    request_hash = request_fingerprint(
+        {
+            "question_id": str(question.id),
+            "media_type": media_type,
+            "audio_sha256": sha256(audio_bytes).hexdigest(),
+        }
+    )
+    try:
+        existing, replayed = await inspect_idempotency(
+            db,
+            operation=REFLECTION_TRANSCRIPTION_OPERATION,
+            raw_key=idempotency_key,
+            request_hash=request_hash,
+        )
+    except IdempotencyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    if replayed:
+        if existing is None or existing.response_json is None:
+            raise HTTPException(
+                status_code=409,
+                detail="该 Idempotency-Key 已成功处理，但找不到对应的转写结果。",
+            )
+        return ReflectionTranscriptionResponse.model_validate(existing.response_json)
 
     session_id = await db.scalar(
         select(QuestionGroup.session_id).where(QuestionGroup.id == question.group_id)
@@ -195,6 +230,19 @@ async def transcribe_reflection(
     except AudioTranscriptionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+    record = None
+    if idempotency_key is not None:
+        try:
+            record = await claim_idempotency(
+                db,
+                operation=REFLECTION_TRANSCRIPTION_OPERATION,
+                raw_key=idempotency_key,
+                request_hash=request_hash,
+                existing=existing,
+            )
+        except IdempotencyError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
     started_at = perf_counter()
     try:
         result = await transcriber.transcribe(audio_bytes, media_type)
@@ -209,15 +257,21 @@ async def transcribe_reflection(
                 error_message=str(exc),
             )
         )
+        mark_idempotency_failed(record, str(exc))
         await db.commit()
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     usage = build_asr_usage(result)
     usage.session_id = session_id
-    db.add(usage)
-    await db.commit()
-    return ReflectionTranscriptionResponse(
+    response = ReflectionTranscriptionResponse(
         transcript=result.transcript,
         provider=result.provider,
         model_name=result.model_name,
         latency_ms=result.latency_ms,
     )
+    mark_idempotency_succeeded(
+        record,
+        response_json=response.model_dump(mode="json"),
+    )
+    db.add(usage)
+    await db.commit()
+    return response

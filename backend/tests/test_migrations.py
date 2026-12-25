@@ -15,7 +15,8 @@ EDIT_METADATA_REVISION = "8d3f6a2b7c10"
 GROUP_SOFT_DELETE_REVISION = "b7e2c4d9a1f3"
 BUDGET_REVISION = "b97021ef319e"
 FAILURE_OBSERVABILITY_REVISION = "d59b07b94084"
-HEAD_REVISION = "2f8937f32558"
+IDEMPOTENCY_REVISION = "ccffdc0fbe4e"
+HEAD_REVISION = IDEMPOTENCY_REVISION
 TABLES = [
     "defense_sessions",
     "question_groups",
@@ -648,6 +649,8 @@ def test_all_datetime_model_columns_are_timezone_aware() -> None:
         ("reflections", "created_at"),
         ("reflections", "updated_at"),
         ("model_usages", "created_at"),
+        ("idempotency_records", "created_at"),
+        ("idempotency_records", "updated_at"),
     }
     actual = {
         (table.name, column.name)
@@ -662,3 +665,56 @@ def test_all_datetime_model_columns_are_timezone_aware() -> None:
         for column in table.columns
         if isinstance(column.type, DateTime)
     )
+
+
+def test_idempotency_migration_and_downgrade(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database_path = tmp_path / "idempotency-migration.db"
+    config = _alembic_config(database_path, monkeypatch)
+    sync_engine = create_engine(f"sqlite+pysqlite:///{database_path.as_posix()}")
+
+    try:
+        command.upgrade(config, "head")
+        with sync_engine.connect() as connection:
+            inspector = inspect(connection)
+            assert "idempotency_records" in inspector.get_table_names()
+            columns = {
+                column["name"]: column
+                for column in inspector.get_columns("idempotency_records")
+            }
+            assert set(columns) == {
+                "id",
+                "operation",
+                "key",
+                "request_hash",
+                "status",
+                "attempt_count",
+                "result_session_id",
+                "response_json",
+                "error_message",
+                "created_at",
+                "updated_at",
+            }
+            assert columns["result_session_id"]["nullable"] is True
+            assert columns["response_json"]["nullable"] is True
+            indexes = {
+                index["name"]: index["column_names"]
+                for index in inspector.get_indexes("idempotency_records")
+            }
+            assert indexes["ix_idempotency_records_created_at"] == ["created_at"]
+            assert indexes["ix_idempotency_records_result_session_id"] == [
+                "result_session_id"
+            ]
+
+        command.downgrade(config, "2f8937f32558")
+        with sync_engine.connect() as connection:
+            assert "idempotency_records" not in inspect(connection).get_table_names()
+
+        command.upgrade(config, "head")
+        with sync_engine.connect() as connection:
+            assert "idempotency_records" in inspect(connection).get_table_names()
+    finally:
+        sync_engine.dispose()
+        get_settings.cache_clear()

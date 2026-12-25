@@ -1,6 +1,16 @@
 export const apiBaseUrl =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 
+export class ApiRequestError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.status = status;
+  }
+}
+
 export type QuestionType = "main" | "follow_up" | "clarification";
 
 export type HealthResponse = {
@@ -279,11 +289,13 @@ export async function previewTranscript(
 export async function importSession(
   title: string,
   rawText: string,
+  idempotencyKey?: string,
 ): Promise<SessionResponse> {
   const response = await fetch(`${apiBaseUrl}/sessions/import`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
     },
     body: JSON.stringify({
       title,
@@ -886,6 +898,7 @@ export async function deleteReflection(questionId: string): Promise<void> {
 export async function transcribeReflection(
   questionId: string,
   audio: File,
+  idempotencyKey?: string,
 ): Promise<ReflectionTranscriptionResponse> {
   const formData = new FormData();
   formData.append("audio", audio);
@@ -894,11 +907,17 @@ export async function transcribeReflection(
     {
       method: "POST",
       body: formData,
+      headers: idempotencyKey
+        ? { "Idempotency-Key": idempotencyKey }
+        : undefined,
     },
   );
 
   if (!response.ok) {
-    throw new Error(await readErrorDetail(response, "语音转写失败"));
+    throw new ApiRequestError(
+      await readErrorDetail(response, "语音转写失败"),
+      response.status,
+    );
   }
 
   return response.json() as Promise<ReflectionTranscriptionResponse>;

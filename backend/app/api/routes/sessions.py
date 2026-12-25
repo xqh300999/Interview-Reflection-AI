@@ -4,7 +4,7 @@ from time import perf_counter
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, with_loader_criteria
@@ -39,6 +39,14 @@ from app.schemas.transcript import (
     TranscriptPreviewRequest,
     TranscriptPreviewResponse,
 )
+from app.services.idempotency import (
+    IdempotencyError,
+    claim_idempotency,
+    inspect_idempotency,
+    mark_idempotency_failed,
+    mark_idempotency_succeeded,
+    request_fingerprint,
+)
 from app.services.model_budget import (
     ModelBudgetExceeded,
     ensure_model_call_allowed,
@@ -52,6 +60,7 @@ from app.services.transcript_parser import count_question_turns, parse_transcrip
 
 router = APIRouter(prefix="/sessions")
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
+SESSION_IMPORT_OPERATION = "session_import"
 
 
 def _session_load_options(include_deleted: bool = False) -> tuple:
@@ -132,12 +141,43 @@ async def preview_text(payload: TranscriptPreviewRequest) -> TranscriptPreviewRe
 async def import_session(
     payload: SessionImportRequest,
     db: DbSession,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> DefenseSession:
     turns = parse_transcript(payload.raw_text)
     if not turns:
         raise HTTPException(status_code=422, detail="没有识别到有效发言。")
 
     settings = get_settings()
+    request_hash = request_fingerprint(payload.model_dump(mode="json"))
+    try:
+        existing, replayed = await inspect_idempotency(
+            db,
+            operation=SESSION_IMPORT_OPERATION,
+            raw_key=idempotency_key,
+            request_hash=request_hash,
+        )
+    except IdempotencyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    if replayed:
+        if existing is None or existing.result_session_id is None:
+            raise HTTPException(
+                status_code=409,
+                detail="该 Idempotency-Key 已成功处理，但找不到对应的复盘。",
+            )
+        result = await db.execute(
+            select(DefenseSession)
+            .where(DefenseSession.id == existing.result_session_id)
+            .options(*_session_load_options(include_deleted=True))
+            .execution_options(populate_existing=True)
+        )
+        replayed_session = result.scalar_one_or_none()
+        if replayed_session is None:
+            raise HTTPException(
+                status_code=409,
+                detail="该 Idempotency-Key 对应的复盘已不存在，请更换 Idempotency-Key 后重试。",
+            )
+        return replayed_session
+
     try:
         await ensure_model_call_allowed(db, settings)
     except ModelBudgetExceeded as exc:
@@ -150,6 +190,19 @@ async def import_session(
         extractor = build_question_extractor(settings)
     except QuestionExtractionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    record = None
+    if idempotency_key is not None:
+        try:
+            record = await claim_idempotency(
+                db,
+                operation=SESSION_IMPORT_OPERATION,
+                raw_key=idempotency_key,
+                request_hash=request_hash,
+                existing=existing,
+            )
+        except IdempotencyError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     started_at = perf_counter()
     try:
@@ -164,10 +217,14 @@ async def import_session(
                 error_message=str(exc),
             )
         )
+        mark_idempotency_failed(record, str(exc))
         await db.commit()
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     drafts = extraction.groups
     if not drafts:
+        db.add(build_extraction_usage(extraction))
+        mark_idempotency_failed(record, "没有识别到可复盘的问题。")
+        await db.commit()
         raise HTTPException(status_code=422, detail="没有识别到可复盘的问题。")
 
     session = DefenseSession(
@@ -223,6 +280,8 @@ async def import_session(
         session.question_groups.append(group)
 
     db.add(session)
+    await db.flush()
+    mark_idempotency_succeeded(record, result_session_id=session.id)
     await db.commit()
 
     result = await db.execute(

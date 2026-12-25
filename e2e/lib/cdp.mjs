@@ -163,7 +163,36 @@ export class BrowserPage {
   }
 
   async navigate(url) {
+    const navigationToken = `navigation-${Date.now()}-${Math.random()}`;
+    try {
+      await this.evaluate(
+        `window.__e2eNavigationToken = ${JSON.stringify(navigationToken)}; true`,
+      );
+    } catch {
+      // Initial about:blank documents may not expose a usable Runtime context yet.
+    }
     await this.send("Page.navigate", { url });
+    const expectedHref = new URL(url).href;
+    await waitUntil(
+      async () => {
+        try {
+          const state = await this.evaluate(`({
+            token: window.__e2eNavigationToken ?? null,
+            ready: document.readyState,
+            href: location.href,
+          })`);
+          return (
+            Boolean(state) &&
+            state.token !== navigationToken &&
+            state.ready === "complete" &&
+            state.href === expectedHref
+          );
+        } catch {
+          return false;
+        }
+      },
+      { timeoutMs: 30_000, message: `navigation complete: ${url}` },
+    );
   }
 
   async waitFor(expression, description = expression, timeoutMs = 20_000) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, FileText, LoaderCircle, Save } from "lucide-react";
 
@@ -21,6 +21,11 @@ export function ImportForm() {
   const [rawText, setRawText] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const submissionRef = useRef<{
+    key: string;
+    title: string;
+    rawText: string;
+  } | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -28,7 +33,14 @@ export function ImportForm() {
     setIsLoading(true);
 
     try {
-      const session = await importSession(title.trim(), rawText);
+      const cleanTitle = title.trim();
+      const previous = submissionRef.current;
+      const key =
+        previous?.title === cleanTitle && previous.rawText === rawText
+          ? previous.key
+          : crypto.randomUUID();
+      submissionRef.current = { key, title: cleanTitle, rawText };
+      const session = await importSession(cleanTitle, rawText, key);
       router.push(`/sessions/${session.id}`);
     } catch (requestError) {
       setError(
