@@ -3,7 +3,7 @@
 - 更新时间：2026-12-25（D052 导入与语音转写失败后的手动重试/幂等；D051 24 步 E2E、响应式/可访问性/键盘与隔离 Docker/PostgreSQL 主链路；D050 PostgreSQL 并发、重启持久化、迁移失败重试与 30 分钟负载；D049 E2E 扩展到 15 步；D048 可重复核心链路浏览器 E2E；D047 智能评审历史记录读取、转换与隔离库导入验证；D046 课程两周 MVP 九条验收仍有效；未 push）
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固及容器链路实测（D035，2026-12-24）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045），完成 D035 Docker Compose 容器链路实测，并于 2026-12-24 按第 7 节九条通过课程两周 MVP 验收（D046），并于 2026-12-25 完成任课教师授权范围内的智能评审历史记录读取、转换与隔离库导入验证（D047），提供可重复运行的核心链路浏览器 E2E（D048），将该套件扩展到问题组恢复、真实导出下载与单场/全库导入的 15 步 E2E（D049），并在隔离 PostgreSQL 16.16 Compose 环境完成并发导入/复习、重启持久化、迁移失败重试和 30 分钟负载验证（D050）；D051 完成 24 步 E2E、响应式/可访问性与隔离 Docker/PostgreSQL API 主链路，D052 补齐文字导入与语音转写失败后的手动重试和幂等（无自动重试）
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固及容器链路实测（D035，2026-12-24）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045），完成 D035 Docker Compose 容器链路实测，并于 2026-12-24 按第 7 节九条通过课程两周 MVP 验收（D046），并于 2026-12-25 完成任课教师授权范围内的智能评审历史记录读取、转换与隔离库导入验证（D047），提供可重复运行的核心链路浏览器 E2E（D048），将该套件扩展到问题组恢复、真实导出下载与单场/全库导入的 15 步 E2E（D049），并在隔离 PostgreSQL 16.16 Compose 环境完成并发导入/复习、重启持久化、迁移失败重试和 30 分钟负载验证（D050）；D051 完成 24 步 E2E、响应式/可访问性与隔离 Docker/PostgreSQL API 主链路，D052 补齐文字导入与语音转写失败后的手动重试和幂等（无自动重试）；新增首次使用与验收手册（`docs/15-user-manual.md`，隔离 `manual-demo.db` 的本地实操主线）
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 0. 2026-12-24 课程两周 MVP 验收交接快照（D046）
@@ -76,7 +76,7 @@ node node_modules\next\dist\bin\next build
 
 ### 0.6 关键文件路径与入口
 
-- 路线图与决策：`docs/13-project-status-and-roadmap.md`（状态权威）、`docs/02-decision-log.md`（D015–D050 的取舍与验证）、本文件、`README.md`、`CHANGELOG.md`、`AGENTS.md`。
+- 路线图与决策：`docs/13-project-status-and-roadmap.md`（状态权威）、`docs/02-decision-log.md`（D015–D050 的取舍与验证）、本文件、`README.md`、`CHANGELOG.md`、`AGENTS.md`；首次使用与验收见 `docs/15-user-manual.md`。
 - 后端：`backend/app/main.py`、`backend/app/api/router.py`、`backend/app/api/routes/`、`backend/app/models/session.py`、`backend/app/schemas/`、`backend/app/services/`、`backend/app/providers/`；数据库与迁移在 `backend/runtime/dev.db`、`backend/alembic.ini`、`backend/alembic/versions/`；测试在 `backend/tests/`。
 - 前端：`frontend/src/app/page.tsx`、`frontend/src/app/sessions/[id]/page.tsx`、`frontend/src/app/review/page.tsx`、`frontend/src/app/review/[questionId]/page.tsx`、`frontend/src/components/`、`frontend/src/lib/api.ts`。D044 的文件入口是 `frontend/src/components/library-backup-import.tsx`，接口封装在 `frontend/src/lib/api.ts`。
 - E2E：`e2e/run.mjs`、`e2e/lib/cdp.mjs`、`e2e/lib/process.mjs`、`e2e/README.md`；D049 已扩展到 15 步（问题组恢复、真实下载、单场/全库导入），从仓库根目录运行 `node e2e\run.mjs`，使用隔离 SQLite、动态端口和本地 headless Edge，不依赖 Playwright/Puppeteer。产物只在 `backend/runtime/e2e-runs/`。

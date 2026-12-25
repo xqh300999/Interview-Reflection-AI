@@ -52,6 +52,7 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 12. `docs/10-low-fidelity-prototype.md`：页面地图、低保真线框图和主流程验收。
 13. `docs/11-technical-architecture.md`：技术栈、目录结构、任务系统和开发顺序。
 14. `docs/12-git-workflow.md`：本地提交、Git 身份、远程仓库和推送操作。
+15. `docs/15-user-manual.md`：第一次使用与验收手册（隔离启动、逐步操作、验收清单）。
 
 ## 工程规范
 
@@ -159,6 +160,10 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 
 这是**合成数据、本地 Mock、隔离 SQLite** 的讲解式状态走查：部分重答、反思和复习记录已预置，不是从空白开始的连续鼠标操作录播。成片已用 FFmpeg 完整解码并抽帧检查，11 张页面截图和 13 个分镜逐张查看；旁白由本地中文语音合成，未人工听审。它不能替代真实语义质量对照、真实物理麦克风录音质量评估或供应商账单；Docker 容器链路另由 D035 回填实测。详细验证与边界见 [D045 决策](docs/02-decision-log.md) 和 [交接第 32 节](docs/03-context-handoff.md#32-2026-12-24-课程两周-mvp-演示视频d045)。
 
+## 第一次使用
+
+第一次体验或验收，请从 [用户使用手册](docs/15-user-manual.md) 开始。它给出隔离 SQLite 启动命令、Mock LLM 下从新建复盘到复习、重答对比、导出恢复的逐步操作、预期页面结果和验收清单。主线不需要真实 LLM/ASR，也不读取或修改 `backend/runtime/dev.db`。
+
 ## 本地运行
 
 本机 Node v26.15.1 与 `npm` 已在 PATH；Windows PowerShell 中当前未找到 `git`，本轮 Docker 验证使用 WSL Ubuntu 的 `git`（对 `/mnt/e/软件工程-ai面试` 显式设置 `safe.directory`）。已修复的 `backend/.venv` 可直接使用；精确解释器路径、命令和修复记录见 [docs/03-context-handoff.md](docs/03-context-handoff.md)。重建虚拟环境前先备份 `backend/runtime/dev.db`，不要删除或覆盖现有数据库。
@@ -237,7 +242,7 @@ npm run dev
 
 地址：
 
-- Web: http://127.0.0.1:3000
+- Web（本地开发）: http://localhost:3000（Next.js 16 开发服务器可能拦截 `127.0.0.1` 的跨源开发资源；Docker/生产构建用 `127.0.0.1:3000` 也可以）
 - API: http://127.0.0.1:8000
 - API 文档: http://127.0.0.1:8000/docs
 
