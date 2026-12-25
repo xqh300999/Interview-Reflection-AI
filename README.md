@@ -1,7 +1,7 @@
 # 软件工程 AI 面试复盘助手
 
 > 暂定产品名：答辩错题本
-> 当前阶段：Sprint 1 收尾，课程两周 MVP 已按九条验收标准通过（D046）；2026-12-25 完成智能评审历史记录读取、转换与隔离库导入验证（D047），提供可重复运行的核心链路浏览器 E2E（D048），并扩展到问题组恢复、真实下载与单场/全库导入的 15 步 E2E（D049）
+> 当前阶段：Sprint 1 收尾，课程两周 MVP 已按九条验收标准通过（D046）；2026-12-25 完成智能评审历史记录读取、转换与隔离库导入验证（D047），提供可重复运行的核心链路浏览器 E2E（D048），并扩展到问题组恢复、真实下载与单场/全库导入的 15 步 E2E（D049）；同日完成隔离 PostgreSQL 16.16 Compose 环境的并发、重启持久化、迁移失败重试与 30 分钟负载验证（D050）
 > 当前工作区：`E:\软件工程-ai面试`
 > 执行方式：单人开发、两周 MVP
 
@@ -132,7 +132,7 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 - 调用前配额与估算成本硬上限：单场调用次数、单场估算费用和演示总预算达到阈值时，导入或语音转写返回 429，不调用上游；全库累计包含已软删除场次，成功 ASR 也计入调用次数。手动预算上限仍是观测阈值；未来支持的 ASR 费用尚未计价。
 - 失败模型调用观测：进入 Provider 调用后的提取/ASR 失败写入 `ModelUsage(status="failed")`，记录任务、模型、耗时和可读错误，tokens/估算费用记 0；调用前的密钥、音频校验和预算错误不记。首页“最近模型调用失败”展示最近 5 条，尚未创建场次的导入失败以空场次显示；不再重试或预扣下一次费用。
 - 提取规则离线评估基线：用 3 份合成样本比较从原文到 Mock 提取的问题、追问链、回答关联、意图和严重度；评估报告与固定基线可复现，不依赖真实 LLM、私有样本或数据库。
-- Docker Compose 容器链路（D035 回填）：API 入口执行 Alembic 迁移，Compose 等待 PostgreSQL 和 API 健康后启动 Web，前端 API 地址在构建期传入，构建上下文排除本地密钥与运行数据。2026-12-24 已在 WSL2 Docker Engine 29.1.3 + Compose 2.40.3+ds1 上从未改动的 HEAD 导出干净上下文，构建 API/Web 镜像并启动 PostgreSQL 16.16、API、Web 三容器，验证空卷 13 个迁移到 head、健康检查、Mock 导入、复习和文字重答；Windows 主机仍没有 Docker，并发、长时间和迁移失败重试未验证。
+- Docker Compose 容器链路（D035 回填）：API 入口执行 Alembic 迁移，Compose 等待 PostgreSQL 和 API 健康后启动 Web，前端 API 地址在构建期传入，构建上下文排除本地密钥与运行数据。2026-12-24 已在 WSL2 Docker Engine 29.1.3 + Compose 2.40.3+ds1 上从未改动的 HEAD 导出干净上下文，构建 API/Web 镜像并启动 PostgreSQL 16.16、API、Web 三容器，验证空卷 13 个迁移到 head、健康检查、Mock 导入、复习和文字重答；Windows 主机仍没有 Docker。2026-12-25 D050 已在隔离 WSL2 PostgreSQL 16.16 Compose 环境补验 20 并发导入/复习、API 与 Compose 重启持久化、迁移失败重试和 30 分钟 4-worker 负载，详见 docs/02 D050 与 docs/13；更大规模/多实例并发和生产容量仍未验证。
 - PostgreSQL 时间戳兼容（D036）：模型中的 19 个时间列统一为带时区的 UTC，迁移在 PostgreSQL 把旧 naive 值按 UTC 转为 `timestamptz`，SQLite 跳过；已在临时 PostgreSQL 16.6 验证空库全量迁移、拟真导入与复习，修复了 D035 冒烟时 `asyncpg` 的 naive/aware 相减错误。D035 回填的 WSL2 Docker Compose 三容器链路已于 2026-12-24 验证。
 - 完整 JSON 备份补全（D037）：单场和全库 JSON 的 `export_version` 升为 2，每道题新增 `reflection`（对象或 `null`）与按 `reviewed_at`/`id` 升序的 `review_events`；已软删除问题中的反思与复习历史仍保留，不导出音频本体、密钥或内部路径。
 - 问题卡考察方向与严重度纠错（D038）：问题卡编辑态为每道题提供 7 个考察方向复选与 1–5 严重度选择，只提交实际变化的字段；原值保存不误标人工修改，严重度在只读卡片上直接可见。仍沿用原有 PATCH，不新增迁移或接口。
@@ -143,10 +143,11 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 - 跨场次复习重点（D043）：`/review` 页新增只读“复习重点”卡，按已有考察方向汇总活跃复习任务的未掌握题（待复习 + 先跳过）、高严重度题、场次数和题数；按待复习压力排序，标为已掌握后同页刷新，只作为练习优先级提示，不做模型能力评分、不新增迁移或写入接口。
 - 全库 JSON 备份导入（D044）：首页“数据备份”区可选择 D028/D037 生成的全库 `export_version=2` JSON，一次为其中每个场次创建独立新副本（全部 UUID 重映射，保留时间、预算、人工标记、软删状态和问题子层、反思、复习/重答历史及模型用量历史，不覆盖原数据）；整批事务提交，计数/标记/未知字段/重复编号/跨场引用等非法输入返回 422 且不留半批，空清单返回 201 和 0。前端只在浏览器本地解析，成功后显示导入与保留软删数量并刷新首页，失败保留页面；不调用 LLM/ASR，不新增表或迁移。
 - 课程两周 MVP 演示视频（D045）：[3 分 55 秒、1080p、13 分镜的讲解式成片](assets/demo/d045-mvp-demo.mp4)及封面、旁白稿、素材说明已交付；覆盖首页、文字导入、场次、反思、重答与自评、复习、备份和软删等 11 个隔离实例页面状态，使用本轮合成样本、本地 Mock 和隔离 SQLite，不读取私有样本、不调用真实付费服务、不修改 `dev.db`。
-- 课程两周 MVP 验收（D046）：2026-12-24 按 `docs/13-project-status-and-roadmap.md` 第 7 节九条逐项核对，文字导入、问题组/追问、问题卡编辑、语音反思、重答与自评、复习、调用与估算成本、Docker 启动、自动评估/演示视频均有可复现证据（9/9），课程 MVP 功能验收通过；真实语义质量、真实物理麦克风、供应商账单、全流程 E2E 和并发等仍是发布加固项，不是本次 blocker。
+- 课程两周 MVP 验收（D046）：2026-12-24 按 `docs/13-project-status-and-roadmap.md` 第 7 节九条逐项核对，文字导入、问题组/追问、问题卡编辑、语音反思、重答与自评、复习、调用与估算成本、Docker 启动、自动评估/演示视频均有可复现证据（9/9），课程 MVP 功能验收通过；真实语义质量、真实物理麦克风、供应商账单、更广的交互式 E2E 和更大规模并发等仍是发布加固项，不是本次 blocker。
 - 智能评审历史记录导入（D047）：在任课教师授权范围内，通过正常登录读取已完成的“智能评审系统”历史记录，用离线转换器 `backend/app/services/review_history_import.py` 生成现有 `export_version=2` 单场备份，再经 D041 接口导入为隔离 SQLite 中的独立新副本；不新增表、迁移、API、依赖或前端，不调用真实 LLM/ASR、不改开发库。字段映射、4 条脱敏样本的聚合计数与边界见 [D047 脱敏说明](docs/14-review-history-import.md)。
 - 可重复核心链路浏览器 E2E（D048）：`e2e/run.mjs` 用纯 Node 启动隔离 SQLite、临时 API/Web 和 headless Edge/CDP，以本地 Mock 串起新建复盘导入、问题卡编辑、复习标记、重答与三维对比、单题/场次删除与恢复共 10 步；不新增产品接口、迁移或依赖，不读取私有样本、不调用真实 LLM/ASR、不改 `dev.db`。10/10 通过，运行方式与覆盖边界见 [`e2e/README.md`](e2e/README.md)。
 - E2E 扩展（D049）：在 D048 的 10 步上新增 5 步（共 15 步），实际点击删除并恢复已编辑的问题组，真实下载单场 JSON/Markdown 并用下载文件导入新场次，再下载并导入全库 JSON 备份；断言 API 数据、文件内容与页面状态一致。`node e2e\run.mjs` 15/15 通过，不新增接口/表/迁移/依赖，仍只用隔离 SQLite、Mock 与合成数据，不改 `dev.db`。
+- PostgreSQL 并发与持久性验证（D050）：在不修改产品代码、测试和迁移的前提下，于隔离 WSL2 Ubuntu 26.04.1 / Docker Engine 29.1.3 / Compose 2.40.3+ds1 / PostgreSQL 16.16 的 `d050verify` 项目验证 20 并发 Mock 导入与复习、API 与 Compose 重启后数据保留、入口迁移失败重试和 30 分钟 4-worker 读多写少负载；27,043 次读与 66 次写全部成功，无错误。报告在 `backend/runtime/d050-*.json`，证据与边界见 docs/02 D050 和 docs/13。验证后已删除隔离容器、卷和网络，`dev.db` 未改；更大规模/多实例并发、其他 PostgreSQL 版本和生产容量仍未验证。
 
 ## 演示视频
 
@@ -183,7 +184,7 @@ DATABASE_URL=sqlite+aiosqlite:///./runtime/dev.db
 docker compose up --build
 ```
 
-API 入口先执行 `alembic upgrade head`（默认最多重试 30 次、间隔 2 秒），迁移成功后才启动 uvicorn；Compose 等 PostgreSQL 和 API 健康后再启动 Web，Web 的 `NEXT_PUBLIC_API_URL` 在 `next build` 前通过构建参数传入。前后端 `.dockerignore` 排除 `.env*`、`*.enc` 和 `runtime`，不要提交本地密钥或运行数据库。具体命令和边界见 [`infra/README.md`](infra/README.md)。2026-12-24 已在 WSL2 Ubuntu 26.04.1 LTS 的 Docker Engine 29.1.3 + Compose 2.40.3+ds1 上完成一次三容器实测，详见 D035 回填与 `docs/13`；Windows 主机仍没有 Docker，构建使用从 HEAD 导出的 ext4 干净上下文，并发、长时间运行和迁移失败重试未验证。
+API 入口先执行 `alembic upgrade head`（默认最多重试 30 次、间隔 2 秒），迁移成功后才启动 uvicorn；Compose 等 PostgreSQL 和 API 健康后再启动 Web，Web 的 `NEXT_PUBLIC_API_URL` 在 `next build` 前通过构建参数传入。前后端 `.dockerignore` 排除 `.env*`、`*.enc` 和 `runtime`，不要提交本地密钥或运行数据库。具体命令和边界见 [`infra/README.md`](infra/README.md)。2026-12-24 已在 WSL2 Ubuntu 26.04.1 LTS 的 Docker Engine 29.1.3 + Compose 2.40.3+ds1 上完成一次三容器实测，详见 D035 回填与 `docs/13`；Windows 主机仍没有 Docker，构建使用从 HEAD 导出的 ext4 干净上下文。2026-12-25 D050 已补验并发、重启持久化、迁移失败重试和 30 分钟负载；更大规模/多实例并发与生产容量仍未验证。
 
 ### 可选：启用真实 LLM 提取
 
@@ -250,7 +251,7 @@ npm run dev
 
 ### 核心链路浏览器 E2E（D049）
 
-在项目根目录运行 `node e2e\run.mjs`。需要 `backend/.venv`、`frontend/node_modules` 和已安装的 Microsoft Edge；脚本自行启动并在结束时停止服务，每次在 Git 忽略的 `backend/runtime/e2e-runs/` 创建隔离 SQLite、执行迁移，使用 Mock 与动态端口。可通过 `E2E_PYTHON`、`E2E_BROWSER_PATH` 覆盖解释器和浏览器路径；成功时保留 10 张步骤截图与 3 个下载文件，失败时保留错误、页面截图及前后端日志。它覆盖 15 步核心链路，不覆盖浏览器音频上传、真实 AI/ASR、真实物理麦克风或并发。详见 [`e2e/README.md`](e2e/README.md)。
+在项目根目录运行 `node e2e\run.mjs`。需要 `backend/.venv`、`frontend/node_modules` 和已安装的 Microsoft Edge；脚本自行启动并在结束时停止服务，每次在 Git 忽略的 `backend/runtime/e2e-runs/` 创建隔离 SQLite、执行迁移，使用 Mock 与动态端口。可通过 `E2E_PYTHON`、`E2E_BROWSER_PATH` 覆盖解释器和浏览器路径；成功时保留 10 张步骤截图与 3 个下载文件，失败时保留错误、页面截图及前后端日志。它覆盖 15 步核心链路，不覆盖浏览器音频上传、真实 AI/ASR、真实物理麦克风或并发。详见 [`e2e/README.md`](e2e/README.md)。PostgreSQL 16.16 上的 20 并发导入/复习、重启持久化、迁移失败重试与 30 分钟负载另由 D050 验证，见 `docs/02-decision-log.md`。
 
 项目完成度和剩余工作见：
 

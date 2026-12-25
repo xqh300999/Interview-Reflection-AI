@@ -685,3 +685,16 @@
 - 决策：不新增产品接口、表、迁移或依赖，只扩展 `e2e/run.mjs` 与 `e2e/lib/cdp.mjs`。每次运行新增独立 `downloads/` 目录，用 CDP 下载行为接收实际点击导出链接产生的文件；用已有的 `DOM.setFileInputFiles` 在首页真实选择下载得到的 JSON 文件。新增 5 个步骤：11 删除已编辑的问题组并从“已删除问题组”恢复；12 在详情页点击“导出 JSON 备份”和“导出 Markdown”，对下载文件做结构/内容断言；13 通过首页“导入单场 JSON 备份”选择第 12 步文件，创建独立新场次；14 在首页点击“导出全库 JSON 备份”，断言同时包含原场次与单场导入副本；15 用“导入全库 JSON 备份”选择该文件，确认新增独立副本且原场次数量只增不减。
 - 边界与安全：沿用隔离 SQLite、动态端口、Mock Provider、合成数据和 `backend/runtime/e2e-runs/` 产物目录；不触碰开发库，不读取私有样本，不调用真实 LLM/ASR，不 push。浏览器下载/导入仍只覆盖这一条合成主链路，不等同于全部页面、超大文件、并发、真实录音上传或物理麦克风验证；不把导入做成覆盖/合并语义。
 - 验证（2026-12-25，已回填）：`node e2e\run.mjs` 实跑输出 `D049 E2E PASS: 15 步`；新增步骤依次断言问题组删除后可从已删区恢复、单场 JSON（8130 字节）与 Markdown（807 字节）下载内容、下载的单场 JSON 导入后生成独立新场次、全库 JSON（18017 字节）同时包含原场与副本、用下载的全库 JSON 导入后新增独立副本。第一次扩展运行时第 13 步超时，诊断为 `DOM.setFileInputFiles` 后文件输入未触发 React `change`，已在 `e2e/lib/cdp.mjs` 的非禁用输入分支补派发并复跑通过。成功产物位于 `backend/runtime/e2e-runs/20261224173907-34156/`，含 10 张截图与 `downloads/` 下 3 个真实下载文件。`node --check e2e/run.mjs`、`e2e/lib/cdp.mjs`、`e2e/lib/process.mjs` 通过；后端复跑 `pytest -q` 为 **128 passed, 3 warnings in 27.94s**，`ruff check app tests alembic` 通过；前端 ESLint 无输出，`next build` 成功（Next.js 16.4.6，7 个页面）。本轮未改后端/前端业务代码、未修改开发库、未新增业务测试、未调用真实 LLM/ASR、未读取私有样本、未 push。
+
+## D050：PostgreSQL 16.16 并发、重启持久化、迁移失败重试与 30 分钟负载验证
+
+- 日期：2026-12-25
+- 状态：接受
+- 问题：D046 已通过课程两周 MVP 的九条验收，但发布加固边界仍明确列出 PostgreSQL 并发、长时间运行和迁移失败重试。D035 的容器链路只有单次迁移、导入、复习与重答冒烟；WSL2 Docker 已可用，因此本轮只做可复核的集成验证和文档回填，不改产品代码、迁移或依赖。
+- 环境与隔离：使用 WSL2 Ubuntu 26.04.1 LTS 中既有 Docker Engine 29.1.3 与 Compose 2.40.3+ds1，建立隔离项目 `d050verify`（PostgreSQL 16.16、API、Web；API/Web 基于干净 `HEAD` c265717 的 ext4 上下文）。Windows 主机仍没有 Docker。数据卷只保存合成验证数据，不连接 `backend/runtime/dev.db`，不读取私有样本，不调用真实 LLM/ASR，不 push。
+- 并发：基础 1 场次；同时发起 20 次 Mock 导入全部返回 201（墙钟 136.1ms），同时发起 20 次复习更新全部返回 200（106.8ms），没有 5xx 或连接错误。之后 `sessions`、`review_tasks`、`review_events`、`model_usages` 均为 21，21 次调用全成功，`estimated_cost=0.000000`。报告：`backend/runtime/d050-concurrency-report.json`。
+- 重启持久化：重启 API 容器，以及保留数据卷执行 Compose `down` 后 `up`，场次/复习任务/复习历史/调用数均为 21；去掉 `exported_at` 后的全库导出 SHA-256 前后均为 `05ae1ed90e04a2674ca71242a025ddb2ff105c7fcc35b03bac819d2700bc23d0`。报告：`backend/runtime/d050-persistence.json`。
+- 迁移失败重试：在隔离数据库临时注入除零的 Alembic 修订，入口重试 2 次后退出 1；迁移版本保持 `2f8937f32558`、临时表未残留、`defense_sessions=21`。移除坏迁移后入口退出 0、API health 正常。仓库迁移文件未改；报告：`backend/runtime/d050-rollback-report.json`。
+- 30 分钟负载：4 个读 worker 循环 6 个只读 HTTP 端点，约每 55 秒执行 1 次导入并回读其导出。实际 1800.3 秒，27,043 次读请求全部 200、66 次写请求全部成功（33 次导入 201、33 次导出回读 200），无错误，平均 15.02 次读/秒。结束时 sessions 21→54、review_tasks 21→54、`ModelUsage` 21→54（全成功），`estimated_cost=0.000000`（不推断供应商账单）；读 P95 23.1–36.8ms、最大 219.4ms；导入 P95 43.1ms，导出回读 P95 30.2ms。报告：`backend/runtime/d050-load-report.json`。
+- 收尾与边界：`docker compose -p d050verify down -v --remove-orphans` 已删除三容器、项目卷和网络。`backend/runtime/dev.db` 的 SHA-256 前后均为 `D7846983CF1DFA92D1FC034C05BC06A50156DB624100E0216197D010A7176BE8`（557,056 字节，mtime 2026-12-23 21:59:09 +08:00），未改。结论只覆盖单机 WSL2、PostgreSQL 16.16、合成数据、4 个读 worker 和 30 分钟窗口，不能外推到多实例、生产容量、其他 PostgreSQL 版本或更长周期；D046 的课程 MVP 9/9 结论不变。本轮未改生产代码、测试、迁移或依赖，未读取私有样本、未调用真实 LLM/ASR、未 push。
+- 最终复跑：文档同步后不改产品代码，后端全量 **128 passed, 3 warnings in 27.27s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。D050 隔离验证报告位于 `backend/runtime/`、按忽略规则不提交。
