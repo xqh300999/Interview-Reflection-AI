@@ -707,3 +707,14 @@
 - 体验与回归：390×844 首页横向溢出定位为网格卡片 min-content；`frontend/src/app/page.tsx` 的 grid 子项和 `frontend/src/components/recent-sessions.tsx` 的文本移除 min-width 挤压（`min-w-0`/`break-words`），`next.config.ts` 关闭 dev indicator。E2E 仅使用隔离 SQLite、Mock 与合成数据，保留 `node e2e\run.mjs` 快速路径；未调用真实付费 ASR，未改 dev.db。
 - Docker/PostgreSQL（`d051verify`，PostgreSQL 16.16）：从干净上下文构建 `d051verify-api/web` 并在隔离 Compose 环境用 API/HTTP 实跑主链路：备份导入→问题编辑→音频转写→反思保存与回读→重答/三维对比→复习→预算设置/清除→usage→首页总览→导出 v2→再次导入独立新场次→软删/恢复。ASR 用本地 stub（非真实付费）；usage 为 1 次 ASR、12/7 tokens、0 费用。报告 `backend/runtime/d051-docker-fullchain-report.json`。
 - 边界与未决：Docker 主链路是 API/HTTP 验证，未在容器里运行浏览器 E2E；24 步浏览器 E2E 仍用 SQLite。发布加固目标中的“模型调用失败重试与幂等的最小安全方案”**未实现**——涉及 D031 前置硬上限、失败记账与重试幂等的产品取舍，按用户要求记录为未决，不扩大范围。最终验证后停止隔离容器和 WSL 保活，未 push。
+
+## D052：模型调用失败后的手动重试与幂等（发布加固）
+
+- 日期：2026-12-25
+- 状态：接受
+- 问题：D051 留下“模型调用失败重试与幂等”未决。文字导入和语音转写都可能产生 Provider 调用；超时、刷新或手动重试如果使用新请求，会再次调用并占用 D031 的调用次数/估算费用上限。只做失败后的手动重试与幂等，不做自动重试调度、真实付费验证或新 Provider。
+- 接口契约：`POST /api/v1/sessions/import` 和 `POST /api/v1/questions/{question_id}/reflection/transcribe` 接受可选的 `Idempotency-Key` 请求头。未提供时行为不变；key 去除首尾空白后必须为 1–200 个字符且不得包含空白字符。操作作用域分别为 `session_import` 与 `reflection_transcription`。同一作用域、同一 key、同一请求指纹（提取为入参 JSON 的规范化哈希；转写为 question_id、媒体类型与音频 SHA-256）在成功后重放原结果，不再次调用 Provider，也不再次占用预算。相同 key 不同请求返回 409；pending 的相同请求返回 409。
+- 预算与记账：每次真正调用 Provider 前仍执行 D031 `ensure_model_call_allowed`；失败调用仍写 `ModelUsage(status="failed")`（tokens 与估算费用为 0）并计入调用次数，重试不会绕过上限。已失败的 key 用同一指纹重试时 `attempt_count` 加一，状态回到 pending；成功后在同一事务写 `ModelUsage` 和幂等记录，成功响应可重放。无 key 的请求保持旧行为，不创建幂等记录。
+- 实现：新增 `idempotency_records` 表（`operation + key` 唯一、`request_hash`、`status`、`attempt_count`、`result_session_id`、`response_json`、`error_message`、时间戳与索引），迁移 `ccffdc0fbe4e`（下接 `2f8937f32558`）；`backend/app/services/idempotency.py` 负责规范化、指纹、检查/占位与成功/失败标记。后端路由在进入 Provider 前检查并占位；前端导入表单与反思面板为相同输入生成并复用稳定 key，失败后保留以便手动重试，内容改变则换新 key。
+- 验证：后端全量 `pytest -q` **134 passed, 3 warnings**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 页）。`node e2e\run.mjs` **24/24 通过**（Mock/隔离 SQLite/本地 ASR stub，未调用真实付费 ASR）。隔离 `d052verify` Docker Compose + PostgreSQL 16.16 的 API 全链路报告 `backend/runtime/d052-docker-fullchain-report.json`：导入与转写各重放一次而不增加 upstream 调用；相同 key 不同请求均 409；预算设置/清除、导出 v2、再导入、删除/恢复均成功；最终两次 Provider 调用对应两种任务类型。迁移测试覆盖新表升降级。未改 `backend/runtime/dev.db`、未读取私有样本、未 push。
+- 边界：只有调用方提供稳定 Idempotency-Key 才幂等；未实现跨请求取消、自动退避重试、后台任务队列或分布式锁清理（pending 记录需人工/后续处理）。24 步浏览器 E2E 未新增失败重试断言，真实 Provider 超时与费用仍不验证。

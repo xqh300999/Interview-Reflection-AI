@@ -1,9 +1,9 @@
 # 上下文与聊天交接
 
-- 更新时间：2026-12-25（D051 发布加固收尾：24 步 E2E、响应式/可访问性/键盘与隔离 Docker/PostgreSQL 主链路；D050 PostgreSQL 并发、重启持久化、迁移失败重试与 30 分钟负载；D049 E2E 扩展到 15 步；D048 可重复核心链路浏览器 E2E；D047 智能评审历史记录读取、转换与隔离库导入验证；D046 课程两周 MVP 九条验收仍有效；未 push）
+- 更新时间：2026-12-25（D052 导入与语音转写失败后的手动重试/幂等；D051 24 步 E2E、响应式/可访问性/键盘与隔离 Docker/PostgreSQL 主链路；D050 PostgreSQL 并发、重启持久化、迁移失败重试与 30 分钟负载；D049 E2E 扩展到 15 步；D048 可重复核心链路浏览器 E2E；D047 智能评审历史记录读取、转换与隔离库导入验证；D046 课程两周 MVP 九条验收仍有效；未 push）
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固及容器链路实测（D035，2026-12-24）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045），完成 D035 Docker Compose 容器链路实测，并于 2026-12-24 按第 7 节九条通过课程两周 MVP 验收（D046），并于 2026-12-25 完成任课教师授权范围内的智能评审历史记录读取、转换与隔离库导入验证（D047），提供可重复运行的核心链路浏览器 E2E（D048），将该套件扩展到问题组恢复、真实导出下载与单场/全库导入的 15 步 E2E（D049），并在隔离 PostgreSQL 16.16 Compose 环境完成并发导入/复习、重启持久化、迁移失败重试和 30 分钟负载验证（D050）
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固及容器链路实测（D035，2026-12-24）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045），完成 D035 Docker Compose 容器链路实测，并于 2026-12-24 按第 7 节九条通过课程两周 MVP 验收（D046），并于 2026-12-25 完成任课教师授权范围内的智能评审历史记录读取、转换与隔离库导入验证（D047），提供可重复运行的核心链路浏览器 E2E（D048），将该套件扩展到问题组恢复、真实导出下载与单场/全库导入的 15 步 E2E（D049），并在隔离 PostgreSQL 16.16 Compose 环境完成并发导入/复习、重启持久化、迁移失败重试和 30 分钟负载验证（D050）；D051 完成 24 步 E2E、响应式/可访问性与隔离 Docker/PostgreSQL API 主链路，D052 补齐文字导入与语音转写失败后的手动重试和幂等（无自动重试）
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 0. 2026-12-24 课程两周 MVP 验收交接快照（D046）
@@ -590,4 +590,11 @@ node e2e\run.mjs
 - 体验修复：390×844 首页横向溢出定位为网格卡片 min-content；`frontend/src/app/page.tsx` 网格子项与 `frontend/src/components/recent-sessions.tsx` 文本加 `min-w-0`/`break-words`，`next.config.ts` 关闭 dev indicator。E2E 的键入、文件 change 和键盘事件按 React 实际行为处理。
 - 验证：`node e2e\run.mjs` **24/24 通过**（run `20261225051202-32196`；成功产物含 1600/390 截图和键盘创建截图）。后端全量 **128 passed, 3 warnings in 37.81s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 页面）。
 - Docker/PostgreSQL：隔离项目 `d051verify`（PostgreSQL 16.16，API/Web 镜像从干净上下文构建），本地 ASR stub 下通过 API/HTTP 完成备份导入→编辑→语音转写→反思保存并回读→重答/三维对比→复习→预算设置/清除→usage→总览→导出 v2→再导入新场次→软删/恢复；usage 为 1 次 ASR、12/7 token、0 费用。报告 `backend/runtime/d051-docker-fullchain-report.json`。未改 `backend/runtime/dev.db`、未读私有样本、未调用真实付费 ASR、未 push。
-- 未决与边界：Docker 主链路仅为 API/HTTP 验证，24 步浏览器 E2E 仍跑隔离 SQLite + Mock/ASR stub；没有在 Docker 内跑浏览器全链路。模型调用失败重试与幂等的最小安全方案未实现（按用户要求记录为未决，不能绕过 D031 前置硬上限或重复记账）。收尾时已停止隔离容器、WSL 保活和本地 stub。
+- 未决与边界：Docker 主链路仅为 API/HTTP 验证，24 步浏览器 E2E 仍跑隔离 SQLite + Mock/ASR stub；没有在 Docker 内跑浏览器全链路。模型调用失败重试与幂等的最小安全方案当时未实现，随后由 D052 补齐；收尾时已停止隔离容器、WSL 保活和本地 stub。
+
+## 42. 2026-12-25 模型调用失败后的手动重试与幂等（D052）
+
+- 范围与接口：`POST /api/v1/sessions/import` 与 `POST /api/v1/questions/{question_id}/reflection/transcribe` 支持可选 `Idempotency-Key`（去空白后 1–200 字符、不得含空白）；按 `session_import` / `reflection_transcription` 作用域与 key 唯一。无 key 保持旧行为；相同 key + 相同请求指纹（JSON 规范化哈希或 question_id + 媒体类型 + 音频 SHA-256）的成功请求重放原结果，不调用 Provider、不重复占用预算；同 key 不同请求或 pending 返回 409。
+- 记账与上限：每次真正的 Provider 尝试仍先过 D031 `ensure_model_call_allowed`；失败调用写 `ModelUsage(status="failed")`（tokens/估算费用 0）且计入调用次数。失败后的同 key 重试把 `attempt_count` +1；成功在事务中写 `ModelUsage` 与幂等结果。新增 `idempotency_records` 表与迁移 `ccffdc0fbe4e`（下接 `2f8937f32558`）；`backend/app/services/idempotency.py` 负责指纹、规范化、占位与状态。前端导入表单和反思面板在输入/音频不变时复用 key，失败可手动重试；普通 4xx 不保留重试态。
+- 验证：后端全量 **134 passed, 3 warnings**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出、`next build` 成功（Next.js 16.4.6，7 页）；`node e2e\run.mjs` 在 Mock/隔离 SQLite/本地 ASR stub 上 **24/24 通过**（E2E 未新增失败重试验证）。隔离 `d052verify` Docker Compose + PostgreSQL 16.16 API 全链路报告 `backend/runtime/d052-docker-fullchain-report.json`：导入与转写各重放一次且 upstream 调用数保持 1，同 key 不同请求 409，预算设置/清除、导出 v2、再导入、软删恢复、重答/复习通过。迁移测试覆盖新表升降级；未改 `backend/runtime/dev.db`、未调用真实付费 LLM/ASR、未读取私有样本、未 push。
+- 边界：幂等依赖调用方稳定提供 key；pending 记录没有租约/自动过期清理或跨进程恢复；未验证真实上游超时。未实现自动重试调度，也未新增浏览器失败重试 E2E。

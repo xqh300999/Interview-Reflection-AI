@@ -451,7 +451,7 @@ queued
 - `GET /api/v1/sessions/{session_id}/usage` 对未知场次或已软删除场次返回 404；响应包含 `session_id`、`call_count`、`success_count`、`failed_count`、`input_tokens`、`output_tokens`、`estimated_cost`、`total_latency_ms`、`budget_limit`、`budget_exceeded`、`model_call_limit`、`model_cost_limit`、`total_demo_budget`、`total_demo_estimated_cost`、`next_model_call_allowed`、`next_model_call_block_reason` 和 `calls`。`calls` 按 `created_at`、`id` 倒序，每条记录带任务/供应商/模型、可空 `session_id`、tokens、估算费用、耗时、状态、可空 `error_message` 和创建时间。
 - 每次成功导入新增一条 `extraction` 调用记录：`provider="mock"`、`model_name="mock-rule-v1"`、`status="success"`、`estimated_cost=0.000000`。token 使用确定性启发式估算（非 ASCII 约 1 token/字，ASCII 约 4 字符/token），不是供应商精确 tokenizer；耗时只测 Mock 提取函数，不含解析、校验或写库。
 - 预算字段来自场次 `budget_limit` 与已记录 `calls` 的 `estimated_cost` 合计：未设置预算时两个字段均为 `null`；设置后仅当合计严格大于上限时 `budget_exceeded=true`（相等不算）。没有调用记录的历史场次返回零条 `calls`，不补写不可追溯的数据；不记录完整提示词、输入正文、模型原始输出或密钥。解析失败或没有识别到问题时不会创建场次，也不会写调用记录。
-- 早期 D023 只覆盖 Mock 提取的可观测性；D029 已加入真实提取的 tokens、模型和估算费用，D031 已加入调用前硬上限和成功 ASR 用量，D032 已补齐进入 Provider 调用后的失败记录及全局查询，D039 已加入跨场次调用与估算费用总览，D040 的永久擦除只将同场用量脱钩为 `session_id=NULL` 而不删除，以保留全库费用口径。真实供应商账单对账、失败重试/幂等仍未实现。场次详情页展示调用记录与估算费用，首页第三张指标卡读取最近活动场次的真实汇总，并新增失败调用面板和跨场次模型调用总览。
+- 早期 D023 只覆盖 Mock 提取的可观测性；D029 已加入真实提取的 tokens、模型和估算费用，D031 已加入调用前硬上限和成功 ASR 用量，D032 已补齐进入 Provider 调用后的失败记录及全局查询，D039 已加入跨场次调用与估算费用总览，D040 的永久擦除只将同场用量脱钩为 `session_id=NULL` 而不删除，以保留全库费用口径；D052 已加入失败后的手动重试与幂等，仍不实现自动重试调度。场次详情页展示调用记录与估算费用，首页第三张指标卡读取最近活动场次的真实汇总，并新增失败调用面板和跨场次模型调用总览。
 
 已实现（D027）：
 
@@ -599,6 +599,15 @@ D042 在既有 `PATCH /api/v1/question-groups/{group_id}` 的问题卡更新项�
 - 前端首页“数据备份”区新增独立“导入全库 JSON 备份”文件入口，接受 `.json`，只在浏览器本地解析，提交 JSON 而不保存/上传原文件；成功显示“已导入 N 个新场次，其中 M 个保留为已删除场次。”并刷新首页最近场次、已删除区、复习数字和模型总览，失败显示后端或 JSON 错误并保留页面，文件输入重置。
 - 验证：新增 `backend/tests/test_library_backup_import_api.py` 5 项，覆盖完整副本全量字段/新 UUID/原场不变、仅活动导出与子层软删保留、空清单、非法输入/跨场引用 422 无写入、写入异常整批回滚；后端全量 **111 passed, 3 warnings in 24.44s**，`ruff`、前端 ESLint/build 通过。隔离 SQLite 上以 Mock 和 headless Edge/CDP 文件选择导入 2 场（1 活跃、1 已删）：总场次 2→4、活跃 1→2、已删 1→2、题 79→158、转写 218→436、反思 1→2、复习事件 1→2、复习任务 79→158，成功提示、首页各区和整页刷新后保持，旧场导出不变，源/副本 UUID 全部不相交。开发库未改，未读取私有样本；功能与测试提交 `66ba834`。
 
+### 4.24 模型调用失败后的手动重试与幂等（D052）
+
+已为 `POST /api/v1/sessions/import` 与 `POST /api/v1/questions/{question_id}/reflection/transcribe` 增加可选 `Idempotency-Key` 请求头；无 key 时保持 D032 的旧行为。
+
+- key 去除首尾空白后须为 1–200 字符且不含空白，否则 400；操作作用域分别为 `session_import` 和 `reflection_transcription`。同作用域、同 key、同请求指纹（提取为入参 JSON 的规范化哈希；转写为 question_id、媒体类型与音频 SHA-256）的成功请求重放原结果，不再调用 Provider 或占用预算；同 key 不同请求或 pending 返回 409。
+- 每次首次尝试或失败后的新尝试仍先执行 D031 `ensure_model_call_allowed`。失败的 Provider 调用仍写 `ModelUsage(status="failed")`（tokens/估算费用 0）并计入调用次数；已 failed 的同 key 请求再次尝试时 `attempt_count` 加一，成功在事务中同时写 `ModelUsage` 与幂等结果。
+- 新增 `idempotency_records` 表与迁移 `ccffdc0fbe4e`；`backend/app/services/idempotency.py` 负责规范化、请求指纹、检查/占位与成功/失败标记。前端导入表单与反思面板为相同输入/音频生成并复用 key，失败后可手动重试，输入改变则使用新 key；自动重试、pending 租约/清理与分布式锁未实现。
+- 验证：后端全量 **134 passed, 3 warnings**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 页）；`node e2e\run.mjs` 在 Mock、隔离 SQLite 和本地 ASR stub 上 **24/24 通过**（未新增失败重试 E2E）。隔离 `d052verify` Docker Compose + PostgreSQL 16.16 API 全链路通过：导入与转写各重放一次且 upstream 调用数保持 1，同 key 不同请求均 409，预算设置/清除、导出 v2、再导入和软删恢复通过；报告 `backend/runtime/d052-docker-fullchain-report.json`。未改 `dev.db`，未读取私有样本。
+
 ## 5. AI 调用流程与预算
 
 ### 5.1 文字导入版本
@@ -697,6 +706,7 @@ AI 输出必须包含：
 - 创建分析任务使用 `session_id + transcript_version + analysis_version` 作为幂等键。
 - 同一版本重复请求返回已有任务。
 - 转写任务使用媒体文件哈希和 ASR 配置生成幂等键。
+- D052 已对文字导入与语音转写提供请求级 `Idempotency-Key`：同 key 重放成功结果、冲突 409，失败后同 key 重试仍受 D031 前置硬上限约束；没有自动重试调度，pending 记录无租约或自动清理。
 
 ### 7.2 重试
 

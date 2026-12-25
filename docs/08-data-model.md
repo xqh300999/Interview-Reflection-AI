@@ -450,6 +450,25 @@ D039 不新增字段或迁移：跨场次模型调用总览直接从 `ModelUsage
 
 接口默认要求 `session_count >= 2`，仅表示跨场次出现的标签频次，不包含掌握度、复习事件或时间趋势，也不等同于弱点诊断。
 
+### 3.21 IdempotencyRecord（D052）
+
+模型调用失败后的手动重试幂等记录，按操作作用域与调用方 key 唯一，不是会话任务队列。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | UUID | 主键 |
+| operation | varchar(50) | `session_import` 或 `reflection_transcription` |
+| key | varchar(200) | 去空白后 1–200 字符且无空白；与 operation 组合唯一 |
+| request_hash | varchar(64) | 规范化请求指纹；提取为入参 JSON 的哈希，转写为 question_id + 媒体类型 + 音频 SHA-256 |
+| status | varchar(20) | pending、succeeded、failed |
+| attempt_count | integer | 真实 Provider 尝试次数；失败后同 key 重试加一，默认 1 |
+| result_session_id | UUID | 成功结果场次，可空；建立索引 |
+| response_json | JSON | 成功响应快照，可空；转写结果可能包含反思文本 |
+| error_message | text | 最近失败信息，可空 |
+| created_at / updated_at | timestamptz | 创建与更新时间，带索引 |
+
+只有同 operation、key 与 request_hash 的失败记录允许重试；同 key 不同请求或 pending 返回 409。成功重放不调用 Provider；无 key 的请求不写此表。该表不保存音频、密钥或原始上传文件。
+
 ## 4. 首版必须建立的表
 
 - `users`，本地模式可使用固定用户。
@@ -465,6 +484,7 @@ D039 不新增字段或迁移：跨场次模型调用总览直接从 `ModelUsage
 - `retry_answers`
 - `review_tasks`
 - `model_usage`
+- `idempotency_records`（D052）
 - `processing_jobs`
 
 第二版增加录音和 ASR 后补：
@@ -520,6 +540,7 @@ pending
 - D041 的单场 JSON 备份导入（`POST /api/v1/sessions/import-backup`）只接受 `export_version=2` 的单场完整导出并创建独立新副本；全库 `sessions` 格式与 `export_version=1` 返回 422。新副本逐层生成新 UUID 并重映射所有父引用，保留原时间戳、人工修订标记、软删标记、预算和复习/重答/反思历史，`exported_at` 不入库；`ModelUsage` 也新建记录，使历史费用随副本进入 D031/D039 口径。导入模型开启 `extra="forbid"`，并校验同场归属、题组编号/转写序号/问题 ID 唯一性及问题父链无悬空或成环；无新表、字段或迁移。
 - D044 的全库 JSON 备份导入（`POST /api/v1/export/import`）只接受 `export_version=2` 的完整全库导出，顶层为 `exported_at`（可省略）、`includes_deleted_sessions`、`session_count`、`sessions`；每个场次项复用 D041 的 `SessionBackupRecord`（`session`、`transcript_turns`、`question_groups`、`model_usages`），并逐项生成独立新副本。除 D041 的字段和引用校验外，还要求计数与数组长度一致、源场次 ID 唯一、`includes_deleted_sessions=false` 时不得含已删除场次；通过校验后先在内存构造全部新 UUID 与父引用再一次提交，任何失败回滚整批。保留原时间、预算、人工标记、场次/问题子层软删状态和全部历史，不覆盖、不合并或自动恢复，`exported_at` 不入库、`ModelUsage` 作为副本历史用量参与 D031/D039 口径；空清单有效，响应含导入数量、其中已删数量和新场次 ID 列表。无新表、字段或迁移。
 - D042 复用既有 `Question.question_type` 字符串列，只允许 `main`、`follow_up`、`clarification`；人工纠错不改变父子关系或 `depth`，不新增表、字段或迁移。`is_user_edited` 也会因只修改问题类型而置真。
+- D052 的 `idempotency_records` 保存请求指纹、状态、尝试次数和成功响应（反思转写结果可能包含转写文本），不保存音频本体、密钥或原始上传文件；成功提示中的幂等重放只用于同一调用方 key，不等于授权，也不阻止服务端 D031 的调用前硬上限检查。
 - 公开演示数据必须人工替换为模拟项目。
 - `ModelUsage` 不应保存完整输入文本，只保存统计和任务类型。
 - AI 输出不得覆盖用户手工修改而不留痕迹。
