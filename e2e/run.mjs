@@ -852,6 +852,61 @@ async function main() {
     await page.screenshot(path.join(ARTIFACT_DIR, "10-library-imported.png"));
   });
 
+  await step("在详情页主动发起 AI 诊断，并在首页看到已诊断标签", async () => {
+    await page.navigate(`${WEB_BASE}/sessions/${sessionId}`);
+    await page.waitForText("AI 复盘诊断");
+    await page.waitForText("未 AI 诊断");
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const beforeSession = await api(`/sessions/${sessionId}`);
+    const beforeUsage = await api(`/sessions/${sessionId}/usage`);
+    const activeQuestions = beforeSession.question_groups.flatMap(
+      (group) => group.questions.filter((question) => !question.deleted_at),
+    );
+    assert.equal(beforeSession.diagnosis, null);
+    assert.ok(activeQuestions.length > 0);
+
+    await page.clickText("开始 AI 诊断");
+    await page.waitForText("已 AI 诊断", 20_000);
+    await page.waitForText("整体判断", 20_000);
+    await page.waitForText("逐题诊断", 20_000);
+
+    const diagnosedSession = await api(`/sessions/${sessionId}`);
+    assert.ok(diagnosedSession.diagnosis);
+    assert.equal(
+      diagnosedSession.diagnosis.question_findings.length,
+      activeQuestions.length,
+    );
+    assert.deepEqual(
+      new Set(
+        diagnosedSession.diagnosis.question_findings.map(
+          (finding) => finding.question_id,
+        ),
+      ),
+      new Set(activeQuestions.map((question) => question.id)),
+    );
+    const afterUsage = await api(`/sessions/${sessionId}/usage`);
+    assert.equal(afterUsage.call_count, beforeUsage.call_count + 1);
+    assert.equal(afterUsage.success_count, beforeUsage.success_count + 1);
+    const diagnosisCall = afterUsage.calls.find(
+      (call) => call.task_type === "diagnosis" && call.status === "success",
+    );
+    assert.ok(diagnosisCall);
+    assert.equal(afterUsage.failed_count, beforeUsage.failed_count);
+    await page.screenshot(path.join(ARTIFACT_DIR, "11-ai-diagnosis.png"));
+
+    await page.navigate(`${WEB_BASE}/`);
+    await page.waitForText("最近复盘");
+    await page.waitFor(
+      `(() => {
+        const link = document.querySelector(${JSON.stringify(`a[href="/sessions/${sessionId}"]`)});
+        return Boolean(link?.innerText.includes("已 AI 诊断"));
+      })()`,
+      "diagnosed label in recent sessions",
+      20_000,
+    );
+    await page.screenshot(path.join(ARTIFACT_DIR, "11-home-diagnosed-label.png"));
+  });
+
   let usageSummaryBefore;
   let sessionUsageBeforeAudio;
   await step("核对首页模型调用总览与 API 数据", async () => {
@@ -1091,7 +1146,7 @@ async function main() {
     await page.screenshot(path.join(ARTIFACT_DIR, "19-keyboard-created-session.png"));
   });
 
-  console.log("\n发布加固 E2E PASS: 24 步（核心链路 + 语音反思 + 模型用量/预算 + 响应式/键盘/错误/空状态验收）");
+  console.log("\n发布加固 E2E PASS: 25 步（核心链路 + AI 诊断 + 语音反思 + 模型用量/预算 + 响应式/键盘/错误/空状态验收）");
   console.log(`Artifacts: ${ARTIFACT_DIR}`);
 }
 
@@ -1119,7 +1174,7 @@ try {
   if (webProcess) {
     console.error(`\n--- frontend log tail ---\n${webProcess.tail().slice(-4_000)}`);
   }
-  console.error(`\nD049 E2E failed: ${error.stack ?? error.message}`);
+  console.error(`\nE2E failed: ${error.stack ?? error.message}`);
   process.exitCode = 1;
 } finally {
   await browser?.close().catch(() => {});

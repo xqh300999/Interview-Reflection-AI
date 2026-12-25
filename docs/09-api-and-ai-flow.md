@@ -608,6 +608,16 @@ D042 在既有 `PATCH /api/v1/question-groups/{group_id}` 的问题卡更新项�
 - 新增 `idempotency_records` 表与迁移 `ccffdc0fbe4e`；`backend/app/services/idempotency.py` 负责规范化、请求指纹、检查/占位与成功/失败标记。前端导入表单与反思面板为相同输入/音频生成并复用 key，失败后可手动重试，输入改变则使用新 key；自动重试、pending 租约/清理与分布式锁未实现。
 - 验证：后端全量 **134 passed, 3 warnings**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 页）；`node e2e\run.mjs` 在 Mock、隔离 SQLite 和本地 ASR stub 上 **24/24 通过**（未新增失败重试 E2E）。隔离 `d052verify` Docker Compose + PostgreSQL 16.16 API 全链路通过：导入与转写各重放一次且 upstream 调用数保持 1，同 key 不同请求均 409，预算设置/清除、导出 v2、再导入和软删恢复通过；报告 `backend/runtime/d052-docker-fullchain-report.json`。未改 `dev.db`，未读取私有样本。
 
+### 4.25 导入复盘的用户主动 AI 诊断（D053）
+
+已实现 `POST /api/v1/sessions/{session_id}/diagnose`（200）。它只由用户手动触发，不随导入调用，也不读取已软删除的场次、问题组或问题；请求没有正文，可选 `Idempotency-Key`（作用域 `session_diagnosis`）。
+
+- 诊断输入只含活动场次的有效问题组、问题及已有上下文；Provider 必须返回整场 `summary`、`strengths`、`priority_gaps`、`next_actions` 与逐题 `question_findings`（`question_id`、`group_title`、`question_text`、`gap_kind`、`gap`、`next_step`）。每个 `question_id` 必须属于本场活动问题且逐题结果不得重复；非法或无法校对的结果返回 502 且不写入任何诊断或任务。
+- `session_diagnoses` 保存每场最新一份整场诊断、逐题发现、Provider/模型、tokens、估算费用、耗时、分析时间和 `review_tasks_created`。诊断成功时与“为仍缺少 `ReviewTask` 的活动问题补任务”同事务提交；已存在任务、学习状态和人工改过的考察方向/严重度不覆盖，软删除子项不参与。空问题场次返回 422，未知/已删除场次返回 404。
+- 每次真实 Provider 尝试前执行 D031 `ensure_model_call_allowed(..., session_id=session_id)`；成功写 `ModelUsage(task_type="diagnosis")` 的实际 tokens/估算费用/延迟，失败写 `tokens=0`、估算费用 0 的 `failed` 行并仍计一次调用。幂等请求哈希只基于 `session_id`（诊断成功后问题字段会改变，且请求无正文）；同 key 成功重放、同 key 不同场次 409，失败重试仍重新通过 D031 前置上限。
+- 前端首页“最近复盘”为已诊断场次显示“已 AI 诊断”；场次详情页提供“开始 AI 诊断”、算法结果与逐题发现、本次新增任务数和可读错误。新增 `test_session_diagnosis_api.py` 6 项、`test_bailian_provider.py` 2 项；后端全量 **142 passed, 3 warnings in 35.28s**，`ruff`、ESLint、`next build`（Next.js 16.4.6，7 页）通过；`node e2e\run.mjs` **25/25 通过**（run `20261225152954-35928`），浏览器实际点击诊断、检查发现并验证首页标签与刷新保持。未改 `dev.db`、未调用真实付费 LLM/ASR、未读取私有样本。
+- 边界：本切片只实现活动场次的手动同步诊断；不做自动诊断、批量/后台任务、转写清洗、音频播放或逐句时间戳，后者留待后续单独设计与验证。
+
 ## 5. AI 调用流程与预算
 
 ### 5.1 文字导入版本

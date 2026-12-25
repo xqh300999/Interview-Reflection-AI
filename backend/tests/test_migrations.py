@@ -16,7 +16,8 @@ GROUP_SOFT_DELETE_REVISION = "b7e2c4d9a1f3"
 BUDGET_REVISION = "b97021ef319e"
 FAILURE_OBSERVABILITY_REVISION = "d59b07b94084"
 IDEMPOTENCY_REVISION = "ccffdc0fbe4e"
-HEAD_REVISION = IDEMPOTENCY_REVISION
+DIAGNOSIS_REVISION = "d4c7f9a1b2e3"
+HEAD_REVISION = DIAGNOSIS_REVISION
 TABLES = [
     "defense_sessions",
     "question_groups",
@@ -651,6 +652,7 @@ def test_all_datetime_model_columns_are_timezone_aware() -> None:
         ("model_usages", "created_at"),
         ("idempotency_records", "created_at"),
         ("idempotency_records", "updated_at"),
+        ("session_diagnoses", "analyzed_at"),
     }
     actual = {
         (table.name, column.name)

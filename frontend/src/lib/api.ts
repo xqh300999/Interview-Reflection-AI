@@ -86,6 +86,32 @@ export type QuestionGroupUpdateRequest = {
   questions?: QuestionCardUpdate[];
 };
 
+export type DiagnosisQuestionFinding = {
+  question_id: string;
+  group_title: string;
+  question_text: string;
+  gap_kind: string;
+  gap: string;
+  next_step: string;
+};
+
+export type SessionDiagnosisResponse = {
+  id: string;
+  summary: string;
+  strengths: string[];
+  priority_gaps: string[];
+  next_actions: string[];
+  question_findings: DiagnosisQuestionFinding[];
+  provider: string;
+  model_name: string;
+  input_tokens: number;
+  output_tokens: number;
+  estimated_cost: string;
+  latency_ms: number;
+  analyzed_at: string;
+  review_tasks_created: number;
+};
+
 export type SessionResponse = {
   id: string;
   title: string;
@@ -94,6 +120,7 @@ export type SessionResponse = {
   created_at: string;
   deleted_at: string | null;
   question_groups: QuestionGroupResponse[];
+  diagnosis: SessionDiagnosisResponse | null;
 };
 
 export type SessionListItem = Omit<SessionResponse, "question_groups">;
@@ -379,6 +406,27 @@ export async function getSession(
 
   if (!response.ok) {
     throw new Error("获取复盘详情失败");
+  }
+
+  return response.json() as Promise<SessionResponse>;
+}
+
+export async function diagnoseSession(
+  sessionId: string,
+  idempotencyKey?: string,
+): Promise<SessionResponse> {
+  const response = await fetch(
+    `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}/diagnose`,
+    {
+      method: "POST",
+      headers: idempotencyKey
+        ? { "Idempotency-Key": idempotencyKey }
+        : undefined,
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "AI 分析复盘失败"));
   }
 
   return response.json() as Promise<SessionResponse>;

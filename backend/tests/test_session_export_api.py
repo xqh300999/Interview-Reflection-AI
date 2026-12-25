@@ -202,6 +202,7 @@ def test_json_export_is_a_complete_snapshot_with_deleted_records(
         "transcript_turns",
         "question_groups",
         "model_usages",
+        "diagnosis",
     }
     assert payload["session"]["id"] == session["id"]
     assert payload["session"]["raw_text"] == EXPORT_RAW_TEXT

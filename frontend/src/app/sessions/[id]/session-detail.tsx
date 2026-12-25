@@ -15,6 +15,7 @@ import {
 import { SessionUsage } from "@/components/session-usage";
 import { DeletedQuestionGroupRow } from "./deleted-question-group-row";
 import { QuestionGroupCard } from "./question-group-card";
+import { SessionDiagnosis } from "./session-diagnosis";
 
 export function SessionDetail({ sessionId }: { sessionId: string }) {
   const router = useRouter();
@@ -102,7 +103,18 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
             </Link>
             <div>
               <p className="text-xs font-semibold uppercase text-teal-700">Reflection Session</p>
-              <h1 className="mt-1 text-xl font-semibold text-slate-950">{session.title}</h1>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-semibold text-slate-950">{session.title}</h1>
+                <span
+                  className={
+                    session.diagnosis
+                      ? "inline-flex rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-700"
+                      : "inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600"
+                  }
+                >
+                  {session.diagnosis ? "已 AI 诊断" : "未 AI 诊断"}
+                </span>
+              </div>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -222,6 +234,7 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
           </p>
         )}
 
+        <SessionDiagnosis session={session} onUpdated={setSession} />
         <SessionUsage sessionId={session.id} />
 
         <section className="space-y-4" aria-label="当前问题卡">

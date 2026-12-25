@@ -3,10 +3,15 @@ from decimal import Decimal
 from time import perf_counter
 
 from app.providers.schemas import (
+    GAP_KIND_ORDER,
     QUESTION_ROLES,
+    DiagnosisInput,
+    DiagnosisPayload,
+    DiagnosisQuestionDraft,
     ExtractionResult,
     QuestionDraft,
     QuestionGroupDraft,
+    SessionDiagnosisResult,
 )
 from app.schemas.transcript import TranscriptTurnPreview
 from app.services.model_usage import (
@@ -173,3 +178,111 @@ def _title_from_question(text: str) -> str:
     if len(text.strip()) > 80:
         title += "..."
     return title
+
+
+GAP_COPY: dict[str, tuple[str, str]] = {
+    "missing_conclusion": (
+        "回答没有先用一句话讲清结论，听者需要自行归纳。",
+        "先用一句话回答结论，再补充两到三个依据。",
+    ),
+    "missing_evidence": (
+        "回答缺少数据、测试结果或可核对的证据。",
+        "补充一个指标、测试结果或具体样本，并说明它如何支持结论。",
+    ),
+    "missing_tradeoff": (
+        "回答没有说明方案取舍和关键约束。",
+        "补充一个被放弃的方案、它的代价以及当前选择的依据。",
+    ),
+    "missing_boundary": (
+        "回答没有讲清失败边界、降级方式或恢复路径。",
+        "补充一个故障场景，并说明系统如何降级、兜底和恢复。",
+    ),
+    "missing_ownership": (
+        "回答没有讲清个人负责的部分和贡献边界。",
+        "用第一人称说明自己负责的工作、具体产出和协作边界。",
+    ),
+    "missing_operations": (
+        "回答没有覆盖上线后的监控、维护或成本约束。",
+        "补充监控、值班、扩容或成本控制中的一项具体做法。",
+    ),
+    "missing_theory": (
+        "回答没有联系学过的原则解释为什么这样做。",
+        "用一个原理或模式，说明当前设计为什么成立以及何时会失效。",
+    ),
+    "other": (
+        "回答还可以更具体，关键事实之间的联系不够清楚。",
+        "补充一个具体细节，并把它和结论直接联系起来。",
+    ),
+}
+GAP_BY_INTENT: dict[str, str] = {
+    "decision_basis": "missing_tradeoff",
+    "evidence": "missing_evidence",
+    "ownership": "missing_ownership",
+    "operations": "missing_operations",
+    "failure_boundary": "missing_boundary",
+    "theory": "missing_theory",
+    "general": "missing_conclusion",
+}
+
+
+class MockSessionDiagnoser:
+    """Deterministic, zero-cost diagnosis used for the local workflow."""
+
+    provider_name = MOCK_PROVIDER
+    model_name = MOCK_MODEL_NAME
+
+    async def diagnose(
+        self,
+        diagnosis_input: DiagnosisInput,
+    ) -> SessionDiagnosisResult:
+        started_at = perf_counter()
+        gap_counts: dict[str, int] = {}
+        drafts: list[DiagnosisQuestionDraft] = []
+        for question in diagnosis_input.questions:
+            intents, severity = _analyze_question(question.question_text)
+            gap_kind = GAP_BY_INTENT.get(intents[0], "other")
+            gap, next_step = GAP_COPY[gap_kind]
+            gap_counts[gap_kind] = gap_counts.get(gap_kind, 0) + 1
+            drafts.append(
+                DiagnosisQuestionDraft(
+                    question_ref=question.question_ref,
+                    gap_kind=gap_kind,
+                    gap=gap,
+                    next_step=next_step,
+                    intent_codes=intents,
+                    severity=severity,
+                )
+            )
+
+        ranked_kinds = sorted(
+            gap_counts,
+            key=lambda kind: (-gap_counts[kind], GAP_KIND_ORDER.index(kind)),
+        )
+        priority_gaps = [
+            f"{GAP_COPY[kind][0]}（涉及 {gap_counts[kind]} 题）"
+            for kind in ranked_kinds[:3]
+        ]
+        next_actions = [GAP_COPY[kind][1] for kind in ranked_kinds[:3]]
+        payload = DiagnosisPayload(
+            summary=(
+                f"本次诊断覆盖 {len(drafts)} 道活跃问题。"
+                "先补齐出现频次最高的缺口，再用一句话结论和具体证据重新作答。"
+            ),
+            strengths=["已保留原始问答和问题组结构，可以据此继续复盘。"],
+            priority_gaps=priority_gaps,
+            next_actions=next_actions,
+            questions=drafts,
+        )
+        return SessionDiagnosisResult(
+            provider=self.provider_name,
+            model_name=self.model_name,
+            input_tokens=estimate_tokens(diagnosis_input.model_dump_json()),
+            output_tokens=estimate_tokens(payload.model_dump_json()),
+            estimated_cost=Decimal("0.000000"),
+            latency_ms=round((perf_counter() - started_at) * 1000),
+            summary=payload.summary,
+            strengths=payload.strengths,
+            priority_gaps=payload.priority_gaps,
+            next_actions=payload.next_actions,
+            questions=payload.questions,
+        )

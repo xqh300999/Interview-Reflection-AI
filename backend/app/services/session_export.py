@@ -13,6 +13,7 @@ from app.models.session import (
     RetryAnswer,
     ReviewEvent,
     ReviewTask,
+    SessionDiagnosis,
     TranscriptTurn,
 )
 
@@ -254,6 +255,25 @@ def _render_model_usage(usage: ModelUsage) -> dict[str, Any]:
     }
 
 
+def _render_session_diagnosis(diagnosis: SessionDiagnosis) -> dict[str, Any]:
+    return {
+        "id": str(diagnosis.id),
+        "summary": diagnosis.summary,
+        "strengths": list(diagnosis.strengths or []),
+        "priority_gaps": list(diagnosis.priority_gaps or []),
+        "next_actions": list(diagnosis.next_actions or []),
+        "question_findings": diagnosis.question_findings or [],
+        "provider": diagnosis.provider,
+        "model_name": diagnosis.model_name,
+        "input_tokens": diagnosis.input_tokens,
+        "output_tokens": diagnosis.output_tokens,
+        "estimated_cost": str(diagnosis.estimated_cost),
+        "latency_ms": diagnosis.latency_ms,
+        "analyzed_at": _iso_datetime(diagnosis.analyzed_at),
+        "review_tasks_created": diagnosis.review_tasks_created,
+    }
+
+
 def _render_session_record(session: DefenseSession) -> dict[str, Any]:
     return {
         "session": {
@@ -280,6 +300,11 @@ def _render_session_record(session: DefenseSession) -> dict[str, Any]:
         "model_usages": [
             _render_model_usage(usage) for usage in session.model_usages
         ],
+        "diagnosis": (
+            _render_session_diagnosis(session.diagnosis)
+            if session.diagnosis is not None
+            else None
+        ),
     }
 
 

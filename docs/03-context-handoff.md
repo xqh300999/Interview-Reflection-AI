@@ -1,9 +1,9 @@
 # 上下文与聊天交接
 
-- 更新时间：2026-12-25（D052 导入与语音转写失败后的手动重试/幂等；D051 24 步 E2E、响应式/可访问性/键盘与隔离 Docker/PostgreSQL 主链路；D050 PostgreSQL 并发、重启持久化、迁移失败重试与 30 分钟负载；D049 E2E 扩展到 15 步；D048 可重复核心链路浏览器 E2E；D047 智能评审历史记录读取、转换与隔离库导入验证；D046 课程两周 MVP 九条验收仍有效；未 push）
+- 更新时间：2026-12-25（D053 复盘主动 AI 诊断、已诊断标记与复习任务补齐；D052 导入与语音转写失败后的手动重试/幂等；D051 24 步 E2E、响应式/可访问性/键盘与隔离 Docker/PostgreSQL 主链路；D050 PostgreSQL 并发、重启持久化、迁移失败重试与 30 分钟负载；D049 E2E 扩展到 15 步；D048 可重复核心链路浏览器 E2E；D047 智能评审历史记录读取、转换与隔离库导入验证；D046 课程两周 MVP 九条验收仍有效；未 push）
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
-- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固及容器链路实测（D035，2026-12-24）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045），完成 D035 Docker Compose 容器链路实测，并于 2026-12-24 按第 7 节九条通过课程两周 MVP 验收（D046），并于 2026-12-25 完成任课教师授权范围内的智能评审历史记录读取、转换与隔离库导入验证（D047），提供可重复运行的核心链路浏览器 E2E（D048），将该套件扩展到问题组恢复、真实导出下载与单场/全库导入的 15 步 E2E（D049），并在隔离 PostgreSQL 16.16 Compose 环境完成并发导入/复习、重启持久化、迁移失败重试和 30 分钟负载验证（D050）；D051 完成 24 步 E2E、响应式/可访问性与隔离 Docker/PostgreSQL API 主链路，D052 补齐文字导入与语音转写失败后的手动重试和幂等（无自动重试）；新增首次使用与验收手册（`docs/15-user-manual.md`，隔离 `manual-demo.db` 的本地实操主线）
+- 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固及容器链路实测（D035，2026-12-24）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045），完成 D035 Docker Compose 容器链路实测，并于 2026-12-24 按第 7 节九条通过课程两周 MVP 验收（D046），并于 2026-12-25 完成任课教师授权范围内的智能评审历史记录读取、转换与隔离库导入验证（D047），提供可重复运行的核心链路浏览器 E2E（D048），将该套件扩展到问题组恢复、真实导出下载与单场/全库导入的 15 步 E2E（D049），并在隔离 PostgreSQL 16.16 Compose 环境完成并发导入/复习、重启持久化、迁移失败重试和 30 分钟负载验证（D050）；D051 完成 24 步 E2E、响应式/可访问性与隔离 Docker/PostgreSQL API 主链路，D052 补齐文字导入与语音转写失败后的手动重试和幂等（无自动重试），D053 增加活动场次主动 AI 诊断、首页“已 AI 诊断”标记、整场/逐题诊断持久化与缺失复习任务补齐（不自动调用）；新增首次使用与验收手册（`docs/15-user-manual.md`，隔离 `manual-demo.db` 的本地实操主线）
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
 
 ## 0. 2026-12-24 课程两周 MVP 验收交接快照（D046）
@@ -56,30 +56,31 @@ node node_modules\next\dist\bin\next build
 
 开发库只读检查：本轮前后 `backend/runtime/dev.db` 的 SHA256 均为 `D7846983CF1DFA92D1FC034C05BC06A50156DB624100E0216197D010A7176BE8`，`alembic_version` 仍为 `f7dc23021300`（head 为 `2f8937f32558`，本轮无迁移），没有把临时测试库当开发库或写回 `dev.db`。继续写入前先决定是否备份并迁移本库。
 
-### 0.4 已完成切片（D046 验收仍有效，更新至 D050）
+### 0.4 已完成切片（D046 验收仍有效，更新至 D053）
 
-完整验收、命令和独立隔离库/浏览器证据见 `docs/13-project-status-and-roadmap.md` 第 0 节与本文第 3–33 节。按主题速查：
+完整验收、命令和独立隔离库/浏览器证据见 `docs/13-project-status-and-roadmap.md` 第 0 节与本文第 3–43 节。按主题速查：
 
 - 问题卡与删除：D015 问题卡文本编辑；D017 整组软删除/恢复；D018 单题软删除/恢复；D038 考察方向与严重度纠错；D040 已软删除整场的人工永久擦除；D042 问题类型人工纠错。
 - 导出与导入：D019 活动问题卡 Markdown；D024 单场完整 JSON；D028 全库只读 JSON 备份；D037 反思/复习历史纳入 JSON；D041 单场 JSON 导入为独立新副本；D044 全库 JSON 导入为独立新副本（保留软删状态与全部子项，整批单事务）。
 - 复习与重答：D020 待复习队列；D021 文字重答与用户自评对比；D026 跨场次高频主题；D027 单场估算预算阈值；D034 只追加复习历史；D043 跨场次复习重点聚合。
 - 模型与可观测性：D023 Mock `ModelUsage` 与单场统计；D029 百炼真实提取（默认仍 Mock）；D031 调用前次数/估算费用/演示总预算硬上限；D032 失败模型调用观测；D039 跨场次调用与估算费用总览；D025 固定合成样本的离线提取回归基线。
+- 主动诊断：D053 在活动场次由用户主动触发整场摘要与逐题发现，严格校验来源后持久化，标记首页“已 AI 诊断”，补齐缺失复习任务；不自动调用、不覆盖人工修改。
 - 语音与运行环境：D030 本地音频上传/百炼 ASR/文字反思（音频不落盘）；D033 浏览器内录音/暂停/继续/重录；D035 Docker 启动路径加固及 2026-12-24 的 WSL2 Docker Compose 容器链路实测（镜像构建、三容器启动、13 个迁移到 head、Mock 导入/复习/文字重答）；D036 PostgreSQL 时区修复（临时 PostgreSQL 16.6 已做一次迁移、导入、复习冒烟）；D050 在隔离 WSL2 PostgreSQL 16.16 Compose 环境验证 20 并发导入/复习、重启持久化、迁移失败重试与 30 分钟负载；D016 接手旧路径和阶段说明的文档纠偏。
 - 演示与评估：D025 固定合成样本的 Mock 提取回归基线；D045 课程两周 MVP 演示视频（3 分 55 秒、1080p、13 分镜、11 个隔离实例页面状态、合成数据 + 本地 Mock；成片已全解码、抽帧并查看截图/分镜，未人工听审）。
 
 ### 0.5 仍未完成/未充分验证
 
 - 发布加固项（不是课程 MVP 验收的 blocker）：D046 已按 `docs/13-project-status-and-roadmap.md` 第 7 节九条验收通过并确认 D045 视频/D035 容器链路；D050 已补验 20 并发导入/复习、API/Compose 重启持久化、迁移失败重试与 30 分钟 4-worker 负载。仍未完成真实语义质量/通用 AI 对照、真实物理麦克风录音质量、供应商账单对账、真实 ASR 单价、更大规模/多实例并发、其他 PostgreSQL 版本和生产容量；演示视频是合成数据、本地 Mock 和预置状态的讲解式成片，不能替代真实语义、真实录音或完整交互 E2E。上述项目仍按 `docs/13-project-status-and-roadmap.md` 第 3、4、7 节和 D046 记录，不应报成已验证。
-- E2E 进展：D049 已将可重复浏览器链路扩展到 15/15 通过：D048 的 10 步之外，增加问题组删除/恢复、真实导出单场 JSON 与 Markdown、用下载的单场 JSON 导入新副本、导出全库 JSON、用下载的全库 JSON 导入新副本；不覆盖音频上传、真实语义或真实麦克风，并发、重启持久化和 30 分钟负载另由 D050 验证。
+- E2E 进展：D053 的 `node e2e\run.mjs` 已通过 **25/25**（run `20261225152954-35928`）：保留 D048/D049 的导入、编辑、删除/恢复、下载与备份导入，D051 的语音反思、预算、响应式/键盘，新增实际点击“开始 AI 诊断”、检查逐题发现与“已 AI 诊断”标签及刷新保持；仍只使用隔离 SQLite、Mock 与本地 ASR stub。
 - 数据能力：D044 已实现全库 JSON 导入为独立新副本；保留期、覆盖/合并式还原和导入历史仍未实现。问题卡仍缺缺口、掌握状态、备注和编辑历史；复习仍缺自适应间隔和更深弱项诊断；重答仍缺自动语义对比和语音重答（`docs/13-project-status-and-roadmap.md` 第 4、6 节）。
-- 基础设施注意：当前 `dev.db` 仍停在 `f7dc23021300`，head 是 `2f8937f32558`，后续如要写库需要先备份再决定升级；不要直接用迁移后的临时库覆盖开发库。Windows 主机仍没有 Docker；WSL2 Ubuntu 26.04.1 LTS 已安装 Docker Engine 29.1.3 与 Compose 2.40.3+ds1 并完成三容器链路实测（第 33 节）。D050 已补验并发、重启持久化、迁移失败重试和 30 分钟负载，范围仅限单机 WSL2 / PostgreSQL 16.16 / 合成数据 / 4 个读 worker。
+- 基础设施注意：当前 `dev.db` 仍停在 `f7dc23021300`，head 是 `d4c7f9a1b2e3`（D053），后续如要写库需要先备份再决定升级；不要直接用迁移后的临时库覆盖开发库。Windows 主机仍没有 Docker；WSL2 Ubuntu 26.04.1 LTS 已安装 Docker Engine 29.1.3 与 Compose 2.40.3+ds1 并完成三容器链路实测（第 33 节）。D050 已补验并发、重启持久化、迁移失败重试和 30 分钟负载，范围仅限单机 WSL2 / PostgreSQL 16.16 / 合成数据 / 4 个读 worker。
 
 ### 0.6 关键文件路径与入口
 
-- 路线图与决策：`docs/13-project-status-and-roadmap.md`（状态权威）、`docs/02-decision-log.md`（D015–D050 的取舍与验证）、本文件、`README.md`、`CHANGELOG.md`、`AGENTS.md`；首次使用与验收见 `docs/15-user-manual.md`。
+- 路线图与决策：`docs/13-project-status-and-roadmap.md`（状态权威）、`docs/02-decision-log.md`（D015–D053 的取舍与验证）、本文件、`README.md`、`CHANGELOG.md`、`AGENTS.md`；首次使用与验收见 `docs/15-user-manual.md`。
 - 后端：`backend/app/main.py`、`backend/app/api/router.py`、`backend/app/api/routes/`、`backend/app/models/session.py`、`backend/app/schemas/`、`backend/app/services/`、`backend/app/providers/`；数据库与迁移在 `backend/runtime/dev.db`、`backend/alembic.ini`、`backend/alembic/versions/`；测试在 `backend/tests/`。
 - 前端：`frontend/src/app/page.tsx`、`frontend/src/app/sessions/[id]/page.tsx`、`frontend/src/app/review/page.tsx`、`frontend/src/app/review/[questionId]/page.tsx`、`frontend/src/components/`、`frontend/src/lib/api.ts`。D044 的文件入口是 `frontend/src/components/library-backup-import.tsx`，接口封装在 `frontend/src/lib/api.ts`。
-- E2E：`e2e/run.mjs`、`e2e/lib/cdp.mjs`、`e2e/lib/process.mjs`、`e2e/README.md`；D049 已扩展到 15 步（问题组恢复、真实下载、单场/全库导入），从仓库根目录运行 `node e2e\run.mjs`，使用隔离 SQLite、动态端口和本地 headless Edge，不依赖 Playwright/Puppeteer。产物只在 `backend/runtime/e2e-runs/`。
+- E2E：`e2e/run.mjs`、`e2e/lib/cdp.mjs`、`e2e/lib/process.mjs`、`e2e/README.md`；D053 已扩展到 25 步（含问题组恢复、真实下载、单场/全库导入、语音反思、预算、响应式与主动 AI 诊断），从仓库根目录运行 `node e2e\run.mjs`，使用隔离 SQLite、动态端口和本地 headless Edge，不依赖 Playwright/Puppeteer。产物只在 `backend/runtime/e2e-runs/`。
 - 演示素材：`assets/demo/d045-mvp-demo.mp4`、`assets/demo/d045-mvp-cover.png`、`assets/demo/d045-demo-storyboard.json`、`assets/demo/README.md`。隔离库、11 张预渲染截图、逐句语音、抽帧、渲染/编码脚本和原始 storyboard 位于已忽略的 `backend/runtime/`（D045 素材），可复现但不得提交。
 - 部署：`infra/docker-compose.yml`、`backend/Dockerfile`、`backend/docker-entrypoint.sh`、`frontend/Dockerfile`；本地密钥仅在未提交的 `backend/.env`，不得打印、复制或提交。
 - 本地运行和测试命令见本文第 34 节，Docker 容器验证记录见第 33 节；隔离 E2E 脚本、D045 视频制作中间产物、截图和数据库副本位于已忽略的 `backend/runtime/`，不得提交。开发库是本地数据，不是 Git 交付物。
@@ -96,7 +97,7 @@ node node_modules\next\dist\bin\next build
 
 ### 0.8 下一步最小切片与待用户决定事项
 
-- 课程两周 MVP 的验收目标已完成：D046 九条核对通过，D045 演示视频和 D035 容器链路均已交付。2026-12-25 用户另给新的发布加固队列（D047 历史记录导入、D048/D049 浏览器 E2E、D050 PostgreSQL 并发与重启/重试/负载验证等）后要求继续自动推进；D050 已完成并同步。后续“更大规模/多实例、生产容量、其他版本、更长时间”等发布加固项仍不能报成已验证；若继续，仍需用户明确下一项范围。
+- 课程两周 MVP 的验收目标已完成：D046 九条核对通过，D045 演示视频和 D035 容器链路均已交付。2026-12-25 的发布加固队列已推进到 D053（主动 AI 诊断、已诊断标记与复习任务补齐）并同步；用户随后提出的音频播放、后台转写、逐句时间戳与转写清洗设想尚未实现或验证。后续“更大规模/多实例、生产容量、其他版本、更长时间”等发布加固项仍不能报成已验证；继续时按 `docs/13-project-status-and-roadmap.md` 的剩余项和用户新指示选最小可验收切片。
 - 仍需一次性请示用户的真实阻塞：真实账单对账需要用户提供或授权访问供应商账单；若要用真实答辩样本（包括演示/答辩材料）需用户明确授权读取 `assets/references/private/`；扩大真实 LLM/ASR 调用或新增付费接口需另行确认；push/PR/Release 仍需用户明确授权。Docker 已在 WSL2 安装并完成三容器验证，不再列为当前阻塞；Windows 主机仍没有 Docker。除此之外的常规实现、测试、构建与依赖安装可自主完成。
 
 ### 0.9 禁止事项（持续有效）
@@ -598,3 +599,11 @@ node e2e\run.mjs
 - 记账与上限：每次真正的 Provider 尝试仍先过 D031 `ensure_model_call_allowed`；失败调用写 `ModelUsage(status="failed")`（tokens/估算费用 0）且计入调用次数。失败后的同 key 重试把 `attempt_count` +1；成功在事务中写 `ModelUsage` 与幂等结果。新增 `idempotency_records` 表与迁移 `ccffdc0fbe4e`（下接 `2f8937f32558`）；`backend/app/services/idempotency.py` 负责指纹、规范化、占位与状态。前端导入表单和反思面板在输入/音频不变时复用 key，失败可手动重试；普通 4xx 不保留重试态。
 - 验证：后端全量 **134 passed, 3 warnings**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出、`next build` 成功（Next.js 16.4.6，7 页）；`node e2e\run.mjs` 在 Mock/隔离 SQLite/本地 ASR stub 上 **24/24 通过**（E2E 未新增失败重试验证）。隔离 `d052verify` Docker Compose + PostgreSQL 16.16 API 全链路报告 `backend/runtime/d052-docker-fullchain-report.json`：导入与转写各重放一次且 upstream 调用数保持 1，同 key 不同请求 409，预算设置/清除、导出 v2、再导入、软删恢复、重答/复习通过。迁移测试覆盖新表升降级；未改 `backend/runtime/dev.db`、未调用真实付费 LLM/ASR、未读取私有样本、未 push。
 - 边界：幂等依赖调用方稳定提供 key；pending 记录没有租约/自动过期清理或跨进程恢复；未验证真实上游超时。未实现自动重试调度，也未新增浏览器失败重试 E2E。
+
+## 43. 2026-12-25 复盘主动 AI 诊断与复习任务补齐（D053）
+
+- 范围与入口：新增用户主动触发的 `POST /api/v1/sessions/{session_id}/diagnose`（可选 `Idempotency-Key`，作用域 `session_diagnosis`），不随导入自动调用。只读取活动场次的活动问题组与问题；返回整场 `summary`、`strengths`、`priority_gaps`、`next_actions` 及逐题 `question_findings`（`question_id`、`group_title`、`question_text`、`gap_kind`、`gap`、`next_step`）。
+- 持久化与事务：新增 `session_diagnoses` 表及迁移 `d4c7f9a1b2e3`（下接 `ccffdc0fbe4e`），每场仅保存一份最新诊断并含 `review_tasks_created`。模型结果严格校对问题引用、字段和长度后，整场诊断与给仍缺少 `ReviewTask` 的活动问题补齐任务同事务提交；非法输出 502 不落库，空问题场次 422，未知或已删除场次 404。已有任务、自评、复习历史以及人工修改过的考察方向/严重度不覆盖，软删除题不参与。
+- 预算与幂等：每次真实 Provider 调用前执行 D031 `ensure_model_call_allowed`，成功写 `ModelUsage(task_type="diagnosis")` 的实际 tokens/估算费用/延迟；失败写 tokens=0、估算费用=0 的 `failed` 行并仍计入调用次数。请求哈希只用 `session_id`（成功诊断会改变问题字段，且请求没有正文）；同 key 成功请求重放、同 key 不同场次冲突 409，失败后同 key 重试仍要重新通过前置上限。前端在 `title + question_groups` 变化时换新 key。
+- 页面与验证：首页最近复盘为已诊断场次显示“已 AI 诊断”；场次详情可点击“开始 AI 诊断”，显示整场摘要、优势、缺口、下一步与逐题发现，也显示本次新增任务数。新增 `test_session_diagnosis_api.py` 6 项和 `test_bailian_provider.py` 2 项；后端全量 **142 passed, 3 warnings in 35.28s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 页）；`node e2e\run.mjs` **25/25 通过**（run `20261225152954-35928`），E2E 实际点击诊断并验证首页标签及刷新保持。文档同步后最终复跑 **142 passed, 3 warnings in 38.51s**，`ruff`、ESLint、`next build`（7 页）和 `node e2e\run.mjs` **25/25 通过**（run `20261225153902-36920`）均再次通过。未改 `backend/runtime/dev.db`、未调用真实付费 LLM/ASR、未读取私有样本、未 push。
+- 边界：只支持活动场次手动、同步诊断，不做自动分析、批量/后台任务或调度；它不替代尚未实现的音频播放、逐句时间戳、转写清洗、导入后自动分析框架或真实付费调用验证。实现与决策详见 `docs/02-decision-log.md` 的 D053，更长的状态描述见 `docs/13-project-status-and-roadmap.md` 第 0 节。

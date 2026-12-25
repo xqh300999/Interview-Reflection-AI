@@ -1,7 +1,7 @@
 # 软件工程 AI 面试复盘助手
 
 > 暂定产品名：答辩错题本
-> 当前阶段：Sprint 1 收尾，课程两周 MVP 已按九条验收标准通过（D046）；2026-12-25 完成智能评审历史记录读取、转换与隔离库导入验证（D047），提供可重复运行的核心链路浏览器 E2E（D048），并扩展到问题组恢复、真实下载与单场/全库导入的 15 步 E2E（D049）；同日完成隔离 PostgreSQL 16.16 Compose 环境的并发、重启持久化、迁移失败重试与 30 分钟负载验证（D050）；发布加固收尾完成 24 步 E2E 与隔离 Docker/PostgreSQL 主链路验证（D051），并为模型调用失败后的手动重试加入可选 `Idempotency-Key` 幂等（D052）
+> 当前阶段：Sprint 1 收尾，课程两周 MVP 已按九条验收标准通过（D046）；2026-12-25 完成智能评审历史记录读取、转换与隔离库导入验证（D047），提供可重复运行的核心链路浏览器 E2E（D048），并扩展到问题组恢复、真实下载与单场/全库导入的 15 步 E2E（D049）；同日完成隔离 PostgreSQL 16.16 Compose 环境的并发、重启持久化、迁移失败重试与 30 分钟负载验证（D050）；发布加固收尾完成 24 步 E2E 与隔离 Docker/PostgreSQL 主链路验证（D051），并为模型调用失败后的手动重试加入可选 `Idempotency-Key` 幂等（D052）；现支持活动场次用户主动 AI 诊断、首页“已 AI 诊断”标记与缺失复习任务补齐（D053）
 > 当前工作区：`E:\软件工程-ai面试`
 > 执行方式：单人开发、两周 MVP
 
@@ -151,6 +151,7 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 - PostgreSQL 并发与持久性验证（D050）：在不修改产品代码、测试和迁移的前提下，于隔离 WSL2 Ubuntu 26.04.1 / Docker Engine 29.1.3 / Compose 2.40.3+ds1 / PostgreSQL 16.16 的 `d050verify` 项目验证 20 并发 Mock 导入与复习、API 与 Compose 重启后数据保留、入口迁移失败重试和 30 分钟 4-worker 读多写少负载；27,043 次读与 66 次写全部成功，无错误。报告在 `backend/runtime/d050-*.json`，证据与边界见 docs/02 D050 和 docs/13。验证后已删除隔离容器、卷和网络，`dev.db` 未改；更大规模/多实例并发、其他 PostgreSQL 版本和生产容量仍未验证。
 - 发布加固收尾（D051）：`node e2e\run.mjs` 扩展为 24 步，覆盖浏览器 fake microphone 与文件上传反思、首页调用/估算费用、预算阈值、调用摘要、1600×900 与 390×844 布局、按钮可访问名称、键盘新建、空状态和错误状态；24/24 通过。隔离 `d051verify` Docker Compose + PostgreSQL 16.16 上用本地 ASR stub 完成 API 级主链路（导入→编辑→转写/反思→重答→复习→预算/成本→导出→再导入→软删/恢复）。Docker 内未跑浏览器 E2E；模型调用失败重试与幂等随后由 D052 补齐。
 - 模型调用失败后的手动重试与幂等（D052）：`POST /api/v1/sessions/import` 和 `POST /api/v1/questions/{question_id}/reflection/transcribe` 支持可选 `Idempotency-Key`；同 key + 同请求指纹成功重放原结果，不调用 Provider、不重复记账，同 key 不同请求或 pending 返回 409。每次真正尝试仍执行 D031 调用前硬上限，失败调用记 0 费用并计调用次数，失败后同 key 重试只增加 `attempt_count`。导入表单与反思面板在同一输入/音频下复用 key 并允许手动重试；新增 `idempotency_records` 表与迁移 `ccffdc0fbe4e`，不做自动重试或 pending 清理。
+- 导入复盘的用户主动 AI 诊断（D053）：场次详情新增“开始 AI 诊断”，只处理该活动场次的活动问题组与问题，整场摘要、优势、优先缺口、下一步建议与逐题发现经严格来源校验后保存；首页最近复盘显示“已 AI 诊断”。诊断成功后为仍缺 `ReviewTask` 的活动问题补建复习任务，已有任务、自评、复习历史和人工修改不覆盖，软删除题不参与；不随导入自动调用。新增 `session_diagnoses` 表与迁移 `d4c7f9a1b2e3`；每次真实尝试仍执行 D031 预算前置上限，`diagnosis` usage 记录成功/失败并受可选 `Idempotency-Key` 保护；全量 142 项后端测试、25 步 E2E 通过。
 
 ## 演示视频
 
@@ -256,9 +257,9 @@ npm run dev
 
 该命令运行固定的 3 样本离线提取回归，全部通过时退出码为 0；它只是 Mock 规则的回归基线，不是对真实模型或真实答辩质量的评测。只有有意更新期望或规则时才使用 `--write-baseline`，并审查生成的 `backend/evaluation/extraction_baseline.json`。
 
-### 核心链路浏览器 E2E（D051）
+### 核心链路浏览器 E2E（D048–D053）
 
-在项目根目录运行 `node e2e\run.mjs`。需要 `backend/.venv`、`frontend/node_modules` 和已安装的 Microsoft Edge；脚本自行启动并在结束时停止服务，每次在 Git 忽略的 `backend/runtime/e2e-runs/` 创建隔离 SQLite、执行迁移，使用 Mock 与动态端口。可通过 `E2E_PYTHON`、`E2E_BROWSER_PATH` 覆盖解释器和浏览器路径；成功时保留步骤截图、下载文件与语音/stub 证据，失败时保留错误、页面截图及前后端日志。D051 起共 24 步，覆盖首页数据区、新建/导入、问题组与问题编辑、复习与重答、删除恢复、真实下载与单场/全库导入、浏览器 fake microphone 与文件上传反思、模型调用/预算摘要、1600×900 与 390×844 布局、键盘创建和可访问名称。不覆盖全流程 Docker 浏览器 E2E、真实 AI/ASR、真实物理麦克风、并发或长时间运行。详见 [`e2e/README.md`](e2e/README.md)。PostgreSQL 16.16 上的 20 并发导入/复习、重启持久化、迁移失败重试与 30 分钟负载另由 D050 验证，见 `docs/02-decision-log.md`。
+在项目根目录运行 `node e2e\run.mjs`。需要 `backend/.venv`、`frontend/node_modules` 和已安装的 Microsoft Edge；脚本自行启动并在结束时停止服务，每次在 Git 忽略的 `backend/runtime/e2e-runs/` 创建隔离 SQLite、执行迁移，使用 Mock 与动态端口。可通过 `E2E_PYTHON`、`E2E_BROWSER_PATH` 覆盖解释器和浏览器路径；成功时保留步骤截图、下载文件与语音/stub 证据，失败时保留错误、页面截图及前后端日志。D053 起共 25 步，覆盖首页数据区、新建/导入、问题组与问题编辑、复习与重答、删除恢复、真实下载与单场/全库导入、浏览器 fake microphone 与文件上传反思、模型调用/预算摘要、1600×900 与 390×844 布局、键盘创建、可访问名称和主动 AI 诊断。不覆盖全流程 Docker 浏览器 E2E、真实 AI/ASR、真实物理麦克风、并发或长时间运行。详见 [`e2e/README.md`](e2e/README.md)。PostgreSQL 16.16 上的 20 并发导入/复习、重启持久化、迁移失败重试与 30 分钟负载另由 D050 验证，见 `docs/02-decision-log.md`。
 
 项目完成度和剩余工作见：
 

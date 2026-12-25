@@ -469,6 +469,26 @@ D039 不新增字段或迁移：跨场次模型调用总览直接从 `ModelUsage
 
 只有同 operation、key 与 request_hash 的失败记录允许重试；同 key 不同请求或 pending 返回 409。成功重放不调用 Provider；无 key 的请求不写此表。该表不保存音频、密钥或原始上传文件。
 
+### 3.22 SessionDiagnosis（D053）
+
+活动场次最近一次用户主动触发的 AI 诊断，每场最多一条；不保存模型原始提示或完整响应，不自动随导入创建。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | UUID | 主键 |
+| session_id | UUID | 所属场次，唯一、带索引；外键 `defense_sessions.id`，删除场次时 CASCADE |
+| summary | text | 本次复盘的整场摘要 |
+| strengths / priority_gaps / next_actions | JSON | 字符串数组：做得好的方面、优先缺口、下一步行动 |
+| question_findings | JSON | 逐题发现数组，每项含 `question_id`、`group_title`、`question_text`、`gap_kind`、`gap`、`next_step`；问题引用在服务端校对 |
+| provider / model_name | varchar | 产生诊断的 Provider 与模型标识 |
+| input_tokens / output_tokens | integer | 本次调用的输入/输出 token 用量 |
+| estimated_cost | numeric(12,6) | 按本地单价估算的费用，不是供应商账单 |
+| latency_ms | integer | 模型调用耗时（毫秒） |
+| review_tasks_created | integer | 本次诊断因缺失任务而补建的复习任务数 |
+| analyzed_at | timestamptz | 诊断成功时间 |
+
+诊断成功时，整场摘要、逐题发现与缺失复习任务的补齐在同一事务提交；已有复习任务、自评、复习历史与人工改过的考察方向/严重度不覆盖，软删除题不参与。每次成功或失败的 Provider 调用仍写一条 `ModelUsage`（D053 的 `task_type=diagnosis`），预算前置上限与幂等记录使用既有 D031/D052 机制。
+
 ## 4. 首版必须建立的表
 
 - `users`，本地模式可使用固定用户。
@@ -485,6 +505,7 @@ D039 不新增字段或迁移：跨场次模型调用总览直接从 `ModelUsage
 - `review_tasks`
 - `model_usage`
 - `idempotency_records`（D052）
+- `session_diagnoses`（D053）
 - `processing_jobs`
 
 第二版增加录音和 ASR 后补：

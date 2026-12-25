@@ -45,6 +45,13 @@ function usageStatusLabel(status: ModelUsageRecord["status"]): string {
   return status;
 }
 
+const TASK_TYPE_LABELS: Record<string, string> = {
+  extraction: "问题提取",
+  asr_transcription: "语音转写",
+  comparison: "答案对比",
+  diagnosis: "复盘诊断",
+};
+
 export function SessionUsage({ sessionId }: { sessionId: string }) {
   const [usage, setUsage] = useState<SessionUsageResponse | null>(null);
   const [error, setError] = useState("");
@@ -320,7 +327,9 @@ export function SessionUsage({ sessionId }: { sessionId: string }) {
                     {formatApiDate(call.created_at)}
                   </td>
                   <td className="px-2 py-3">
-                    <p className="font-medium text-slate-800">{call.task_type}</p>
+                    <p className="font-medium text-slate-800">
+                      {TASK_TYPE_LABELS[call.task_type] ?? call.task_type}
+                    </p>
                     <p className="mt-0.5 text-xs text-slate-500">
                       {call.provider} / {call.model_name}
                     </p>

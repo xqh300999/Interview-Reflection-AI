@@ -112,6 +112,7 @@ def test_library_export_includes_deleted_sessions_and_matches_single_export(
         "transcript_turns",
         "question_groups",
         "model_usages",
+        "diagnosis",
     }
     assert active_record["session"]["raw_text"] == LIBRARY_EXPORT_RAW_TEXT
     assert active_record["session"]["deleted_at"] is None
@@ -127,7 +128,13 @@ def test_library_export_includes_deleted_sessions_and_matches_single_export(
     ).json()
     assert active_record == {
         key: single_export[key]
-        for key in ("session", "transcript_turns", "question_groups", "model_usages")
+        for key in (
+            "session",
+            "transcript_turns",
+            "question_groups",
+            "model_usages",
+            "diagnosis",
+        )
     }
 
     deleted_record = next(

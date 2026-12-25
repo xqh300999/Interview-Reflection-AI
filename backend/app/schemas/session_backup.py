@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.diagnosis import DiagnosisQuestionFinding
+
 
 class _BackupModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -126,6 +128,23 @@ class BackupModelUsage(_BackupModel):
     created_at: datetime
 
 
+class BackupSessionDiagnosis(_BackupModel):
+    id: UUID
+    summary: str
+    strengths: list[str]
+    priority_gaps: list[str]
+    next_actions: list[str]
+    question_findings: list[DiagnosisQuestionFinding]
+    provider: str
+    model_name: str
+    input_tokens: int
+    output_tokens: int
+    estimated_cost: Decimal
+    latency_ms: int
+    analyzed_at: datetime
+    review_tasks_created: int
+
+
 class BackupSession(_BackupModel):
     id: UUID
     title: str
@@ -148,6 +167,7 @@ class SessionBackupRecord(_BackupModel):
     transcript_turns: list[BackupTranscriptTurn] = Field(default_factory=list)
     question_groups: list[BackupQuestionGroup] = Field(default_factory=list)
     model_usages: list[BackupModelUsage] = Field(default_factory=list)
+    diagnosis: BackupSessionDiagnosis | None = None
 
     @model_validator(mode="after")
     def _validate_references(self) -> "SessionBackupRecord":
@@ -189,6 +209,12 @@ class SessionBackupRecord(_BackupModel):
 
         if any(usage.session_id != session_id for usage in self.model_usages):
             raise ValueError("模型调用记录不属于待导入的场次。")
+        if self.diagnosis is not None:
+            finding_ids = [
+                finding.question_id for finding in self.diagnosis.question_findings
+            ]
+            if any(question_id not in questions_by_id for question_id in finding_ids):
+                raise ValueError("诊断结果引用了不属于这场复盘的问题。")
         return self
 
     @staticmethod

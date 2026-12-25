@@ -12,6 +12,7 @@ from app.models.session import (
     RetryAnswer,
     ReviewEvent,
     ReviewTask,
+    SessionDiagnosis,
     TranscriptTurn,
 )
 from app.schemas.session_backup import (
@@ -158,6 +159,31 @@ def _build_session_copy(backup: SessionBackupRecord) -> DefenseSession:
                 error_message=source_usage.error_message,
                 created_at=source_usage.created_at,
             )
+        )
+
+    if backup.diagnosis is not None:
+        source_diagnosis = backup.diagnosis
+        session.diagnosis = SessionDiagnosis(
+            id=uuid4(),
+            summary=source_diagnosis.summary,
+            strengths=list(source_diagnosis.strengths),
+            priority_gaps=list(source_diagnosis.priority_gaps),
+            next_actions=list(source_diagnosis.next_actions),
+            question_findings=[
+                {
+                    **finding.model_dump(mode="json"),
+                    "question_id": str(question_map[finding.question_id].id),
+                }
+                for finding in source_diagnosis.question_findings
+            ],
+            provider=source_diagnosis.provider,
+            model_name=source_diagnosis.model_name,
+            input_tokens=source_diagnosis.input_tokens,
+            output_tokens=source_diagnosis.output_tokens,
+            estimated_cost=source_diagnosis.estimated_cost,
+            latency_ms=source_diagnosis.latency_ms,
+            analyzed_at=source_diagnosis.analyzed_at,
+            review_tasks_created=source_diagnosis.review_tasks_created,
         )
 
     return session

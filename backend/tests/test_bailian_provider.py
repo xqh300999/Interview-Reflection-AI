@@ -9,8 +9,10 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.providers.bailian import BailianQuestionExtractor
-from app.providers.base import QuestionExtractionError
+from app.providers.base import QuestionExtractionError, SessionDiagnosisError
 from app.providers.schemas import (
+    DiagnosisInput,
+    DiagnosisQuestionInput,
     ExtractionResult,
     QuestionDraft,
     QuestionGroupDraft,
@@ -80,6 +82,23 @@ EXTRACTED_GROUPS = {
             ],
         }
     ]
+}
+
+DIAGNOSIS_PAYLOAD = {
+    "summary": "这一轮回答已经给出结论，但证据还不够具体。",
+    "strengths": ["先说了结论。"],
+    "priority_gaps": ["缺少可核对的性能证据。"],
+    "next_actions": ["补充一次压测结果和样本量。"],
+    "questions": [
+        {
+            "question_ref": 1,
+            "gap_kind": "missing_evidence",
+            "gap": "只说做了压测，没有给指标。",
+            "next_step": "说明并发数、延迟和失败率。",
+            "intent_codes": ["evidence"],
+            "severity": 5,
+        }
+    ],
 }
 
 
@@ -180,6 +199,80 @@ def test_bailian_provider_rejects_http_failure() -> None:
 
     with pytest.raises(QuestionExtractionError, match="暂时不可用"):
         _run_with_handler(handler)
+
+
+def _diagnosis_input() -> DiagnosisInput:
+    return DiagnosisInput(
+        title="项目选型与延迟验证",
+        turns=TURNS[:2],
+        questions=[
+            DiagnosisQuestionInput(
+                question_ref=1,
+                group_title="架构选型",
+                question_text="为什么没有采用微服务？",
+                answer_text="团队规模小，先控制部署和排障成本。",
+                intent_codes=["decision_basis"],
+                severity=4,
+            )
+        ],
+    )
+
+
+def test_bailian_diagnosis_sends_request_and_records_usage() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Bearer test-key"
+        assert request.url.path == "/v1/chat/completions"
+        body = json.loads(request.content)
+        assert body["model"] == "deepseek-v4.1-flash-1214"
+        assert body["temperature"] == 0
+        assert body["max_tokens"] == 8192
+        assert body["response_format"] == {"type": "json_object"}
+        assert body["thinking"] == {"type": "disabled"}
+        assert body["stream"] is False
+        system_message = body["messages"][0]["content"]
+        assert "missing_evidence" in system_message
+        assert "decision_basis" in system_message
+        user_input = json.loads(body["messages"][1]["content"].splitlines()[-1])
+        assert user_input["questions"][0]["question_ref"] == 1
+        return _completion(
+            content=json.dumps(DIAGNOSIS_PAYLOAD, ensure_ascii=False),
+            usage={"prompt_tokens": 123, "completion_tokens": 45},
+        )
+
+    result = asyncio.run(
+        BailianQuestionExtractor(
+            _settings(),
+            transport=httpx.MockTransport(handler),
+        ).diagnose(_diagnosis_input())
+    )
+
+    assert result.provider == "bailian"
+    assert result.model_name == "deepseek-v4.1-flash-1214"
+    assert result.input_tokens == 123
+    assert result.output_tokens == 45
+    assert result.estimated_cost == Decimal("0.000606")
+    assert result.summary == DIAGNOSIS_PAYLOAD["summary"]
+    assert result.questions[0].gap_kind == "missing_evidence"
+    assert result.questions[0].severity == 5
+
+
+def test_bailian_diagnosis_rejects_unmapped_question_output() -> None:
+    invalid = json.loads(json.dumps(DIAGNOSIS_PAYLOAD, ensure_ascii=False))
+    invalid["questions"][0]["question_ref"] = 2
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return _completion(
+            content=json.dumps(invalid, ensure_ascii=False),
+            usage={"prompt_tokens": 10, "completion_tokens": 10},
+        )
+
+    with pytest.raises(SessionDiagnosisError, match="未知或重复"):
+        asyncio.run(
+            BailianQuestionExtractor(
+                _settings(),
+                transport=httpx.MockTransport(handler),
+            ).diagnose(_diagnosis_input())
+        )
 
 
 class _StubExtractor:

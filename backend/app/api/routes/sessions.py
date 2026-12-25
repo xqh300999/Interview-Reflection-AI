@@ -21,10 +21,11 @@ from app.models.session import (
     RetryAnswer,
     ReviewEvent,
     ReviewTask,
+    SessionDiagnosis,
     TranscriptTurn,
 )
-from app.providers.base import QuestionExtractionError
-from app.providers.factory import build_question_extractor
+from app.providers.base import QuestionExtractionError, SessionDiagnosisError
+from app.providers.factory import build_question_extractor, build_session_diagnoser
 from app.schemas.session import (
     SessionBudgetUpdateRequest,
     SessionImportRequest,
@@ -53,23 +54,36 @@ from app.services.model_budget import (
     get_total_estimated_cost,
     model_budget_block_reason,
 )
-from app.services.model_usage import build_extraction_usage, build_failed_usage
+from app.services.model_usage import (
+    build_diagnosis_usage,
+    build_extraction_usage,
+    build_failed_usage,
+)
 from app.services.session_backup_import import import_session_backup as restore_session_backup
+from app.services.session_diagnosis import (
+    apply_session_diagnosis,
+    build_diagnosis_input,
+)
 from app.services.session_export import render_session_json, render_session_markdown
 from app.services.transcript_parser import count_question_turns, parse_transcript
 
 router = APIRouter(prefix="/sessions")
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
 SESSION_IMPORT_OPERATION = "session_import"
+SESSION_DIAGNOSIS_OPERATION = "session_diagnosis"
 
 
 def _session_load_options(include_deleted: bool = False) -> tuple:
+    turn_loader = selectinload(DefenseSession.turns)
+    diagnosis_loader = selectinload(DefenseSession.diagnosis)
     group_loader = selectinload(
         DefenseSession.question_groups
     ).selectinload(QuestionGroup.questions).selectinload(Question.answer)
     if include_deleted:
-        return (group_loader,)
+        return (turn_loader, diagnosis_loader, group_loader)
     return (
+        turn_loader,
+        diagnosis_loader,
         with_loader_criteria(
             QuestionGroup,
             QuestionGroup.deleted_at.is_(None),
@@ -86,6 +100,7 @@ def _session_load_options(include_deleted: bool = False) -> tuple:
 
 def _session_full_export_load_options() -> tuple:
     return (
+        selectinload(DefenseSession.diagnosis),
         selectinload(DefenseSession.turns),
         selectinload(DefenseSession.model_usages),
         selectinload(DefenseSession.question_groups)
@@ -301,12 +316,109 @@ async def import_session_backup(
     return await _reload_session(db, session.id)
 
 
+@router.post("/{session_id}/diagnose", response_model=SessionResponse)
+async def diagnose_session(
+    session_id: UUID,
+    db: DbSession,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> DefenseSession:
+    result = await db.execute(
+        select(DefenseSession)
+        .where(
+            DefenseSession.id == session_id,
+            DefenseSession.deleted_at.is_(None),
+        )
+        .options(*_session_load_options())
+    )
+    session = result.scalar_one_or_none()
+    if session is None:
+        raise HTTPException(status_code=404, detail="复盘场次不存在。")
+    if not any(group.questions for group in session.question_groups):
+        raise HTTPException(status_code=422, detail="这场复盘没有可诊断的问题。")
+
+    settings = get_settings()
+    diagnosis_input = build_diagnosis_input(session)
+    # Diagnosis mutates intent/severity, so replay identity must use only the
+    # addressed session; the request has no body and the frontend changes its
+    # key when the editable session content changes.
+    request_hash = request_fingerprint({"session_id": str(session.id)})
+    try:
+        existing, replayed = await inspect_idempotency(
+            db,
+            operation=SESSION_DIAGNOSIS_OPERATION,
+            raw_key=idempotency_key,
+            request_hash=request_hash,
+        )
+    except IdempotencyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    if replayed:
+        if existing is None or existing.result_session_id != session.id:
+            raise HTTPException(
+                status_code=409,
+                detail="该 Idempotency-Key 已成功处理，但找不到对应的复盘诊断。",
+            )
+        return session
+
+    try:
+        await ensure_model_call_allowed(db, settings, session_id=session.id)
+    except ModelBudgetExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+    try:
+        diagnoser = build_session_diagnoser(settings)
+    except QuestionExtractionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    record = None
+    if idempotency_key is not None:
+        try:
+            record = await claim_idempotency(
+                db,
+                operation=SESSION_DIAGNOSIS_OPERATION,
+                raw_key=idempotency_key,
+                request_hash=request_hash,
+                existing=existing,
+            )
+        except IdempotencyError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    started_at = perf_counter()
+    try:
+        diagnosis_result = await diagnoser.diagnose(diagnosis_input)
+    except SessionDiagnosisError as exc:
+        db.add(
+            build_failed_usage(
+                session_id=session.id,
+                task_type="diagnosis",
+                provider=getattr(diagnoser, "provider_name", settings.llm_provider),
+                model_name=getattr(diagnoser, "model_name", settings.llm_model),
+                latency_ms=round((perf_counter() - started_at) * 1000),
+                error_message=str(exc),
+            )
+        )
+        mark_idempotency_failed(record, str(exc))
+        await db.commit()
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    await apply_session_diagnosis(db, session, diagnosis_input, diagnosis_result)
+    usage = build_diagnosis_usage(diagnosis_result)
+    usage.session_id = session.id
+    db.add(usage)
+    mark_idempotency_succeeded(record, result_session_id=session.id)
+    await db.commit()
+    return await _reload_session(db, session.id)
+
+
 @router.get("", response_model=list[SessionListItem])
 async def list_sessions(
     db: DbSession,
     include_deleted: bool = False,
 ) -> list[DefenseSession]:
-    statement = select(DefenseSession).order_by(DefenseSession.created_at.desc())
+    statement = (
+        select(DefenseSession)
+        .options(selectinload(DefenseSession.diagnosis))
+        .order_by(DefenseSession.created_at.desc())
+    )
     if not include_deleted:
         statement = statement.where(DefenseSession.deleted_at.is_(None))
     result = await db.execute(statement)
@@ -561,6 +673,9 @@ async def purge_session(
         update(ModelUsage)
         .where(ModelUsage.session_id == session_id)
         .values(session_id=None, error_message=None)
+    )
+    await db.execute(
+        delete(SessionDiagnosis).where(SessionDiagnosis.session_id == session_id)
     )
     await db.execute(delete(DefenseSession).where(DefenseSession.id == session_id))
     await db.commit()

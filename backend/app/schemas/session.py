@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.providers.schemas import INTENT_CODE_ORDER, INTENT_CODES
+from app.schemas.diagnosis import SessionDiagnosisResponse
 
 QuestionType = Literal["main", "follow_up", "clarification"]
 
@@ -145,6 +146,7 @@ class SessionResponse(BaseModel):
     created_at: datetime
     deleted_at: datetime | None
     question_groups: list[QuestionGroupResponse]
+    diagnosis: SessionDiagnosisResponse | None = None
 
 
 class SessionListItem(BaseModel):
@@ -156,6 +158,7 @@ class SessionListItem(BaseModel):
     status: str
     created_at: datetime
     deleted_at: datetime | None
+    diagnosis: SessionDiagnosisResponse | None = None
 
 
 class ModelUsageResponse(BaseModel):

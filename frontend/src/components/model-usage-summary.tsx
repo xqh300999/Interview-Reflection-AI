@@ -18,6 +18,7 @@ const TASK_TYPE_LABELS: Record<string, string> = {
   extraction: "问题提取",
   asr_transcription: "语音转写",
   comparison: "答案对比",
+  diagnosis: "复盘诊断",
 };
 
 function taskTypeLabel(taskType: string): string {

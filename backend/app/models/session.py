@@ -62,6 +62,48 @@ class DefenseSession(Base):
         cascade="all, delete-orphan",
         order_by="ModelUsage.created_at",
     )
+    diagnosis: Mapped["SessionDiagnosis | None"] = relationship(
+        back_populates="session",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
+
+    @property
+    def is_diagnosed(self) -> bool:
+        return self.diagnosis is not None
+
+
+class SessionDiagnosis(Base):
+    __tablename__ = "session_diagnoses"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    session_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("defense_sessions.id", ondelete="CASCADE"),
+        unique=True,
+        index=True,
+    )
+    summary: Mapped[str] = mapped_column(Text)
+    strengths: Mapped[list[str]] = mapped_column(JSON, default=list)
+    priority_gaps: Mapped[list[str]] = mapped_column(JSON, default=list)
+    next_actions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    question_findings: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    provider: Mapped[str] = mapped_column(String(50))
+    model_name: Mapped[str] = mapped_column(String(100))
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    estimated_cost: Mapped[Decimal] = mapped_column(
+        Numeric(12, 6), default=Decimal("0.000000"), server_default="0"
+    )
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    review_tasks_created: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0"
+    )
+    analyzed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+
+    session: Mapped[DefenseSession] = relationship(back_populates="diagnosis")
 
 
 class TranscriptTurn(Base):

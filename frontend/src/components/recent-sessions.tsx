@@ -88,7 +88,18 @@ export function RecentSessions() {
           className="group flex min-w-0 items-center justify-between gap-4 px-5 py-4 transition hover:bg-slate-50"
         >
           <div className="min-w-0">
-            <p className="break-words font-medium text-slate-900">{session.title}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="break-words font-medium text-slate-900">{session.title}</p>
+              <span
+                className={
+                  session.diagnosis
+                    ? "inline-flex rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-700"
+                    : "inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500"
+                }
+              >
+                {session.diagnosis ? "已 AI 诊断" : "未 AI 诊断"}
+              </span>
+            </div>
             <p className="mt-1 text-xs text-slate-500">
               {new Date(session.created_at).toLocaleString("zh-CN")} · {session.status}
             </p>

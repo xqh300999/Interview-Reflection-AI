@@ -1,7 +1,9 @@
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.schemas.transcript import TranscriptTurnPreview
 
 QUESTION_ROLES = frozenset({"reviewer", "professor", "expert"})
 INTENT_CODE_ORDER = (
@@ -14,6 +16,17 @@ INTENT_CODE_ORDER = (
     "general",
 )
 INTENT_CODES = frozenset(INTENT_CODE_ORDER)
+GAP_KIND_ORDER = (
+    "missing_conclusion",
+    "missing_evidence",
+    "missing_tradeoff",
+    "missing_boundary",
+    "missing_ownership",
+    "missing_operations",
+    "missing_theory",
+    "other",
+)
+GAP_KINDS = frozenset(GAP_KIND_ORDER)
 
 
 class QuestionDraft(BaseModel):
@@ -82,6 +95,93 @@ class ExtractionResult(BaseModel):
     provider: str = Field(min_length=1, max_length=50)
     model_name: str = Field(min_length=1, max_length=100)
     groups: list[QuestionGroupDraft]
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    estimated_cost: Decimal = Field(default=Decimal("0.000000"), ge=0)
+    latency_ms: int = Field(default=0, ge=0)
+
+
+class DiagnosisQuestionInput(BaseModel):
+    question_ref: int = Field(ge=1)
+    group_title: str = Field(min_length=1, max_length=300)
+    question_text: str = Field(min_length=1, max_length=50_000)
+    answer_text: str | None = Field(default=None, max_length=50_000)
+    depth: int = Field(default=0, ge=0, le=50)
+    intent_codes: list[str] = Field(default_factory=list)
+    severity: int = Field(default=3, ge=1, le=5)
+
+
+class DiagnosisInput(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    turns: list[TranscriptTurnPreview]
+    questions: list[DiagnosisQuestionInput] = Field(min_length=1)
+
+
+class DiagnosisQuestionDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question_ref: int = Field(ge=1)
+    gap_kind: Literal[
+        "missing_conclusion",
+        "missing_evidence",
+        "missing_tradeoff",
+        "missing_boundary",
+        "missing_ownership",
+        "missing_operations",
+        "missing_theory",
+        "other",
+    ]
+    gap: str = Field(min_length=1, max_length=500)
+    next_step: str = Field(min_length=1, max_length=500)
+    intent_codes: list[str] = Field(min_length=1)
+    severity: int = Field(ge=1, le=5)
+
+    @field_validator("gap", "next_step")
+    @classmethod
+    def _trim_required_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("diagnosis text must not be blank")
+        return cleaned
+
+    @field_validator("intent_codes")
+    @classmethod
+    def _validate_intent_codes(cls, value: list[str]) -> list[str]:
+        cleaned = list(dict.fromkeys(value))
+        if not cleaned or any(code not in INTENT_CODES for code in cleaned):
+            raise ValueError("intent_codes contains an unsupported code")
+        return cleaned
+
+
+class DiagnosisPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    summary: str = Field(min_length=1, max_length=2000)
+    strengths: list[str] = Field(min_length=1, max_length=5)
+    priority_gaps: list[str] = Field(min_length=1, max_length=5)
+    next_actions: list[str] = Field(min_length=1, max_length=5)
+    questions: list[DiagnosisQuestionDraft] = Field(min_length=1)
+
+    @field_validator("summary")
+    @classmethod
+    def _trim_summary(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("summary must not be blank")
+        return cleaned
+
+    @field_validator("strengths", "priority_gaps", "next_actions")
+    @classmethod
+    def _trim_list_items(cls, value: list[str]) -> list[str]:
+        cleaned = [item.strip() for item in value]
+        if any(not item for item in cleaned):
+            raise ValueError("diagnosis list items must not be blank")
+        return cleaned
+
+
+class SessionDiagnosisResult(DiagnosisPayload):
+    provider: str = Field(min_length=1, max_length=50)
+    model_name: str = Field(min_length=1, max_length=100)
     input_tokens: int = Field(ge=0)
     output_tokens: int = Field(ge=0)
     estimated_cost: Decimal = Field(default=Decimal("0.000000"), ge=0)
