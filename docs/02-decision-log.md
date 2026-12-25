@@ -698,3 +698,12 @@
 - 30 分钟负载：4 个读 worker 循环 6 个只读 HTTP 端点，约每 55 秒执行 1 次导入并回读其导出。实际 1800.3 秒，27,043 次读请求全部 200、66 次写请求全部成功（33 次导入 201、33 次导出回读 200），无错误，平均 15.02 次读/秒。结束时 sessions 21→54、review_tasks 21→54、`ModelUsage` 21→54（全成功），`estimated_cost=0.000000`（不推断供应商账单）；读 P95 23.1–36.8ms、最大 219.4ms；导入 P95 43.1ms，导出回读 P95 30.2ms。报告：`backend/runtime/d050-load-report.json`。
 - 收尾与边界：`docker compose -p d050verify down -v --remove-orphans` 已删除三容器、项目卷和网络。`backend/runtime/dev.db` 的 SHA-256 前后均为 `D7846983CF1DFA92D1FC034C05BC06A50156DB624100E0216197D010A7176BE8`（557,056 字节，mtime 2026-12-23 21:59:09 +08:00），未改。结论只覆盖单机 WSL2、PostgreSQL 16.16、合成数据、4 个读 worker 和 30 分钟窗口，不能外推到多实例、生产容量、其他 PostgreSQL 版本或更长周期；D046 的课程 MVP 9/9 结论不变。本轮未改生产代码、测试、迁移或依赖，未读取私有样本、未调用真实 LLM/ASR、未 push。
 - 最终复跑：文档同步后不改产品代码，后端全量 **128 passed, 3 warnings in 27.27s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。D050 隔离验证报告位于 `backend/runtime/`、按忽略规则不提交。
+
+## D051：发布加固的 24 步 E2E、响应式/无障碍修复与隔离 Docker 主链路
+
+- 日期：2026-12-25（按用户要求 13:40 左右收尾）
+- 状态：部分完成，保留未决项后收尾
+- 结论：`e2e/run.mjs` 从 D049 的 15 步扩到 24 步；覆盖 fake microphone 录音、本地 ASR stub、音频上传、首页调用/估算费用总览、单场预算阈值设置/清除、单场调用摘要、1600×900 与 390×844 的页面布局和按钮可访问名称，以及键盘 Tab/Enter 新建复盘、空状态和错误状态。**24/24 通过**（run `20261225051202-32196`）。后端 `pytest -q` **128 passed, 3 warnings in 37.81s**，`ruff`、前端 ESLint、`next build` 通过。
+- 体验与回归：390×844 首页横向溢出定位为网格卡片 min-content；`frontend/src/app/page.tsx` 的 grid 子项和 `frontend/src/components/recent-sessions.tsx` 的文本移除 min-width 挤压（`min-w-0`/`break-words`），`next.config.ts` 关闭 dev indicator。E2E 仅使用隔离 SQLite、Mock 与合成数据，保留 `node e2e\run.mjs` 快速路径；未调用真实付费 ASR，未改 dev.db。
+- Docker/PostgreSQL（`d051verify`，PostgreSQL 16.16）：从干净上下文构建 `d051verify-api/web` 并在隔离 Compose 环境用 API/HTTP 实跑主链路：备份导入→问题编辑→音频转写→反思保存与回读→重答/三维对比→复习→预算设置/清除→usage→首页总览→导出 v2→再次导入独立新场次→软删/恢复。ASR 用本地 stub（非真实付费）；usage 为 1 次 ASR、12/7 tokens、0 费用。报告 `backend/runtime/d051-docker-fullchain-report.json`。
+- 边界与未决：Docker 主链路是 API/HTTP 验证，未在容器里运行浏览器 E2E；24 步浏览器 E2E 仍用 SQLite。发布加固目标中的“模型调用失败重试与幂等的最小安全方案”**未实现**——涉及 D031 前置硬上限、失败记账与重试幂等的产品取舍，按用户要求记录为未决，不扩大范围。最终验证后停止隔离容器和 WSL 保活，未 push。

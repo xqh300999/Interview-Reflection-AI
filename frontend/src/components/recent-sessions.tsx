@@ -85,10 +85,10 @@ export function RecentSessions() {
         <Link
           key={session.id}
           href={`/sessions/${session.id}`}
-          className="group flex items-center justify-between gap-4 px-5 py-4 transition hover:bg-slate-50"
+          className="group flex min-w-0 items-center justify-between gap-4 px-5 py-4 transition hover:bg-slate-50"
         >
-          <div>
-            <p className="font-medium text-slate-900">{session.title}</p>
+          <div className="min-w-0">
+            <p className="break-words font-medium text-slate-900">{session.title}</p>
             <p className="mt-1 text-xs text-slate-500">
               {new Date(session.created_at).toLocaleString("zh-CN")} · {session.status}
             </p>

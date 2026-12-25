@@ -63,8 +63,8 @@ export default function Home() {
           <ModelUsageSummary />
         </section>
 
-        <section className="grid gap-6 lg:grid-cols-[1.4fr_0.8fr]">
-          <div className="rounded-lg border border-slate-200 bg-white">
+        <section className="grid min-w-0 gap-6 lg:grid-cols-[1.4fr_0.8fr]">
+          <div className="min-w-0 rounded-lg border border-slate-200 bg-white">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <div>
                 <h3 className="font-semibold text-slate-950">最近复盘</h3>
@@ -75,7 +75,7 @@ export default function Home() {
             <RecentSessions />
           </div>
 
-          <div className="flex flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
             <div className="rounded-lg border border-slate-200 bg-white p-5">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold text-slate-950">系统状态</h3>

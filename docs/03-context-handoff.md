@@ -1,6 +1,6 @@
 # 上下文与聊天交接
 
-- 更新时间：2026-12-25（D050 PostgreSQL 并发、重启持久化、迁移失败重试与 30 分钟负载；D049 E2E 扩展到 15 步；D048 可重复核心链路浏览器 E2E；D047 智能评审历史记录读取、转换与隔离库导入验证；D046 课程两周 MVP 九条验收仍有效；未 push）
+- 更新时间：2026-12-25（D051 发布加固收尾：24 步 E2E、响应式/可访问性/键盘与隔离 Docker/PostgreSQL 主链路；D050 PostgreSQL 并发、重启持久化、迁移失败重试与 30 分钟负载；D049 E2E 扩展到 15 步；D048 可重复核心链路浏览器 E2E；D047 智能评审历史记录读取、转换与隔离库导入验证；D046 课程两周 MVP 九条验收仍有效；未 push）
 - 当前工作区：`E:\软件工程-ai面试`
 - 当前分支：`feat/project-scaffold`
 - 当前阶段：Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固及容器链路实测（D035，2026-12-24）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045），完成 D035 Docker Compose 容器链路实测，并于 2026-12-24 按第 7 节九条通过课程两周 MVP 验收（D046），并于 2026-12-25 完成任课教师授权范围内的智能评审历史记录读取、转换与隔离库导入验证（D047），提供可重复运行的核心链路浏览器 E2E（D048），将该套件扩展到问题组恢复、真实导出下载与单场/全库导入的 15 步 E2E（D049），并在隔离 PostgreSQL 16.16 Compose 环境完成并发导入/复习、重启持久化、迁移失败重试和 30 分钟负载验证（D050）
@@ -583,3 +583,11 @@ node e2e\run.mjs
 - 收尾与边界：`docker compose -p d050verify down -v --remove-orphans` 已删除容器、项目卷和网络；`backend/runtime/dev.db` SHA-256 仍为 `D7846983CF1DFA92D1FC034C05BC06A50156DB624100E0216197D010A7176BE8`（557,056 字节）。结论仅覆盖单机 WSL2、PostgreSQL 16.16、合成数据、4 worker 和 30 分钟窗口；不改变 D046 的课程 MVP 9/9 结论，不外推到多实例/生产容量/其他版本/更长周期。
 - 最终复跑：文档同步后不改代码，后端 **128 passed, 3 warnings in 27.27s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 个页面）。D050 的证据报告与文档一起保留，报告文件本身在 `backend/runtime/`、按忽略规则不提交。
 - 文档与入口：本切片只做验证和文档回填，没有修改生产代码、测试、迁移或依赖。报告位于已忽略的 `backend/runtime/d050-*.json`；命令与隔离项目见本轮操作记录，最终 Git 状态与提交用 `git log -1 --oneline`、`git status` 核实。
+
+## 41. 2026-12-25 发布加固 24 步 E2E 与隔离 Docker 主链路（D051）
+
+- 范围：在 D048/D049 的 15 步 E2E 上扩到 24 步，覆盖 fake microphone 录音→停止→本地 ASR stub→编辑保存→刷新，音频文件上传/转写/编辑，首页调用与估算费用总览，单场预算阈值设置/清除，单场调用摘要，1600×900 和 390×844 布局、按钮可访问名称，键盘 Tab/Enter 新建复盘、空状态和错误状态；没有接入真实 ASR/LLM。
+- 体验修复：390×844 首页横向溢出定位为网格卡片 min-content；`frontend/src/app/page.tsx` 网格子项与 `frontend/src/components/recent-sessions.tsx` 文本加 `min-w-0`/`break-words`，`next.config.ts` 关闭 dev indicator。E2E 的键入、文件 change 和键盘事件按 React 实际行为处理。
+- 验证：`node e2e\run.mjs` **24/24 通过**（run `20261225051202-32196`；成功产物含 1600/390 截图和键盘创建截图）。后端全量 **128 passed, 3 warnings in 37.81s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出，`next build` 成功（Next.js 16.4.6，7 页面）。
+- Docker/PostgreSQL：隔离项目 `d051verify`（PostgreSQL 16.16，API/Web 镜像从干净上下文构建），本地 ASR stub 下通过 API/HTTP 完成备份导入→编辑→语音转写→反思保存并回读→重答/三维对比→复习→预算设置/清除→usage→总览→导出 v2→再导入新场次→软删/恢复；usage 为 1 次 ASR、12/7 token、0 费用。报告 `backend/runtime/d051-docker-fullchain-report.json`。未改 `backend/runtime/dev.db`、未读私有样本、未调用真实付费 ASR、未 push。
+- 未决与边界：Docker 主链路仅为 API/HTTP 验证，24 步浏览器 E2E 仍跑隔离 SQLite + Mock/ASR stub；没有在 Docker 内跑浏览器全链路。模型调用失败重试与幂等的最小安全方案未实现（按用户要求记录为未决，不能绕过 D031 前置硬上限或重复记账）。收尾时已停止隔离容器、WSL 保活和本地 stub。

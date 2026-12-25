@@ -60,6 +60,8 @@
 - E2E 扩展（D049）：在 D048 的 10 步上新增 5 步，共 15 步：删除并恢复已编辑的问题组、实际下载单场 JSON/Markdown 并导入下载的 JSON 为新场次、实际下载全库 JSON 并导入下载文件为新副本。`e2e/run.mjs` 增加真实下载目录与下载文件断言，`e2e/lib/cdp.mjs` 在文件输入上补触发 React `change`；不新增产品接口、表、迁移、依赖或应用代码。`node e2e\run.mjs` **15/15 通过**，成功产物含 10 张步骤截图与 3 个下载文件；`node --check` 通过，后端全量 **128 passed, 3 warnings in 27.94s**、`ruff check app tests alembic` 通过，前端 ESLint 无输出、`next build` 成功（Next.js 16.4.6，7 页）。未改开发库、未调用真实 LLM/ASR、未读取私有样本、未 push。
 - PostgreSQL 并发、重启持久化、迁移失败重试与 30 分钟负载（D050）：在不改产品代码、测试、迁移和依赖的前提下，于隔离 WSL2 Ubuntu 26.04.1 / Docker Engine 29.1.3 / Compose 2.40.3+ds1 / PostgreSQL 16.16 项目 `d050verify` 实测。20 并发导入（136.1ms）与 20 并发复习（106.8ms）全部成功，计数均为 21；API 重启及保留卷的 `down`→`up` 后数据保持，去除 `exported_at` 的导出哈希均为 `05ae1ed90e04a2674ca71242a025ddb2ff105c7fcc35b03bac819d2700bc23d0`；入口注入临时坏迁移时重试 2 次后退出 1，回滚后版本 `2f8937f32558` 且临时表未残留，移走后入口正常；30 分钟 4-worker 负载共 27,043 次读与 66 次写请求全部成功，无错误，sessions/review_tasks/calls 21→54，读 P95 23.1–36.8ms、导入 P95 43.1ms。验证后已删除隔离容器、卷和网络；`dev.db` 哈希未变。更大规模/多实例并发、其他 PostgreSQL 版本和生产容量仍未验证。
 
+- 发布加固收尾（D051，2026-12-25）：`e2e/run.mjs` 扩展到 24 步，覆盖浏览器 fake microphone 与音频上传反思、本地 ASR stub、首页模型调用/估算费用、预算阈值、单场调用摘要、1600×900 与 390×844 布局、按钮可访问名称、键盘新建、空状态和错误状态；`node e2e\run.mjs` 24/24 通过。修复 390×844 首页卡片横向溢出（`min-w-0`/`break-words`），关闭开发指示器；后端 **128 passed, 3 warnings in 37.81s**，`ruff check app tests alembic`、前端 ESLint、`next build` 通过。隔离 `d051verify` Docker Compose + PostgreSQL 16.16 上用本地 ASR stub 完成 API 级主链路（备份导入→编辑→转写/反思→重答→复习→预算/成本→导出→再导入→软删/恢复），未改 `dev.db`、未调用真实 LLM/ASR、未 push。Docker 内未跑浏览器 E2E；模型调用失败重试与幂等的最小安全方案未实现，保留为未决发布加固项。
+
 ### Changed
 
 - 以 `E:\软件工程-ai面试` 和当前 `feat/project-scaffold` 分支为准，修正 README、AGENTS、上下文交接和 Git 工作流中的旧路径、Sprint 0 阶段描述与计划目录。
@@ -77,6 +79,7 @@
 - D048 浏览器 E2E 只用仓库内合成问答与本地 Mock，在 Git 忽略的 `backend/runtime/e2e-runs/` 创建隔离 SQLite；不读取私有样本，不调用真实 LLM/ASR，不改 `dev.db`，失败产物也可能包含页面状态，应按本地调试材料保管、不要提交。
 - D049 的下载文件与页面截图同样只落在已忽略的 `backend/runtime/e2e-runs/`，测试只用合成备份；实际下载文件不包含系统密钥或本机路径，仍不应公开。
 - D050 只在隔离 WSL2 Docker Compose 项目 `d050verify` 与隔离数据卷中运行合成验证，不连接 `backend/runtime/dev.db`，不读取私有样本，不调用真实 LLM/ASR，不 push；验证后已删除容器、项目卷与网络，报告写入已忽略的 `backend/runtime/d050-*.json`。
+- D051 的 Docker/PostgreSQL 主链路使用隔离 `d051verify` 数据卷和本地 ASR stub，未调用真实付费 ASR；24 步浏览器 E2E 仍只用隔离 SQLite/Mock 与合成数据，产物留在已忽略的 `backend/runtime/e2e-runs/`。收尾后已停止隔离容器、WSL 保活与本地 stub。
 
 ## 版本规划
 

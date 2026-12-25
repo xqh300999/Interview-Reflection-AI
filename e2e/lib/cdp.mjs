@@ -312,7 +312,11 @@ export class BrowserPage {
   }
 }
 
-export async function launchBrowser({ userDataDir, startUrl = "about:blank" }) {
+export async function launchBrowser({
+  userDataDir,
+  startUrl = "about:blank",
+  extraArgs = [],
+}) {
   const executable = findBrowserExecutable();
   const port = await getFreePort();
   await mkdir(userDataDir, { recursive: true });
@@ -328,6 +332,7 @@ export async function launchBrowser({ userDataDir, startUrl = "about:blank" }) {
       "--disable-gpu",
       "--disable-extensions",
       "--window-size=1440,1200",
+      ...extraArgs,
       startUrl,
     ],
     { stdio: "ignore", windowsHide: true },

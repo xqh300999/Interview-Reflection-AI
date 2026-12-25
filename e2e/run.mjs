@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, stat } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -46,6 +47,9 @@ const EDITED_QUESTION_TEXT = `D048 修订问题：为什么没有采用微服务
 const EDITED_ANSWER_TEXT = "D048 修订回答：团队小，先保证本地事务一致性。";
 const RETRY_ANSWER_TEXT = "D048 重答：我们选择的模块化单体边界清楚，团队可以先把事务与接口约定做稳。";
 const RETRY_SUMMARY_TEXT = "D048 重答补充：先说明约束，再给结论。";
+const ASR_STUB_PREFIX = "E2E 本地 ASR stub 转写：我负责接口与数据库迁移";
+const RECORDED_REFLECTION_TEXT = "E2E 录音转写编辑：先说明事务边界，再说明个人贡献。";
+const UPLOADED_REFLECTION_TEXT = "E2E 上传转写编辑：先说约束，再说取舍，最后说结果。";
 
 const pythonExecutable =
   process.env.E2E_PYTHON ??
@@ -63,6 +67,8 @@ let page;
 let API_BASE;
 let WEB_BASE;
 let stepNumber = 0;
+let asrStubServer;
+let asrStubRequests = 0;
 
 async function step(name, action) {
   stepNumber += 1;
@@ -183,8 +189,69 @@ async function setArticleSelect(articleText, value) {
   })()`);
 }
 
+async function markReflectionControls(articleSelector) {
+  return page.evaluate(`(() => {
+    const article = document.querySelector(${JSON.stringify(articleSelector)});
+    if (!article) throw new Error("reflection article not found");
+    const section = article.querySelector('section[aria-label="语音反思"]');
+    if (!section) throw new Error("reflection section not found");
+    const textarea = section.querySelector("textarea");
+    const fileInput = section.querySelector('input[type="file"]');
+    const rating = section.querySelector("select");
+    if (!textarea || !fileInput || !rating) {
+      throw new Error("reflection controls not found");
+    }
+    textarea.setAttribute("data-e2e-reflection-transcript", "1");
+    fileInput.setAttribute("data-e2e-reflection-audio", "1");
+    rating.setAttribute("data-e2e-reflection-rating", "1");
+    return true;
+  })()`);
+}
+
+async function reflectionTranscriptValue(articleSelector) {
+  return page.evaluate(`(() => {
+    const article = document.querySelector(${JSON.stringify(articleSelector)});
+    const textarea = article?.querySelector('section[aria-label="语音反思"] textarea');
+    return textarea?.value ?? "";
+  })()`);
+}
+
+async function startAsrStub() {
+  asrStubServer = createServer(async (request, response) => {
+    if (request.method !== "POST" || request.url !== "/v1/chat/completions") {
+      response.writeHead(404, { "Content-Type": "text/plain" });
+      response.end("not found");
+      return;
+    }
+    for await (const _chunk of request) {
+      // Consume the request body so the client can reuse its connection.
+    }
+    asrStubRequests += 1;
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content: `${ASR_STUB_PREFIX} 第 ${asrStubRequests} 次`,
+            },
+          },
+        ],
+        usage: { prompt_tokens: 17, completion_tokens: 11 },
+      }),
+    );
+  });
+  await new Promise((resolve, reject) => {
+    asrStubServer.once("error", reject);
+    asrStubServer.listen(0, "127.0.0.1", resolve);
+  });
+  const address = asrStubServer.address();
+  return `http://127.0.0.1:${address.port}/v1`;
+}
+
 async function startServices() {
   await mkdir(ARTIFACT_DIR, { recursive: true });
+  const asrBaseUrl = await startAsrStub();
   const apiPort = await getFreePort();
   let webPort = await getFreePort();
   while (webPort === apiPort) {
@@ -198,6 +265,8 @@ async function startServices() {
     ...process.env,
     DATABASE_URL: databaseUrl,
     LLM_PROVIDER: "mock",
+    LLM_BASE_URL: asrBaseUrl,
+    DASHSCOPE_API_KEY: "e2e-local-stub-key",
     CORS_ORIGINS: JSON.stringify([WEB_BASE, `http://localhost:${webPort}`]),
     PYTHONUNBUFFERED: "1",
   };
@@ -264,11 +333,131 @@ async function startServices() {
   console.log(`    Web ready at ${WEB_BASE}`);
 }
 
+async function waitForUsageSummary(summary, { requireAsr = false } = {}) {
+  const successText = `成功 ${summary.success_count} / 失败 ${summary.failed_count}`;
+  const tokens = `${summary.input_tokens.toLocaleString("zh-CN")} / ${summary.output_tokens.toLocaleString("zh-CN")}`;
+  const cost = Number(summary.estimated_cost).toFixed(6);
+  const remaining = Number(summary.remaining_demo_budget).toFixed(6);
+  const total = Number(summary.total_demo_budget).toFixed(6);
+  await page.waitFor(
+    `(() => {
+      const section = document.querySelector('section[aria-labelledby="model-usage-summary-heading"]');
+      if (!section) return false;
+      const text = section.innerText;
+      return text.includes(${JSON.stringify(successText)}) &&
+        text.includes(${JSON.stringify(`${summary.session_count} 个场次`)}) &&
+        text.includes(${JSON.stringify(tokens)}) &&
+        text.includes(${JSON.stringify(cost)}) &&
+        text.includes(${JSON.stringify(remaining)}) &&
+        text.includes(${JSON.stringify(total)}) &&
+        text.includes("问题提取") &&
+        (${JSON.stringify(requireAsr)} === false || text.includes("语音转写"));
+    })()`,
+    "home model usage summary to match API",
+    20_000,
+  );
+}
+
+async function setViewport(width, height) {
+  await page.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await page.evaluate(`window.dispatchEvent(new Event("resize")); true`);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+}
+
+async function assertPageLayout(label) {
+  const report = await page.evaluate(`(() => {
+    const root = document.documentElement;
+    const width = window.innerWidth;
+    const scrollWidth = Math.max(root.scrollWidth, document.body.scrollWidth);
+    const buttonsWithoutName = [...document.querySelectorAll("button")]
+      .filter((button) => {
+        const style = getComputedStyle(button);
+        if (style.display === "none" || style.visibility === "hidden") return false;
+        const labelledBy = button.getAttribute("aria-labelledby");
+        const labelledText = labelledBy
+          ? labelledBy.split(/\\s+/).map((id) => document.getElementById(id)?.innerText ?? "").join(" ")
+          : "";
+        return !((button.innerText ?? "").trim() ||
+          (button.getAttribute("aria-label") ?? "").trim() ||
+          (button.getAttribute("title") ?? "").trim() ||
+          labelledText.trim());
+      })
+      .map((button) => button.outerHTML.slice(0, 240));
+    const overflowing = [...document.querySelectorAll("body *")]
+      .map((element) => ({ element, rect: element.getBoundingClientRect() }))
+      .filter(({ element, rect }) => {
+        if (rect.width <= 0 || rect.height <= 0) return false;
+        const style = getComputedStyle(element);
+        if (style.position === "fixed" || style.visibility === "hidden") return false;
+        return rect.right > width + 1 || rect.left < -1;
+      })
+      .slice(0, 20)
+      .map(({ element, rect }) => ({
+        tag: element.tagName,
+        className: String(element.className).slice(0, 180),
+        text: (element.innerText ?? "").replace(/\\s+/g, " ").trim().slice(0, 100),
+        left: Math.round(rect.left),
+        right: Math.round(rect.right),
+        width: Math.round(rect.width),
+      }));
+    return { width, scrollWidth, buttonsWithoutName, overflowing };
+  })()`);
+  assert.ok(
+    report.scrollWidth <= report.width + 1,
+    `${label}: document scrollWidth ${report.scrollWidth} exceeds viewport ${report.width}: ${JSON.stringify(report.overflowing)}`,
+  );
+  assert.deepEqual(
+    report.buttonsWithoutName,
+    [],
+    `${label}: visible buttons without accessible names`,
+  );
+  return report;
+}
+
+async function dispatchKeyboardKey(key, code, keyCode, text) {
+  await page.send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key,
+    code,
+    text,
+    windowsVirtualKeyCode: keyCode,
+    nativeVirtualKeyCode: keyCode,
+  });
+  if (text) {
+    await page.send("Input.dispatchKeyEvent", {
+      type: "char",
+      key,
+      code,
+      text,
+      unmodifiedText: text,
+      windowsVirtualKeyCode: keyCode,
+      nativeVirtualKeyCode: keyCode,
+    });
+  }
+  await page.send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key,
+    code,
+    windowsVirtualKeyCode: keyCode,
+    nativeVirtualKeyCode: keyCode,
+  });
+}
+
 async function main() {
   await startServices();
   browser = await launchBrowser({
     userDataDir: path.join(RUN_DIR, "edge-profile"),
     startUrl: `${WEB_BASE}/`,
+    extraArgs: [
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+      "--autoplay-policy=no-user-gesture-required",
+    ],
   });
   page = browser.page;
   await mkdir(DOWNLOAD_DIR, { recursive: true });
@@ -278,6 +467,7 @@ async function main() {
   const home = await step("打开首页，确认数据备份区可用", async () => {
     await page.waitForText("最近复盘");
     await page.waitForText("数据备份");
+    await page.waitForText("从一次真实问答开始");
     const text = await page.bodyText();
     assert.match(text, /待复习问题/);
     assert.match(text, /最近模型调用失败/);
@@ -662,7 +852,238 @@ async function main() {
     await page.screenshot(path.join(ARTIFACT_DIR, "10-library-imported.png"));
   });
 
-  console.log("\nD049 E2E PASS: 15 步（核心链路 + 问题组恢复 + 导出下载 + 单场/全库备份导入）");
+  let usageSummaryBefore;
+  let sessionUsageBeforeAudio;
+  await step("核对首页模型调用总览与 API 数据", async () => {
+    await page.waitForText("模型调用总览");
+    usageSummaryBefore = await api("/model-usage/summary");
+    sessionUsageBeforeAudio = await api(`/sessions/${sessionId}/usage`);
+    assert.ok(usageSummaryBefore.call_count >= 1);
+    assert.ok(sessionUsageBeforeAudio.call_count >= 1);
+    await waitForUsageSummary(usageSummaryBefore);
+    await page.screenshot(path.join(ARTIFACT_DIR, "11-home-model-summary.png"));
+  });
+
+  const reflectionArticleSelector = `article[aria-labelledby="question-group-${ids.groupId}-heading"]`;
+  await step("用浏览器假麦克风录音、stub 转写、编辑保存并刷新验证", async () => {
+    await page.navigate(`${WEB_BASE}/sessions/${sessionId}`);
+    await page.waitForText("语音反思");
+    await page.waitForText(EDITED_QUESTION_TEXT);
+    await clickArticleButton(EDITED_QUESTION_TEXT, "开始录音");
+    await page.waitFor(
+      `(() => {
+        const article = document.querySelector(${JSON.stringify(reflectionArticleSelector)});
+        return Boolean(article?.querySelector('section[aria-label="语音反思"]')?.innerText.includes("停止并转写"));
+      })()`,
+      "active browser recorder",
+      10_000,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 1_200));
+    await clickArticleButton(EDITED_QUESTION_TEXT, "停止并转写");
+    const recordedTranscript = `${ASR_STUB_PREFIX} 第 1 次`;
+    await page.waitFor(
+      `(() => {
+        const article = document.querySelector(${JSON.stringify(reflectionArticleSelector)});
+        return article?.querySelector('section[aria-label="语音反思"] textarea')?.value === ${JSON.stringify(recordedTranscript)};
+      })()`,
+      "recording transcript from local ASR stub",
+      20_000,
+    );
+    assert.equal(asrStubRequests, 1);
+
+    await markReflectionControls(reflectionArticleSelector);
+    await page.fill('[data-e2e-reflection-transcript="1"]', RECORDED_REFLECTION_TEXT);
+    await page.fill('[data-e2e-reflection-rating="1"]', "4");
+    await page.clickText("保存反思", { rootSelector: reflectionArticleSelector });
+    await page.waitForText("反思已保存。", 20_000);
+    const savedReflection = await api(`/questions/${ids.questionId}/reflection`);
+    assert.equal(savedReflection.transcript, RECORDED_REFLECTION_TEXT);
+    assert.equal(savedReflection.self_rating, 4);
+    assert.equal(savedReflection.audio_reference, null);
+
+    await page.navigate(`${WEB_BASE}/sessions/${sessionId}`);
+    await page.waitForText(EDITED_QUESTION_TEXT);
+    await page.waitFor(
+      `[...document.querySelectorAll('section[aria-label="语音反思"] textarea')].some((field) =>
+        field.value === ${JSON.stringify(RECORDED_REFLECTION_TEXT)})`,
+      "recording reflection after refresh",
+      20_000,
+    );
+    assert.equal(
+      await reflectionTranscriptValue(reflectionArticleSelector),
+      RECORDED_REFLECTION_TEXT,
+    );
+    const usageAfterRecording = await api(`/sessions/${sessionId}/usage`);
+    assert.equal(usageAfterRecording.call_count, sessionUsageBeforeAudio.call_count + 1);
+    const recordingUsage = usageAfterRecording.calls.find(
+      (call) => call.task_type === "asr_transcription" && call.status === "success",
+    );
+    assert.ok(recordingUsage);
+    assert.equal(recordingUsage.input_tokens, 17);
+    assert.equal(recordingUsage.output_tokens, 11);
+    await page.screenshot(path.join(ARTIFACT_DIR, "12-recording-reflection-saved.png"));
+  });
+
+  await step("上传音频文件、stub 转写、编辑保存并刷新验证", async () => {
+    const uploadAudioPath = path.join(RUN_DIR, "reflection-upload.webm");
+    await writeFile(uploadAudioPath, Buffer.from("E2E synthetic audio bytes; never sent to a real ASR."));
+    await page.navigate(`${WEB_BASE}/sessions/${sessionId}`);
+    await page.waitForText(EDITED_QUESTION_TEXT);
+    await markReflectionControls(reflectionArticleSelector);
+    await page.setFiles('[data-e2e-reflection-audio="1"]', [uploadAudioPath]);
+    const uploadedTranscript = `${ASR_STUB_PREFIX} 第 2 次`;
+    await page.waitFor(
+      `(() => {
+        const article = document.querySelector(${JSON.stringify(reflectionArticleSelector)});
+        return article?.querySelector('section[aria-label="语音反思"] textarea')?.value === ${JSON.stringify(uploadedTranscript)};
+      })()`,
+      "upload transcript from local ASR stub",
+      20_000,
+    );
+    assert.equal(asrStubRequests, 2);
+    await markReflectionControls(reflectionArticleSelector);
+    await page.fill('[data-e2e-reflection-transcript="1"]', UPLOADED_REFLECTION_TEXT);
+    await page.clickText("保存修改", { rootSelector: reflectionArticleSelector });
+    await page.waitForText("反思已保存。", 20_000);
+    const savedReflection = await api(`/questions/${ids.questionId}/reflection`);
+    assert.equal(savedReflection.transcript, UPLOADED_REFLECTION_TEXT);
+    assert.equal(savedReflection.audio_reference, null);
+
+    await page.navigate(`${WEB_BASE}/sessions/${sessionId}`);
+    await page.waitForText(EDITED_QUESTION_TEXT);
+    await page.waitFor(
+      `[...document.querySelectorAll('section[aria-label="语音反思"] textarea')].some((field) =>
+        field.value === ${JSON.stringify(UPLOADED_REFLECTION_TEXT)})`,
+      "upload reflection after refresh",
+      20_000,
+    );
+    const usageAfterUpload = await api(`/sessions/${sessionId}/usage`);
+    assert.equal(usageAfterUpload.call_count, sessionUsageBeforeAudio.call_count + 2);
+    assert.equal(
+      usageAfterUpload.calls.filter(
+        (call) => call.task_type === "asr_transcription" && call.status === "success",
+      ).length,
+      2,
+    );
+    await page.screenshot(path.join(ARTIFACT_DIR, "13-upload-reflection-saved.png"));
+  });
+
+  await step("查看单场调用摘要并保存、清除预算阈值", async () => {
+    const usage = await api(`/sessions/${sessionId}/usage`);
+    assert.equal(usage.call_count, sessionUsageBeforeAudio.call_count + 2);
+    await page.waitForText("模型调用与估算");
+    await page.waitForText("单场估算预算上限");
+    const tokenText = `${usage.input_tokens} / ${usage.output_tokens}`;
+    await page.waitFor(
+      `(() => {
+        const section = document.getElementById("session-usage-heading")?.closest("section");
+        const text = section?.innerText ?? "";
+        return text.includes(${JSON.stringify(`本场调用 ${usage.call_count} / ${usage.model_call_limit} 次`)}) &&
+          text.includes(${JSON.stringify(`成功 ${usage.success_count} · 失败 ${usage.failed_count}`)}) &&
+          text.includes(${JSON.stringify(tokenText)}) &&
+          text.includes("问题提取") && text.includes("转写记录");
+      })()`,
+      "session usage panel to match API",
+      20_000,
+    );
+    await page.waitForText("预算：未配置，不计算预算状态");
+    await page.fill("#session-budget-input", "0.01");
+    await page.clickText("保存预算");
+    await page.waitForText("预算上限已保存。");
+    const savedBudget = await api(`/sessions/${sessionId}/usage`);
+    assert.equal(Number(savedBudget.budget_limit), 0.01);
+    assert.equal(savedBudget.budget_exceeded, false);
+    await page.waitForText("预算：0.010000（未超出）");
+    await page.clickText("清除上限");
+    await page.waitForText("预算上限已清除。");
+    const clearedBudget = await api(`/sessions/${sessionId}/usage`);
+    assert.equal(clearedBudget.budget_limit, null);
+    await page.waitForText("预算：未配置，不计算预算状态");
+    await page.screenshot(path.join(ARTIFACT_DIR, "14-session-usage-budget.png"));
+  });
+
+  await step("首页核对语音转写后的模型调用总览", async () => {
+    const summaryAfter = await api("/model-usage/summary");
+    assert.equal(summaryAfter.call_count, usageSummaryBefore.call_count + 2);
+    assert.equal(summaryAfter.success_count, usageSummaryBefore.success_count + 2);
+    assert.equal(summaryAfter.session_count, usageSummaryBefore.session_count);
+    assert.equal(summaryAfter.input_tokens, usageSummaryBefore.input_tokens + 34);
+    assert.equal(summaryAfter.output_tokens, usageSummaryBefore.output_tokens + 22);
+    assert.equal(summaryAfter.estimated_cost, usageSummaryBefore.estimated_cost);
+    assert.equal(asrStubRequests, 2);
+    await page.navigate(`${WEB_BASE}/`);
+    await page.waitForText("模型调用总览");
+    await waitForUsageSummary(summaryAfter, { requireAsr: true });
+    await page.screenshot(path.join(ARTIFACT_DIR, "15-home-model-summary-after-asr.png"));
+  });
+
+  await step("校验单场 JSON 导入的错误状态", async () => {
+    const invalidPath = path.join(RUN_DIR, "invalid-session-backup.json");
+    await writeFile(invalidPath, "{ not valid JSON");
+    await page.setFiles("#session-backup-file", [invalidPath]);
+    await page.waitFor(
+      `[...document.querySelectorAll('[role="alert"]')].some((item) =>
+        (item.innerText ?? "").includes("JSON 解析失败，请选择单场导出的 JSON 文件。"))`,
+      "invalid session backup error message",
+      20_000,
+    );
+    await page.screenshot(path.join(ARTIFACT_DIR, "16-invalid-backup-error.png"));
+  });
+
+  const experiencePages = [
+    ["home", "/", "最近复盘"],
+    ["new-session", "/sessions/new", "先导入一份真实问答"],
+    ["session-detail", `/sessions/${sessionId}`, "模型调用与估算"],
+    ["review", "/review", "复习中心"],
+    ["retry", `/review/${ids.questionId}`, "重答与对比"],
+  ];
+  for (const [label, width, height, prefix] of [
+    ["1600×900", 1600, 900, "17"],
+    ["390×844", 390, 844, "18"],
+  ]) {
+    await step(`${label} 体验验收：五个页面无横向溢出、按钮有可访问名称`, async () => {
+      await setViewport(width, height);
+      for (const [name, route, marker] of experiencePages) {
+        await page.navigate(`${WEB_BASE}${route}`);
+        await page.waitForText(marker);
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        await assertPageLayout(`${label} ${name}`);
+        await page.screenshot(path.join(ARTIFACT_DIR, `${prefix}-${label.split("×")[0]}-${name}.png`));
+      }
+    });
+  }
+
+  await step("键盘完成新建复盘核心表单", async () => {
+    await setViewport(1440, 1200);
+    await page.navigate(`${WEB_BASE}/sessions/new`);
+    await page.waitForText("先导入一份真实问答");
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    const keyboardTitle = `D051 键盘验收 ${runId}`;
+    await page.evaluate(`document.querySelector("#session-title").focus(); true`);
+    await page.send("Input.insertText", { text: keyboardTitle });
+    await dispatchKeyboardKey("Tab", "Tab", 9);
+    assert.equal(await page.evaluate(`document.activeElement?.id ?? ""`), "raw-text");
+    await page.send("Input.insertText", { text: RAW_TEXT });
+    await waitForButtonEnabled("创建复盘");
+    await dispatchKeyboardKey("Tab", "Tab", 9);
+    assert.equal(
+      await page.evaluate(`(document.activeElement?.innerText ?? "").replace(/\\s+/g, " ").trim()`),
+      "创建复盘",
+    );
+    await dispatchKeyboardKey("Enter", "Enter", 13, "\r");
+    await page.waitFor(
+      `location.pathname.startsWith("/sessions/") && location.pathname !== "/sessions/new"`,
+      "keyboard-created session navigation",
+      30_000,
+    );
+    await page.waitForText("编辑问题卡");
+    const keyboardSessionId = await page.evaluate(`location.pathname.split("/").filter(Boolean).pop()`);
+    const keyboardSession = await api(`/sessions/${keyboardSessionId}`);
+    assert.equal(keyboardSession.title, keyboardTitle);
+    await page.screenshot(path.join(ARTIFACT_DIR, "19-keyboard-created-session.png"));
+  });
+
+  console.log("\n发布加固 E2E PASS: 24 步（核心链路 + 语音反思 + 模型用量/预算 + 响应式/键盘/错误/空状态验收）");
   console.log(`Artifacts: ${ARTIFACT_DIR}`);
 }
 
@@ -696,4 +1117,8 @@ try {
   await browser?.close().catch(() => {});
   await webProcess?.stop().catch(() => {});
   await apiProcess?.stop().catch(() => {});
+  if (asrStubServer) {
+    asrStubServer.closeAllConnections?.();
+    await new Promise((resolve) => asrStubServer.close(resolve));
+  }
 }
