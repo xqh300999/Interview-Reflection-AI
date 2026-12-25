@@ -2,6 +2,7 @@ import re
 from decimal import Decimal
 from time import perf_counter
 
+from app.providers.base import QuestionExtractionError
 from app.providers.schemas import (
     GAP_KIND_ORDER,
     QUESTION_ROLES,
@@ -12,8 +13,12 @@ from app.providers.schemas import (
     QuestionDraft,
     QuestionGroupDraft,
     SessionDiagnosisResult,
+    TranscriptReviewInput,
+    TranscriptReviewPayload,
+    TranscriptReviewResult,
 )
 from app.schemas.transcript import TranscriptTurnPreview
+from app.services.extraction_validation import validate_extracted_groups
 from app.services.model_usage import (
     MOCK_MODEL_NAME,
     MOCK_PROVIDER,
@@ -21,6 +26,7 @@ from app.services.model_usage import (
     extraction_input_text,
     extraction_output_text,
 )
+from app.services.transcript_parser import parse_transcript
 
 INTENT_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("decision_basis", re.compile(r"为什么|依据|原因|选型|区别|方案|比较")),
@@ -285,4 +291,71 @@ class MockSessionDiagnoser:
             priority_gaps=payload.priority_gaps,
             next_actions=payload.next_actions,
             questions=payload.questions,
+        )
+
+
+class MockTranscriptReviewer:
+    """Deterministic, zero-cost transcript audit for the local workflow."""
+
+    provider_name = MOCK_PROVIDER
+    model_name = MOCK_MODEL_NAME
+
+    async def review(
+        self,
+        review_input: TranscriptReviewInput,
+    ) -> TranscriptReviewResult:
+        started_at = perf_counter()
+        transcript = review_input.transcript.replace("\r\n", "\n").strip()
+        turns = parse_transcript(transcript)
+        issues: list[str] = []
+        groups: list[QuestionGroupDraft] = []
+
+        if not turns:
+            issues.append(
+                "没有识别到独占一行的说话人标签。请按“评审”下一行放问题、"
+                "“用户”下一行放回答的格式整理转写，再重新审核。"
+            )
+            is_reasonable = False
+        else:
+            groups = MockQuestionExtractor().extract_groups(turns)
+            if not groups:
+                issues.append(
+                    "已识别到发言人，但没有找到带问号的评审方问题。"
+                    "请补充完整的问题和回答后再审核。"
+                )
+                is_reasonable = False
+            else:
+                try:
+                    validate_extracted_groups(groups, turns)
+                except QuestionExtractionError as exc:
+                    issues.append(str(exc))
+                    groups = []
+                    is_reasonable = False
+                else:
+                    is_reasonable = True
+                    for group in groups:
+                        for question in group.questions:
+                            if question.answer_text is None:
+                                issues.append(
+                                    f"“{question.question_text[:40]}”之后没有识别到"
+                                    "用户回答，请确认转写是否完整。"
+                                )
+
+        payload = TranscriptReviewPayload(
+            is_reasonable=is_reasonable,
+            issues=issues,
+            cleaned_transcript=transcript,
+            question_groups=groups if is_reasonable else [],
+        )
+        return TranscriptReviewResult(
+            provider=self.provider_name,
+            model_name=self.model_name,
+            input_tokens=estimate_tokens(review_input.model_dump_json()),
+            output_tokens=estimate_tokens(payload.model_dump_json()),
+            estimated_cost=Decimal("0.000000"),
+            latency_ms=round((perf_counter() - started_at) * 1000),
+            is_reasonable=payload.is_reasonable,
+            issues=payload.issues,
+            cleaned_transcript=payload.cleaned_transcript,
+            question_groups=payload.question_groups,
         )

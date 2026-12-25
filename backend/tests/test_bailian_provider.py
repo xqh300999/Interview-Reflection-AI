@@ -9,13 +9,18 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.providers.bailian import BailianQuestionExtractor
-from app.providers.base import QuestionExtractionError, SessionDiagnosisError
+from app.providers.base import (
+    QuestionExtractionError,
+    SessionDiagnosisError,
+    TranscriptReviewError,
+)
 from app.providers.schemas import (
     DiagnosisInput,
     DiagnosisQuestionInput,
     ExtractionResult,
     QuestionDraft,
     QuestionGroupDraft,
+    TranscriptReviewInput,
 )
 from app.schemas.transcript import TranscriptTurnPreview
 
@@ -101,6 +106,36 @@ DIAGNOSIS_PAYLOAD = {
     ],
 }
 
+REVIEW_TRANSCRIPT = (
+    "AI 评审\n为什么没有采用微服务？\n\n"
+    "用户\n团队很小，先保证本地事务一致性。"
+)
+
+REVIEW_PAYLOAD = {
+    "is_reasonable": True,
+    "issues": [],
+    "cleaned_transcript": REVIEW_TRANSCRIPT,
+    "question_groups": [
+        {
+            "title": "架构选型",
+            "severity": 4,
+            "questions": [
+                {
+                    "source_turn_no": 1,
+                    "question_text": "为什么没有采用微服务？",
+                    "asker_role": "reviewer",
+                    "depth": 0,
+                    "question_type": "main",
+                    "intent_codes": ["decision_basis"],
+                    "severity": 4,
+                    "answer_turn_no": 2,
+                    "answer_text": "团队很小，先保证本地事务一致性。",
+                }
+            ],
+        }
+    ],
+}
+
 
 def _settings(*, api_key: str | None = "test-key") -> Settings:
     return Settings(
@@ -134,6 +169,14 @@ def _run_with_handler(handler: Callable[[httpx.Request], httpx.Response]):
     transport = httpx.MockTransport(handler)
     extractor = BailianQuestionExtractor(_settings(), transport=transport)
     return asyncio.run(extractor.extract(TURNS))
+
+
+def _run_review_with_handler(handler: Callable[[httpx.Request], httpx.Response]):
+    transport = httpx.MockTransport(handler)
+    reviewer = BailianQuestionExtractor(_settings(), transport=transport)
+    return asyncio.run(
+        reviewer.review(TranscriptReviewInput(transcript=REVIEW_TRANSCRIPT))
+    )
 
 
 def test_bailian_provider_sends_json_object_request_and_records_usage() -> None:
@@ -273,6 +316,78 @@ def test_bailian_diagnosis_rejects_unmapped_question_output() -> None:
                 transport=httpx.MockTransport(handler),
             ).diagnose(_diagnosis_input())
         )
+
+
+def test_bailian_transcript_review_sends_request_and_records_usage() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Bearer test-key"
+        assert request.url.path == "/v1/chat/completions"
+        body = json.loads(request.content)
+        assert body["model"] == "deepseek-v4.1-flash-1214"
+        assert body["temperature"] == 0
+        assert body["max_tokens"] == 8192
+        assert body["response_format"] == {"type": "json_object"}
+        assert body["thinking"] == {"type": "disabled"}
+        assert body["stream"] is False
+        user_input = json.loads(body["messages"][1]["content"].splitlines()[-1])
+        assert user_input == {"transcript": REVIEW_TRANSCRIPT}
+        return _completion(
+            content=json.dumps(REVIEW_PAYLOAD, ensure_ascii=False),
+            usage={"prompt_tokens": 123, "completion_tokens": 45},
+        )
+
+    result = _run_review_with_handler(handler)
+
+    assert result.provider == "bailian"
+    assert result.model_name == "deepseek-v4.1-flash-1214"
+    assert result.input_tokens == 123
+    assert result.output_tokens == 45
+    assert result.estimated_cost == Decimal("0.000606")
+    assert result.latency_ms >= 0
+    assert result.is_reasonable is True
+    assert result.issues == []
+    assert result.cleaned_transcript == REVIEW_TRANSCRIPT
+    assert result.question_groups[0].questions[0].answer_text == (
+        "团队很小，先保证本地事务一致性。"
+    )
+
+
+def test_bailian_transcript_review_rejects_inconsistent_payload() -> None:
+    invalid = json.loads(json.dumps(REVIEW_PAYLOAD, ensure_ascii=False))
+    invalid["question_groups"] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return _completion(
+            content=json.dumps(invalid, ensure_ascii=False),
+            usage={"prompt_tokens": 10, "completion_tokens": 10},
+        )
+
+    with pytest.raises(TranscriptReviewError, match="不一致"):
+        _run_review_with_handler(handler)
+
+
+def test_bailian_transcript_review_rejects_rewritten_cleaned_question() -> None:
+    invalid = json.loads(json.dumps(REVIEW_PAYLOAD, ensure_ascii=False))
+    invalid["question_groups"][0]["questions"][0]["question_text"] = (
+        "为什么没有用微服务？"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return _completion(
+            content=json.dumps(invalid, ensure_ascii=False),
+            usage={"prompt_tokens": 10, "completion_tokens": 10},
+        )
+
+    with pytest.raises(TranscriptReviewError, match="草稿未通过校验"):
+        _run_review_with_handler(handler)
+
+
+def test_bailian_transcript_review_translates_timeout_to_generic_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    with pytest.raises(TranscriptReviewError, match="超时"):
+        _run_review_with_handler(handler)
 
 
 class _StubExtractor:

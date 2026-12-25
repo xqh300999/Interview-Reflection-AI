@@ -510,7 +510,25 @@ D039 不新增字段或迁移：跨场次模型调用总览直接从 `ModelUsage
 | created_at / updated_at | timestamptz | 创建与更新时间 |
 | started_at / completed_at | timestamptz | 开始与完成时间，可空 |
 
-转写在响应用户请求后由进程内后台任务按 200 秒、最多 4 段顺序进行；每段可独立写 ASR `ModelUsage`。成功后继续保留原始音频供回放；软删除场次隐藏音频并使音频 GET 返回 404，恢复后可再访问；整场永久擦除删除音频行及对应磁盘文件。尚未实现持久任务队列、重启恢复、取消或转写后的 AI 清洗（D055）。旧 D030/D033 的题内语音反思仍仅在请求内存中使用，不使用本表。
+转写在响应用户请求后由进程内后台任务按 200 秒、最多 4 段顺序进行；每段可独立写 ASR `ModelUsage`。成功后继续保留原始音频供回放；软删除场次隐藏音频并使音频 GET 返回 404，恢复后可再访问；整场永久擦除删除音频行及对应磁盘文件。尚未实现持久任务队列、重启恢复或取消；D055 已增加用户主动的转写审核草稿与确认应用（见 3.24）。旧 D030/D033 的题内语音反思仍仅在请求内存中使用，不使用本表。
+
+### 3.24 SessionAudio 的 AI 审核草稿（D055）
+
+D055 通过迁移 `f8c2d4e6a1b3`（接 `e6a9c4b2d7f1`）在 `session_audios` 上增加 8 列，保存用户主动请求 AI 审核后的草稿；审核结果在用户确认前不写入问题卡。一次审核只保存最新草稿，没有多轮审核历史表。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| review_is_reasonable | boolean | 审核结论，可空；false 时不得应用草稿 |
+| review_issues | JSON | 问题清单，默认 `[]` |
+| review_cleaned_transcript | text | 可编辑的清洗稿，可空；确认应用后才成为场次 `raw_text` |
+| review_question_groups | JSON | 可编辑的问题组草稿数组，默认 `[]`；应用前不创建问题组、问题、回答或复习任务 |
+| review_provider / review_model_name | varchar(50/100) | 最近一次审核的 Provider 与模型，可空 |
+| reviewed_at | timestamptz | 审核完成时间，可空 |
+| review_applied_at | timestamptz | 用户确认应用时间，可空；已设置后禁止再次审核或应用 |
+
+审核调用受 D031 调用前硬上限保护，成功写 `ModelUsage(task_type="transcript_review")`，失败写 0 token/0 费用并计次。审核草稿只保存元数据与模型输出，不额外保存提示词或原始 Provider 响应，并随音频行/场次删除。确认应用会在同一事务内校验草稿、把清洗稿写入场次 `raw_text` 并重建 `turns`，生成问题组/问题、回答和每题初始复习任务，然后置场次 `ready`；已有问题卡不被覆盖，不自动触发 D053 诊断。
+
+## 4. 首版必须建立的表
 
 ## 4. 首版必须建立的表
 
@@ -586,7 +604,7 @@ pending
 - D044 的全库 JSON 备份导入（`POST /api/v1/export/import`）只接受 `export_version=2` 的完整全库导出，顶层为 `exported_at`（可省略）、`includes_deleted_sessions`、`session_count`、`sessions`；每个场次项复用 D041 的 `SessionBackupRecord`（`session`、`transcript_turns`、`question_groups`、`model_usages`），并逐项生成独立新副本。除 D041 的字段和引用校验外，还要求计数与数组长度一致、源场次 ID 唯一、`includes_deleted_sessions=false` 时不得含已删除场次；通过校验后先在内存构造全部新 UUID 与父引用再一次提交，任何失败回滚整批。保留原时间、预算、人工标记、场次/问题子层软删状态和全部历史，不覆盖、不合并或自动恢复，`exported_at` 不入库、`ModelUsage` 作为副本历史用量参与 D031/D039 口径；空清单有效，响应含导入数量、其中已删数量和新场次 ID 列表。无新表、字段或迁移。
 - D042 复用既有 `Question.question_type` 字符串列，只允许 `main`、`follow_up`、`clarification`；人工纠错不改变父子关系或 `depth`，不新增表、字段或迁移。`is_user_edited` 也会因只修改问题类型而置真。
 - D052 的 `idempotency_records` 保存请求指纹、状态、尝试次数和成功响应（反思转写结果可能包含转写文本），不保存音频本体、密钥或原始上传文件；成功提示中的幂等重放只用于同一调用方 key，不等于授权，也不阻止服务端 D031 的调用前硬上限检查。
-- D054 的复盘音频本体保存在本机私有、Git 忽略的 `AUDIO_STORAGE_DIR`；JSON 导出/备份不包含音频本体或本机路径。场次软删除后音频不可访问（GET 404），恢复后可见；整场永久擦除删除音频行及磁盘文件。旧 D030/D033 的题内反思音频仍仅在请求内存中使用、不落盘，不得扩大该许可。
+- D054 的复盘音频本体保存在本机私有、Git 忽略的 `AUDIO_STORAGE_DIR`；JSON 导出/备份不包含音频本体或本机路径。场次软删除后音频不可访问（GET 404），恢复后可见；整场永久擦除删除音频行及磁盘文件。D055 的审核草稿保存在 `session_audios` 的审核列，随音频行删除；不保存多轮历史、额外提示词或原始 Provider 响应。旧 D030/D033 的题内反思音频仍仅在请求内存中使用、不落盘，不得扩大该许可。
 - 公开演示数据必须人工替换为模拟项目。
 - `ModelUsage` 不应保存完整输入文本，只保存统计和任务类型。
 - AI 输出不得覆盖用户手工修改而不留痕迹。

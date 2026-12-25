@@ -18,7 +18,8 @@ FAILURE_OBSERVABILITY_REVISION = "d59b07b94084"
 IDEMPOTENCY_REVISION = "ccffdc0fbe4e"
 DIAGNOSIS_REVISION = "d4c7f9a1b2e3"
 AUDIO_REVISION = "e6a9c4b2d7f1"
-HEAD_REVISION = AUDIO_REVISION
+AUDIO_REVIEW_REVISION = "f8c2d4e6a1b3"
+HEAD_REVISION = AUDIO_REVIEW_REVISION
 TABLES = [
     "defense_sessions",
     "question_groups",
@@ -658,6 +659,8 @@ def test_all_datetime_model_columns_are_timezone_aware() -> None:
         ("session_audios", "updated_at"),
         ("session_audios", "started_at"),
         ("session_audios", "completed_at"),
+        ("session_audios", "reviewed_at"),
+        ("session_audios", "review_applied_at"),
     }
     actual = {
         (table.name, column.name)

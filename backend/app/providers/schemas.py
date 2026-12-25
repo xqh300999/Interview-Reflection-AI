@@ -101,6 +101,52 @@ class ExtractionResult(BaseModel):
     latency_ms: int = Field(default=0, ge=0)
 
 
+class TranscriptReviewInput(BaseModel):
+    transcript: str = Field(min_length=1, max_length=500_000)
+
+    @field_validator("transcript")
+    @classmethod
+    def _trim_transcript(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("transcript must not be blank")
+        return cleaned
+
+
+class TranscriptReviewPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_reasonable: bool
+    issues: list[str] = Field(default_factory=list, max_length=20)
+    cleaned_transcript: str = Field(min_length=1, max_length=500_000)
+    question_groups: list[QuestionGroupDraft] = Field(default_factory=list)
+
+    @field_validator("issues")
+    @classmethod
+    def _trim_issues(cls, value: list[str]) -> list[str]:
+        cleaned = [item.strip() for item in value]
+        if any(not item for item in cleaned):
+            raise ValueError("review issues must not be blank")
+        return cleaned
+
+    @field_validator("cleaned_transcript")
+    @classmethod
+    def _trim_cleaned_transcript(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("cleaned_transcript must not be blank")
+        return cleaned
+
+
+class TranscriptReviewResult(TranscriptReviewPayload):
+    provider: str = Field(min_length=1, max_length=50)
+    model_name: str = Field(min_length=1, max_length=100)
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    estimated_cost: Decimal = Field(default=Decimal("0.000000"), ge=0)
+    latency_ms: int = Field(default=0, ge=0)
+
+
 class DiagnosisQuestionInput(BaseModel):
     question_ref: int = Field(ge=1)
     group_title: str = Field(min_length=1, max_length=300)

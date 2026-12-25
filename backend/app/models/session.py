@@ -119,6 +119,26 @@ class SessionAudio(Base):
     completed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    review_is_reasonable: Mapped[bool | None] = mapped_column(
+        Boolean, nullable=True
+    )
+    review_issues: Mapped[list[str]] = mapped_column(
+        JSON, default=list, server_default="'[]'"
+    )
+    review_cleaned_transcript: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
+    review_question_groups: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, default=list, server_default="'[]'"
+    )
+    review_provider: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    review_model_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    review_applied_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     session: Mapped[DefenseSession] = relationship(back_populates="audio")
 

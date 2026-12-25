@@ -25,6 +25,7 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [usageRevision, setUsageRevision] = useState(0);
   const audioStatus = session?.audio?.status;
 
   useEffect(() => {
@@ -258,9 +259,16 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
           </p>
         )}
 
-        <SessionAudio key={session.id} session={session} />
+        <SessionAudio
+          key={session.id}
+          session={session}
+          onUpdated={setSession}
+          onUsageChanged={() =>
+            setUsageRevision((currentRevision) => currentRevision + 1)
+          }
+        />
         <SessionDiagnosis session={session} onUpdated={setSession} />
-        <SessionUsage sessionId={session.id} />
+        <SessionUsage key={`${session.id}-${usageRevision}`} sessionId={session.id} />
 
         <section className="space-y-4" aria-label="当前问题卡">
           {activeGroups.length > 0 ? (

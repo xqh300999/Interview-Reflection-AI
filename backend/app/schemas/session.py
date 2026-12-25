@@ -5,7 +5,11 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.providers.schemas import INTENT_CODE_ORDER, INTENT_CODES
+from app.providers.schemas import (
+    INTENT_CODE_ORDER,
+    INTENT_CODES,
+    QuestionGroupDraft,
+)
 from app.schemas.diagnosis import SessionDiagnosisResponse
 
 QuestionType = Literal["main", "follow_up", "clarification"]
@@ -44,6 +48,26 @@ class SessionAudioResponse(BaseModel):
     created_at: datetime
     started_at: datetime | None
     completed_at: datetime | None
+    review_is_reasonable: bool | None
+    review_issues: list[str]
+    review_cleaned_transcript: str | None
+    review_question_groups: list[QuestionGroupDraft]
+    review_provider: str | None
+    review_model_name: str | None
+    reviewed_at: datetime | None
+    review_applied_at: datetime | None
+
+
+class SessionAudioReviewRequest(BaseModel):
+    transcript: str = Field(min_length=1, max_length=500_000)
+
+    @field_validator("transcript")
+    @classmethod
+    def _trim_transcript(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("转写文本不能为空。")
+        return cleaned
 
 
 class AnswerResponse(BaseModel):

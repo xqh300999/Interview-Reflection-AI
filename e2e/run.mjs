@@ -50,6 +50,19 @@ const RETRY_SUMMARY_TEXT = "D048 重答补充：先说明约束，再给结论�
 const ASR_STUB_PREFIX = "E2E 本地 ASR stub 转写：我负责接口与数据库迁移";
 const RECORDED_REFLECTION_TEXT = "E2E 录音转写编辑：先说明事务边界，再说明个人贡献。";
 const UPLOADED_REFLECTION_TEXT = "E2E 上传转写编辑：先说约束，再说取舍，最后说结果。";
+const AUDIO_REVIEW_TRANSCRIPT = [
+  "AI 评审",
+  "为什么先设计接口再拆分数据库迁移？",
+  "",
+  "用户",
+  "我先梳理事务边界，再按表拆分迁移步骤。",
+  "",
+  "AI 评审",
+  "你如何验证迁移可以回滚？",
+  "",
+  "用户",
+  "先在测试库执行升级和降级，再核对数据。",
+].join("\n");
 
 function createSyntheticWav({ seconds = 4, sampleRate = 16_000 } = {}) {
   const sampleCount = seconds * sampleRate;
@@ -1298,7 +1311,57 @@ async function main() {
     }
   });
 
-  console.log("\n发布加固 E2E PASS: 26 步（核心链路 + AI 诊断 + 语音反思 + 音频后台导入 + 模型用量/预算 + 响应式/键盘/错误/空状态验收）");
+  await step("编辑转写并做 AI 审核，确认草稿不自动入卡后再应用", async () => {
+    const audioSessionId = await page.evaluate(
+      `location.pathname.split("/").filter(Boolean).pop()`,
+    );
+    const usageBeforeReview = await api(`/sessions/${audioSessionId}/usage`);
+    assert.equal(usageBeforeReview.call_count, 2);
+
+    await page.fill("#session-audio-review-transcript", AUDIO_REVIEW_TRANSCRIPT);
+    await waitForButtonEnabled("开始 AI 审核");
+    await page.clickText("开始 AI 审核");
+    await page.waitForText("审核通过，等待应用", 30_000);
+    await page.waitForText("已生成 2 组 / 2 道问题草稿", 20_000);
+
+    const reviewedSession = await api(`/sessions/${audioSessionId}`);
+    assert.equal(reviewedSession.audio.review_is_reasonable, true);
+    assert.equal(reviewedSession.audio.review_question_groups.length, 2);
+    assert.equal(reviewedSession.audio.review_applied_at, null);
+    assert.equal(reviewedSession.question_groups.length, 0);
+    const usageAfterReview = await api(`/sessions/${audioSessionId}/usage`);
+    assert.equal(usageAfterReview.call_count, usageBeforeReview.call_count + 1);
+    assert.ok(
+      usageAfterReview.calls.some(
+        (call) => call.task_type === "transcript_review" && call.status === "success",
+      ),
+    );
+    await page.waitForText("转写审核", 20_000);
+    await page.screenshot(path.join(ARTIFACT_DIR, "22-audio-review-draft.png"));
+
+    await waitForButtonEnabled("应用草稿到问题卡");
+    await page.clickText("应用草稿到问题卡");
+    await page.waitForText("审核草稿已写入问题卡", 30_000);
+    await page.waitForText("为什么先设计接口再拆分数据库迁移？", 20_000);
+
+    const appliedSession = await api(`/sessions/${audioSessionId}`);
+    assert.ok(appliedSession.audio.review_applied_at);
+    assert.equal(appliedSession.question_groups.length, 2);
+    assert.equal(
+      appliedSession.question_groups[0].questions[0].answer?.answer_text,
+      "我先梳理事务边界，再按表拆分迁移步骤。",
+    );
+    assert.equal(
+      appliedSession.question_groups[1].questions[0].answer?.answer_text,
+      "先在测试库执行升级和降级，再核对数据。",
+    );
+    const appliedExport = await api(`/sessions/${audioSessionId}/export?format=json`);
+    assert.equal(appliedExport.transcript_turns.length, 4);
+    assert.equal(appliedExport.transcript_turns[0].text, "为什么先设计接口再拆分数据库迁移？");
+    await page.screenshot(path.join(ARTIFACT_DIR, "23-audio-review-applied.png"));
+  });
+
+  console.log("\n发布加固 E2E PASS: 27 步（核心链路 + AI 诊断 + 语音反思 + 音频后台导入/AI 审核草稿 + 模型用量/预算 + 响应式/键盘/错误/空状态验收）");
   console.log(`Artifacts: ${ARTIFACT_DIR}`);
 }
 

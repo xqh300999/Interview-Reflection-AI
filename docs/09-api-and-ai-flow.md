@@ -626,8 +626,20 @@ D042 在既有 `PATCH /api/v1/question-groups/{group_id}` 的问题卡更新项�
 - `GET /api/v1/sessions/{session_id}`：新增 `audio` 对象（`id`、文件名/类型/字节数/时长、`status`、`progress_percent`、`processed_ms`、`transcript`、`segments[]`、`provider`、`model_name`、`error_message`、`has_file` 及时间字段）；没有音频则为 `null`。`segments` 每项含 `start_ms`、`end_ms`、`text`，前端点击段落会设置音频当前时间并高亮。
 - 转写使用 FFmpeg 把源音频转为 16kHz 单声道 PCM WAV，按 `AUDIO_CHUNK_SECONDS=200` 分段、最多 `AUDIO_MAX_CHUNKS=4` 段（约 800 秒）；超过上限的音频在提交时拒绝。后续段在上游失败时停止，保存已得全文/段落并置 `failed` 及可读错误。`queued → transcribing → completed | failed`，`progress_percent` 和 `processed_ms` 随段更新。状态保存在数据库，浏览器轮询场次详情；关闭/刷新页面不会取消服务端进程内任务。
 - 每段在调用百炼 ASR 前执行 D031 硬上限（本场已有次数、本场估算费用、全局估算费用，`>=` 即 429）；`ModelUsage(task_type="asr_transcription")` 记录成功/失败与实际 tokens/耗时；成功费用按音频秒数 × `ASR_PRICE_PER_SECOND=0.00022` 元/秒，失败记 0 且计次。服务启动后没有从数据库恢复 `queued/transcribing` 的持久队列，也不提供取消或重新转写入口；这些是后续切片。
-- 审计/隐私：原始文件保存在本机 Git 忽略的 `AUDIO_STORAGE_DIR`（默认 `backend/runtime/audio`），`SessionAudio.stored_name` 为随机名；JSON 导出与备份不含音频本体和本机路径。软删除场次后音频 GET 404、详情不返回音频；恢复后重新可见；整场永久擦除删除音频文件和数据库行。D030/D033 的题内反思音频仍只在请求内存使用。转写后的 AI 清洗/合理性与“是否进入复盘”由用户决定尚未实现（D055）。
+- 审计/隐私：原始文件保存在本机 Git 忽略的 `AUDIO_STORAGE_DIR`（默认 `backend/runtime/audio`），`SessionAudio.stored_name` 为随机名；JSON 导出与备份不含音频本体和本机路径。软删除场次后音频 GET 404、详情不返回音频；恢复后重新可见；整场永久擦除删除音频文件和数据库行。D030/D033 的题内反思音频仍只在请求内存使用。转写后的 AI 审核由用户主动发起（D055，见 4.27）：结果先作为可编辑草稿，不自动入卡，是否应用仍由用户决定。
 - 验证：新增 `test_session_audio_api.py` 7 项（导入/分段、状态进度、点击定位数据、预算/费用、软删/恢复/永久擦除、JSON 不泄露等）及迁移断言；全量 **149 passed, 3 warnings in 43.03s**，`ruff check app tests alembic`、ESLint、`next build`（Next.js 16.4.6，7 页）通过；隔离 SQLite + Mock 的 `node e2e\run.mjs` **26/26 通过**（run `20261225161047-42988`），实际选文件、轮询转写中/完成、播放与逐段点击定位已验证；截图 `20-audio-transcribing.png`、`21-audio-completed-segment-jump.png`。文档同步后最终复跑 **149 passed, 3 warnings in 50.15s**，`ruff`、ESLint、`next build`（7 页）和 `node e2e\run.mjs` **26/26 通过**（run `20261225162802-42352`）均再次通过。未改 `dev.db`、未调用真实付费 ASR、未读取私有样本。
+
+### 4.27 转写后的 AI 审核草稿与用户确认应用（D055）
+
+D055 提供用户主动的转写整理与合理性判断。模型只返回可编辑草稿，**不会自动创建问题卡、回答、复习任务或诊断**；用户确认后一次写入。前端在音频播放器下方展示“AI 审核转写”区：可编辑转写文本、发起/重新审核、查看问题与状态，再决定是否点击“应用草稿到问题卡”。新审核覆盖当前草稿；一旦应用，本次音频转写不可再次审核或应用。
+
+- `POST /api/v1/sessions/{session_id}/audio/review`：JSON 请求体 `{"transcript": "..."}`（去除首尾空白后 1–500000 字符，可带 `Idempotency-Key`）；返回完整 `SessionResponse`，最新草稿在 `audio` 的 `review_*` 字段。要求场次活动、音频 `completed`、转写非空、尚无问题组/发言且未应用。没有音频/无转写文本返回 422，转写未完成/已应用/场次已有问题卡返回 409，场次不存在返回 404。审核失败返回 502，不保存半成品草稿；用户可以修改文本后重新审核。
+- `POST /api/v1/sessions/{session_id}/audio/review/apply`：无正文，可带 `Idempotency-Key`；返回完整 `SessionResponse`。必须存在审核通过（`is_reasonable=true`）且再次校验通过的草稿，否则 409；已有问题组/发言、已应用或不存在音频也返回 409；未知场次 404。成功时在同一事务把 `cleaned_transcript` 写入场次 `raw_text`、重建 `turns`，生成审核草稿中的问题组、问题、回答与每题初始 `ReviewTask`，置场次 `ready`。不覆盖已有问题卡，不自动触发 D053 诊断。前端应用后清空旧草稿编辑并展示最新状态，重复点击最终由后端拒绝。
+- 审核输入只来自用户本次提交的转写文本。Provider 返回 `is_reasonable`、`issues[]`、`cleaned_transcript` 与 `question_groups[]`；`is_reasonable=true` 要求能解析说话人且问题组非空，`false` 要求问题组为空并给出问题；问题草稿沿用问题提取的来源/回答/角色/类型等校验，标签必须属于允许的说话人，问题引文必须能在清洗稿的相应发言中找到。不通过校验或调用失败返回可读错误，不落草稿。
+- 每次模型尝试前执行 D031 `ensure_model_call_allowed`（包含审核与读取现有调用统计）；成功写 `ModelUsage(task_type="transcript_review")` 的实际 tokens/估算费用/延迟，失败写 `tokens=0`、费用 0 的 `failed` 记录并仍计一次调用。`Idempotency-Key` 操作域为 `session_audio_review` / `session_audio_review_apply`，请求指纹基于场次和提交文本；同 key 成功重放、同 key 不同请求或场次 409，失败后同 key 重试仍重新经过前置上限检查。
+- 数据：迁移 `f8c2d4e6a1b3`（接 `e6a9c4b2d7f1`）在 `session_audios` 增加 8 列：`review_is_reasonable`、`review_issues`、`review_cleaned_transcript`、`review_question_groups`、`review_provider`、`review_model_name`、`reviewed_at`、`review_applied_at`，见 `docs/08-data-model.md` 3.24。审核草稿随音频行/场次删除，不保存额外提示词或原始 Provider 响应；JSON 导出不含草稿字段，应用后的 `raw_text`、问题卡与复习任务按既有导出规则保存。
+- 边界：只实现手动、单次最新草稿与用户确认；不做多轮审核历史、逐条 diff UI、自动重试/后台调度、说话人分离、低置信度或音频返回置信度、音频备份恢复。未做真实付费 ASR/真实 LLM 审核质量与供应商账单对账；默认 Mock 的审核结果是可验证的规则夹具，不等同真实理解质量。
+- 验证：后端新增 `test_session_audio_review_api.py` 4 项与 `test_bailian_provider.py` 4 项；全量 **157 passed, 3 warnings in 72.41s**，`ruff check app tests alembic`、ESLint、`next build`（Next.js 16.4.6，7 页）通过；隔离 SQLite + Mock 的 `node e2e\run.mjs` **27/27 通过**（run `20261225170546-19672`），覆盖编辑转写、AI 审核、确认草稿未自动入卡、应用后问题组出现；截图 `22-audio-review-draft.png`、`23-audio-review-applied.png`。未改 `backend/runtime/dev.db`，未调用真实付费模型/ASR，未读取私有样本。
 
 ## 5. AI 调用流程与预算
 
@@ -654,7 +666,7 @@ D042 在既有 `PATCH /api/v1/question-groups/{group_id}` 的问题卡更新项�
 - 转写修正只处理低置信度、术语和数字片段。
 - 分析阶段仍然只使用问题和回答片段，不重复发送全文。
 
-D054 的“复盘音频”入口不调用文字提取 LLM：后台只调用 ASR 逐段转写并把带估算时间边界的文本写入场次 `raw_text`；后续分析仍需用户另行发起。尚未实现转写清洗/AI 合理性判断。
+D054 的“复盘音频”入口不调用文字提取 LLM：后台只调用 ASR 逐段转写并把带估算时间边界的文本写入场次 `raw_text`；后续分析仍需用户另行发起。D055 增加了用户主动的转写审核：一次 `transcript_review` 调用返回可编辑清洗稿、合理性问题清单和问题组草稿；只有用户点击应用才写入问题卡，不自动调用 D053 诊断。
 
 ### 5.3 用户后续动作
 
@@ -716,6 +728,7 @@ AI 输出必须包含：
 - 展示逐条 diff。
 - 用户可以接受、修改或忽略。
 - 用户可锁定某一段，防止重复修正。
+- D055 当前实现为可编辑清洗稿与问题清单的确认制草稿，未做逐条 diff 或分段锁定；用户修改文本后必须重新审核才能应用。
 
 ### 6.5 不允许的行为
 
@@ -732,6 +745,7 @@ AI 输出必须包含：
 - 同一版本重复请求返回已有任务。
 - 转写任务使用媒体文件哈希和 ASR 配置生成幂等键。
 - D052 已对文字导入与语音转写提供请求级 `Idempotency-Key`：同 key 重放成功结果、冲突 409，失败后同 key 重试仍受 D031 前置硬上限约束；没有自动重试调度，pending 记录无租约或自动清理。
+- D055 的转写审核与应用同样支持请求级 `Idempotency-Key`：审核指纹包含场次与本次提交文本，应用指纹仅包含场次；同 key 成功重放、不同请求/场次 409，失败重试重新经过 D031 前置硬上限检查。
 
 ### 7.2 重试
 
@@ -752,7 +766,7 @@ D054 已用响应后的进程内后台任务、数据库状态与轮询实现“
 
 - 上传使用短期签名地址。
 - 音频和原始转写默认私有。
-- D054 的导入音频只保存在本机私有且 Git 忽略的 `AUDIO_STORAGE_DIR`，通过 API 回放；JSON 备份不包含音频本体，软删除隐藏、永久擦除后删除；旧题内反思音频仍仅在请求内存使用。
+- D054 的导入音频只保存在本机私有且 Git 忽略的 `AUDIO_STORAGE_DIR`，通过 API 回放；JSON 备份不包含音频本体，软删除隐藏、永久擦除后删除；旧题内反思音频仍仅在请求内存使用。D055 的审核草稿随音频行删除，JSON 导出不含音频及审核草稿；提示词和原始 Provider 响应不入库、不写日志。
 - 模型调用前移除不必要的个人身份信息。
 - 日志不记录全文和密钥。
 - 用户删除场次时执行级联清理。

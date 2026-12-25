@@ -742,3 +742,17 @@
 - 前端：新建复盘页增加“文字导入/音频导入”入口；音频表单选择本地文件（可填标题）后提交、跳转新场次详情。详情中的音频卡片显示播放器、转写状态/进度、完成后的全文与可点击时间片段；点击片段让播放器跳到对应毫秒位置并高亮。接口仍按场次读取，不引入 WebSocket/SSE。
 - 验证：新增 `test_session_audio_api.py` 7 项及 ASR/迁移/预算相关断言，覆盖后台完成与时间片段、非法格式/空文件/超大/过长/无时长、文件名生成标题、失败持久化、每段检查调用上限、软删隐藏与擦除清理；后端全量 **149 passed, 3 warnings in 43.03s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出、`next build` 成功（Next.js 16.4.6，7 页）。`node e2e\run.mjs` **26/26 通过**（run `20261225161047-42988`，隔离 SQLite、Mock 和本地 ASR stub）：真实文件选择上传合成音频，轮询看到转写中及完成，点击片段验证时间/高亮和播放器时间，截图 `20-audio-transcribing.png`、`21-audio-completed-segment-jump.png` 已查看。文档同步后最终复跑 **149 passed, 3 warnings in 50.15s**，`ruff`、ESLint、`next build`（7 页）和 `node e2e\run.mjs` **26/26 通过**（run `20261225162802-42352`）均再次通过。未使用真实付费 ASR、未改 `backend/runtime/dev.db`、未读取私有样本、未 push。
 - 边界：后台是进程内 FastAPI `BackgroundTasks`，未引入任务队列、工作进程/重启恢复、取消、并发上传幂等、浏览器关闭后的任务恢复或 SSE；仅本地单实例按序处理。音频本体不进 JSON 备份；本轮不做转写清洗、AI 合理性判断、自动问题提取、说话人分离和上游词级时间戳。`dev.db` 仍需另行备份并迁移后才可写入该新表。
+
+## D055：转写后的 AI 审核草稿与用户确认应用
+
+- 日期：2026-12-26
+- 状态：接受
+- 问题与决策：用户要求转写完成后让 AI 审核内容是否合理、整理成清晰文本并判断能否用于复盘，但是否成为问题卡由用户决定。采用“两阶段”流程：先由用户编辑转写并主动请求审核，结果只保存为 SessionAudio 上的草稿；用户查看问题清单和清洗后的转写后，再次确认应用才写问题组/问题/回答。导入、转写和应用都不自动调用 D053 诊断；`review_is_reasonable=false` 时不能应用，需要编辑转写并重新审核。
+- 接口：`POST /api/v1/sessions/{session_id}/audio/review` 接收 `SessionAudioReviewRequest.transcript`（trim 后 1–500000 字），支持可选 `Idempotency-Key`，返回 `SessionResponse`；仅活动场次、`audio.status=completed`、转写非空、尚无问题组/发言且未应用时可审核，否则 404/409/422。`POST /api/v1/sessions/{session_id}/audio/review/apply` 无正文、可选幂等键；必须已有审核、`review_is_reasonable=true`、非空问题组草稿且通过复用校验，否则 409。同键同输入成功重放，相同 key 不同输入 409；失败后同键可重试。
+- 草稿与严格校验：SessionAudio 新增 `review_is_reasonable`、`review_issues`、`review_cleaned_transcript`、`review_question_groups`、`review_provider`、`review_model_name`、`reviewed_at`、`review_applied_at` 八列；审核草稿问题组复用 `QuestionGroupDraft`。新增 `transcript_review` Provider 任务：Mock/百炼实现，输入用户提供的 transcript，输出结构化的合理性、问题列表、清洗稿与问题草稿。校验包括严格 JSON/未知字段、合理结论与问题组一致、清洗稿不得改写问题、题号/数量一致、来源和回答引用通过 `validate_extracted_groups`，失败返回 502 且不保存半成品；新审核覆盖当前草稿，应用后禁止再审核。
+- 确认应用：`apply_audio_review_draft` 将清洗稿写入 `raw_text`，重建 turns，将草稿转为问题组、问题和回答（含父子链），给每个问题创建初始 `ReviewTask`，场次状态置 `ready`，并记录 `review_applied_at`；不覆盖已有问题组/发言（409），不自动执行 D053 诊断，不删除既有学习状态。草稿存储随 SessionAudio 行存在，本机私有目录音频与 JSON 导出边界不变；草稿含用户文本与模型输出，不保存原始 Provider 响应或提示词。
+- 费用与幂等：调用前走 D031 `ensure_model_call_allowed(..., session_id=session.id)`，耗尽 429；成功审核写 `ModelUsage(task_type="transcript_review")` 的真实 tokens、延迟和估算费用，进入 Provider 后失败写 failed usage（0 token/0 费用）并保留失败幂等态；应用草稿不调用模型。幂等作用域：审核 `session_audio_review`、应用 `session_audio_review_apply`；失败同键重试仍受预算检查。
+- 数据迁移：Alembic `f8c2d4e6a1b3`（下接 `e6a9c4b2d7f1`）为 `session_audios` 增加上述 8 列；`review_issues` 与 `review_question_groups` server_default `'[]'`，其余可空。未改 `backend/runtime/dev.db`；新迁移需先备份并另行应用。
+- 前端：音频转写卡新增可编辑文本域、审核按钮、合理性状态与问题列表、可编辑清洗稿和问题草稿预览；草稿未应用说明审核会消耗一次模型调用，审核通过后才启用“应用草稿到问题卡”，应用后按 `review_applied_at` 显示已应用状态和 N 组/N 题。审核后修改文本需重新审核；确认应用成功后可继续编辑问题卡或走既有 AI 诊断。
+- 验证：新增 `backend/tests/test_session_audio_review_api.py` 4 项、`backend/tests/test_bailian_provider.py` 4 项审核测试，并补充迁移 head 断言；后端全量 **157 passed, 3 warnings in 72.41s**，`ruff check app tests alembic` 通过，ESLint、`next build`（7 页）通过；`node e2e\run.mjs` **27/27 通过**（run `20261225170546-19672`，步骤 27 验证编辑→审核→草稿未入卡→再确认应用；截图 `22-audio-review-draft.png`、`23-audio-review-applied.png` 已查看）。验证使用 Mock/隔离 SQLite/本地 ASR stub，未使用真实付费 LLM/ASR，未读取私有样本，未 push。
+- 边界：当前只保存一次审核结果，不保留审核历史、批量/自动审核、取消或跨会话审核；不是对真实 LLM 语义质量或账单的验证。只对尚无问题卡/发言的音频场次开放；应用后不再走转写审核，后续修改使用现有问题卡编辑；不包含低置信度、说话人分离、词级时间戳或审核后自动重新分段。

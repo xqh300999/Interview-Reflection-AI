@@ -39,9 +39,19 @@ from app.models.session import (
     SessionDiagnosis,
     TranscriptTurn,
 )
-from app.providers.base import QuestionExtractionError, SessionDiagnosisError
-from app.providers.factory import build_question_extractor, build_session_diagnoser
+from app.providers.base import (
+    QuestionExtractionError,
+    SessionDiagnosisError,
+    TranscriptReviewError,
+)
+from app.providers.factory import (
+    build_question_extractor,
+    build_session_diagnoser,
+    build_transcript_reviewer,
+)
+from app.providers.schemas import TranscriptReviewInput
 from app.schemas.session import (
+    SessionAudioReviewRequest,
     SessionBudgetUpdateRequest,
     SessionImportRequest,
     SessionListItem,
@@ -80,6 +90,12 @@ from app.services.model_usage import (
     build_diagnosis_usage,
     build_extraction_usage,
     build_failed_usage,
+    build_transcript_review_usage,
+)
+from app.services.session_audio_review import (
+    AudioReviewDraftError,
+    apply_audio_review_draft,
+    validate_audio_review_draft,
 )
 from app.services.session_backup_import import import_session_backup as restore_session_backup
 from app.services.session_diagnosis import (
@@ -93,6 +109,8 @@ router = APIRouter(prefix="/sessions")
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
 SESSION_IMPORT_OPERATION = "session_import"
 SESSION_DIAGNOSIS_OPERATION = "session_diagnosis"
+SESSION_AUDIO_REVIEW_OPERATION = "session_audio_review"
+SESSION_AUDIO_REVIEW_APPLY_OPERATION = "session_audio_review_apply"
 _AUDIO_SUFFIXES = {
     ".aac",
     ".amr",
@@ -531,6 +549,208 @@ async def diagnose_session(
     usage = build_diagnosis_usage(diagnosis_result)
     usage.session_id = session.id
     db.add(usage)
+    mark_idempotency_succeeded(record, result_session_id=session.id)
+    await db.commit()
+    return await _reload_session(db, session.id)
+
+
+@router.post("/{session_id}/audio/review", response_model=SessionResponse)
+async def review_session_audio(
+    session_id: UUID,
+    payload: SessionAudioReviewRequest,
+    db: DbSession,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> DefenseSession:
+    result = await db.execute(
+        select(DefenseSession)
+        .where(
+            DefenseSession.id == session_id,
+            DefenseSession.deleted_at.is_(None),
+        )
+        .options(*_session_load_options())
+    )
+    session = result.scalar_one_or_none()
+    if session is None:
+        raise HTTPException(status_code=404, detail="复盘场次不存在。")
+    audio = session.audio
+    if audio is None:
+        raise HTTPException(status_code=422, detail="这场复盘没有可审核的音频转写。")
+    if audio.status != "completed":
+        raise HTTPException(
+            status_code=409,
+            detail="音频尚未转写完成，请等待转写完成后再审核。",
+        )
+    if audio.review_applied_at is not None:
+        raise HTTPException(status_code=409, detail="本次音频转写已应用，不能再次审核。")
+    if not (audio.transcript or "").strip():
+        raise HTTPException(status_code=422, detail="没有可审核的转写文本。")
+    if session.question_groups or session.turns:
+        raise HTTPException(
+            status_code=409,
+            detail="这场复盘已有问题卡，不能重复应用音频转写草稿。",
+        )
+
+    settings = get_settings()
+    request_hash = request_fingerprint(
+        {"session_id": str(session.id), "transcript": payload.transcript}
+    )
+    try:
+        existing, replayed = await inspect_idempotency(
+            db,
+            operation=SESSION_AUDIO_REVIEW_OPERATION,
+            raw_key=idempotency_key,
+            request_hash=request_hash,
+        )
+    except IdempotencyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    if replayed:
+        if existing is None or existing.result_session_id != session.id:
+            raise HTTPException(
+                status_code=409,
+                detail="该 Idempotency-Key 已成功处理，但找不到对应的转写审核。",
+            )
+        return session
+
+    try:
+        await ensure_model_call_allowed(db, settings, session_id=session.id)
+    except ModelBudgetExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+    try:
+        reviewer = build_transcript_reviewer(settings)
+    except QuestionExtractionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    record = None
+    if idempotency_key is not None:
+        try:
+            record = await claim_idempotency(
+                db,
+                operation=SESSION_AUDIO_REVIEW_OPERATION,
+                raw_key=idempotency_key,
+                request_hash=request_hash,
+                existing=existing,
+            )
+        except IdempotencyError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    started_at = perf_counter()
+    try:
+        review_result = await reviewer.review(
+            TranscriptReviewInput(transcript=payload.transcript)
+        )
+    except TranscriptReviewError as exc:
+        db.add(
+            build_failed_usage(
+                session_id=session.id,
+                task_type="transcript_review",
+                provider=getattr(reviewer, "provider_name", settings.llm_provider),
+                model_name=getattr(reviewer, "model_name", settings.llm_model),
+                latency_ms=round((perf_counter() - started_at) * 1000),
+                error_message=str(exc),
+            )
+        )
+        mark_idempotency_failed(record, str(exc))
+        await db.commit()
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    now = datetime.now(UTC)
+    audio.review_is_reasonable = review_result.is_reasonable
+    audio.review_issues = list(review_result.issues)
+    audio.review_cleaned_transcript = review_result.cleaned_transcript
+    audio.review_question_groups = [
+        group.model_dump(mode="json") for group in review_result.question_groups
+    ]
+    audio.review_provider = review_result.provider
+    audio.review_model_name = review_result.model_name
+    audio.reviewed_at = now
+    session.updated_at = now
+
+    usage = build_transcript_review_usage(review_result)
+    usage.session_id = session.id
+    db.add(usage)
+    mark_idempotency_succeeded(record, result_session_id=session.id)
+    await db.commit()
+    return await _reload_session(db, session.id)
+
+
+@router.post("/{session_id}/audio/review/apply", response_model=SessionResponse)
+async def apply_session_audio_review(
+    session_id: UUID,
+    db: DbSession,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> DefenseSession:
+    result = await db.execute(
+        select(DefenseSession)
+        .where(
+            DefenseSession.id == session_id,
+            DefenseSession.deleted_at.is_(None),
+        )
+        .options(*_session_load_options())
+    )
+    session = result.scalar_one_or_none()
+    if session is None:
+        raise HTTPException(status_code=404, detail="复盘场次不存在。")
+    audio = session.audio
+    if audio is None:
+        raise HTTPException(status_code=422, detail="这场复盘没有音频审核草稿。")
+
+    request_hash = request_fingerprint({"session_id": str(session.id)})
+    try:
+        existing, replayed = await inspect_idempotency(
+            db,
+            operation=SESSION_AUDIO_REVIEW_APPLY_OPERATION,
+            raw_key=idempotency_key,
+            request_hash=request_hash,
+        )
+    except IdempotencyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    if replayed:
+        if existing is None or existing.result_session_id != session.id:
+            raise HTTPException(
+                status_code=409,
+                detail="该 Idempotency-Key 已成功处理，但找不到对应的音频复盘。",
+            )
+        return session
+    if audio.review_applied_at is not None:
+        raise HTTPException(status_code=409, detail="审核草稿已经应用到这场复盘。")
+    if audio.reviewed_at is None:
+        raise HTTPException(status_code=409, detail="请先完成转写审核再应用。")
+    if audio.review_is_reasonable is not True:
+        raise HTTPException(
+            status_code=409,
+            detail="当前转写审核未通过，请修改转写并重新审核后再应用。",
+        )
+    if not audio.review_question_groups:
+        raise HTTPException(status_code=409, detail="审核草稿没有可应用的问题卡。")
+    if session.question_groups or session.turns:
+        raise HTTPException(
+            status_code=409,
+            detail="这场复盘已有问题卡，不能重复应用音频转写草稿。",
+        )
+
+    try:
+        validate_audio_review_draft(audio)
+    except AudioReviewDraftError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    record = None
+    if idempotency_key is not None:
+        try:
+            record = await claim_idempotency(
+                db,
+                operation=SESSION_AUDIO_REVIEW_APPLY_OPERATION,
+                raw_key=idempotency_key,
+                request_hash=request_hash,
+                existing=existing,
+            )
+        except IdempotencyError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    try:
+        apply_audio_review_draft(session, audio)
+    except AudioReviewDraftError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     mark_idempotency_succeeded(record, result_session_id=session.id)
     await db.commit()
     return await _reload_session(db, session.id)

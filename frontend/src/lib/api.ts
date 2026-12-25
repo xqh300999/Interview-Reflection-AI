@@ -118,6 +118,25 @@ export type AudioSegmentResponse = {
   text: string;
 };
 
+export type TranscriptQuestionDraft = {
+  source_turn_no: number;
+  question_text: string;
+  asker_role: "reviewer" | "professor" | "expert";
+  depth: number;
+  question_type: "main" | "follow_up";
+  intent_codes: string[];
+  severity: number;
+  answer_text: string | null;
+  answer_turn_no: number | null;
+};
+
+export type TranscriptQuestionGroupDraft = {
+  source_group_no: number | null;
+  title: string;
+  severity: number;
+  questions: TranscriptQuestionDraft[];
+};
+
 export type SessionAudioResponse = {
   id: string;
   original_filename: string;
@@ -136,6 +155,14 @@ export type SessionAudioResponse = {
   created_at: string;
   started_at: string | null;
   completed_at: string | null;
+  review_is_reasonable: boolean | null;
+  review_issues: string[];
+  review_cleaned_transcript: string | null;
+  review_question_groups: TranscriptQuestionGroupDraft[];
+  review_provider: string | null;
+  review_model_name: string | null;
+  reviewed_at: string | null;
+  review_applied_at: string | null;
 };
 
 export type SessionResponse = {
@@ -453,6 +480,51 @@ export async function getSession(
 
   if (!response.ok) {
     throw new Error("获取复盘详情失败");
+  }
+
+  return response.json() as Promise<SessionResponse>;
+}
+
+export async function reviewSessionAudioTranscript(
+  sessionId: string,
+  transcript: string,
+  idempotencyKey?: string,
+): Promise<SessionResponse> {
+  const response = await fetch(
+    `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}/audio/review`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
+      body: JSON.stringify({ transcript }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "AI 审核转写失败"));
+  }
+
+  return response.json() as Promise<SessionResponse>;
+}
+
+export async function applySessionAudioReview(
+  sessionId: string,
+  idempotencyKey?: string,
+): Promise<SessionResponse> {
+  const response = await fetch(
+    `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}/audio/review/apply`,
+    {
+      method: "POST",
+      headers: idempotencyKey
+        ? { "Idempotency-Key": idempotencyKey }
+        : undefined,
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "应用审核草稿失败"));
   }
 
   return response.json() as Promise<SessionResponse>;

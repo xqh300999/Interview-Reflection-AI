@@ -48,6 +48,7 @@ function usageStatusLabel(status: ModelUsageRecord["status"]): string {
 const TASK_TYPE_LABELS: Record<string, string> = {
   extraction: "问题提取",
   asr_transcription: "语音转写",
+  transcript_review: "转写审核",
   comparison: "答案对比",
   diagnosis: "复盘诊断",
 };

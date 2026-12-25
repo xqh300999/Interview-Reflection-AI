@@ -8,6 +8,7 @@ from app.providers.schemas import (
     ExtractionResult,
     QuestionGroupDraft,
     SessionDiagnosisResult,
+    TranscriptReviewResult,
 )
 from app.schemas.transcript import TranscriptTurnPreview
 
@@ -95,6 +96,22 @@ def build_asr_usage(result: TranscriptionResult) -> ModelUsage:
 def build_diagnosis_usage(result: SessionDiagnosisResult) -> ModelUsage:
     return ModelUsage(
         task_type="diagnosis",
+        provider=result.provider,
+        model_name=result.model_name,
+        input_tokens=result.input_tokens,
+        output_tokens=result.output_tokens,
+        estimated_cost=result.estimated_cost.quantize(
+            COST_QUANTUM,
+            rounding=ROUND_HALF_UP,
+        ),
+        latency_ms=max(0, result.latency_ms),
+        status="success",
+    )
+
+
+def build_transcript_review_usage(result: TranscriptReviewResult) -> ModelUsage:
+    return ModelUsage(
+        task_type="transcript_review",
         provider=result.provider,
         model_name=result.model_name,
         input_tokens=result.input_tokens,

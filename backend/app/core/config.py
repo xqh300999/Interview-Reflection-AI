@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 60.0
     llm_max_output_tokens: int = 4096
     llm_diagnosis_max_output_tokens: int = 8192
+    llm_transcript_review_max_output_tokens: int = 8192
     llm_input_price_per_million: Decimal = Decimal("2")
     llm_output_price_per_million: Decimal = Decimal("8")
     asr_model: str = "qwen3-asr-flash"
