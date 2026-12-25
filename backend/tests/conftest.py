@@ -21,8 +21,11 @@ def force_mock_llm_provider(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     database_path = tmp_path / "test.db"
+    audio_directory = tmp_path / "audio"
+    monkeypatch.setenv("AUDIO_STORAGE_DIR", str(audio_directory))
+    get_settings.cache_clear()
     engine = create_async_engine(f"sqlite+aiosqlite:///{database_path.as_posix()}")
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
@@ -36,9 +39,12 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
 
     asyncio.run(prepare_database())
     app.dependency_overrides[get_db_session] = override_db_session
+    previous_session_factory = getattr(app.state, "session_factory", None)
+    app.state.session_factory = session_factory
 
     with TestClient(app) as test_client:
         yield test_client
 
     app.dependency_overrides.clear()
+    app.state.session_factory = previous_session_factory
     asyncio.run(engine.dispose())

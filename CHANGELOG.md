@@ -65,13 +65,15 @@
 
 - 导入复盘的用户主动 AI 诊断（D053）：新增 `POST /api/v1/sessions/{session_id}/diagnose`（200，可选 `Idempotency-Key`，作用域 `session_diagnosis`），只由用户主动触发，只读取活动场次的活动问题组与问题；Model/百炼 Provider 返回整场摘要、strengths、priority_gaps、next_actions 与逐题 `question_findings`，服务端严格校对问题引用、字段和长度。新增 `session_diagnoses` 表与迁移 `d4c7f9a1b2e3`，每场保存最新一份诊断；诊断成功与为缺失 `ReviewTask` 的活动问题补建任务同事务提交，不覆盖已有任务、自评、复习历史或人工修改，软删除题不参与。每次真实尝试前执行 D031 硬上限并写 `diagnosis` 的 `ModelUsage`（失败为 0 tokens/0 估算费用但计次）；同 key 成功重放/不同场次冲突 409，失败重试重新通过上限。首页最近复盘显示“已 AI 诊断”，场次详情可主动点击并查看整场和逐题发现；后端新增 8 项测试，全量 **142 passed, 3 warnings in 35.28s**，`ruff`、ESLint、`next build`（Next.js 16.4.6，7 页）通过；`node e2e\run.mjs` **25/25 通过**（run `20261225152954-35928`，新增诊断步骤）；文档同步后最终复跑 **142 passed, 3 warnings in 38.51s**，`ruff`、ESLint、`next build` 和 `node e2e\run.mjs` **25/25 通过**（run `20261225153902-36920`）；未改 `dev.db`、未调用真实付费 LLM/ASR、未读取私有样本、未 push。
 
+- 音频复盘导入、后台转写、回放与逐段定位（D054）：新增 `POST /api/v1/sessions/import-audio`（multipart 音频 ≤100MB，支持 mp3/m4a/wav/ogg/webm 等常见后缀，可选标题/类型）、`GET /api/v1/sessions/{session_id}/audio` 原音频回放，并在场次详情 `audio` 中返回转写状态、进度、全文与分段；`session_audios` 表与迁移 `e6a9c4b2d7f1`（下接 `d4c7f9a1b2e3`）一场至多一条记录。响应后由 FastAPI `BackgroundTasks` 用独立数据库会话转写，FFmpeg 转 16kHz 单声道 PCM WAV，按默认 200 秒、最多 4 段（约 800 秒）顺序调用；每段先过 D031 调用前硬上限并写入 ASR `ModelUsage`，`ASR_PRICE_PER_SECOND=0.00022` 元/秒估算费用，失败保存 `audio_failed` 且计次。原始音频只存本机 Git 忽略的 `AUDIO_STORAGE_DIR`（默认 `backend/runtime/audio`）；JSON 导出/备份不含音频本体，软删除隐藏音频与 GET 404，恢复可见，永久擦除删除文件；旧 D030/D033 题内反思路径仍仅请求内存，不保存音频。新建页增加“音频导入”入口，详情页增加播放器、进度、全文和可点击时间片段（按标点/换行切分并按字符权重在分段时间范围内估算边界，不是词级时间戳；转写全文同时写入 `raw_text`）。新增 `test_session_audio_api.py` 7 项及迁移/预算断言；后端全量 **149 passed, 3 warnings in 43.03s**，`ruff check app tests alembic` 通过；前端 ESLint 无错误输出、`next build` 成功（Next.js 16.4.6，7 页）；`node e2e\run.mjs` **26/26 通过**（run `20261225161047-42988`），实际文件选择、轮询转写中/完成、播放与逐段点击定位已验证。文档同步后最终复跑 **149 passed, 3 warnings in 50.15s**，`ruff`、ESLint、`next build`（7 页）和 `node e2e\run.mjs` **26/26 通过**（run `20261225162802-42352`）均再次通过。未使用真实付费 ASR、未改 `backend/runtime/dev.db`、未读取私有样本、未 push；后台为进程内任务，没有持久队列、重启恢复、取消或转写清洗，D055 待做。
+
 - 新增 [“答辩错题本：第一次使用与验收手册”](docs/15-user-manual.md)，面向首次使用者和验收人员：给出隔离 `manual-demo.db` 的本地启动命令、Mock LLM 零费用主线、文字反思、重答与三维自评、复习状态与历史、调用与估算、导出/软删除/恢复的逐步操作及预期结果；附语音转写的真实费用边界、可选 WSL2 Docker 启动、重置命令和常见问题。已在隔离 `manual-demo.db` 验证迁移、真实启动和 Mock 文字导入；README 增加入口，并把本地开发地址改为 `http://localhost:3000`（Next.js 16 开发服务器可能拦截 `127.0.0.1` 的跨源资源请求）；不修改产品代码。
 
 ### Changed
 
 - 以 `E:\软件工程-ai面试` 和当前 `feat/project-scaffold` 分支为准，修正 README、AGENTS、上下文交接和 Git 工作流中的旧路径、Sprint 0 阶段描述与计划目录。
 - 同步数据模型、API 流程、项目状态路线图与交接文档；问题卡编辑、整组/单题/整场软删除与恢复、活动问题卡 Markdown/完整 JSON 导出、全库只读 JSON 备份、单场备份导入、全库 JSON 备份导入为独立新副本、待复习队列最小版、文字重答与用户自评对比、Mock/真实 LLM 调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/ASR 转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端麦克风录音/暂停重录、复习历史、Docker 启动路径加固、PostgreSQL 时间戳兼容修复、完整 JSON 导出补全、问题卡考察方向与严重度纠错、问题卡问题类型人工纠错、跨场次模型调用与估算费用总览、整场永久擦除、跨场次复习重点聚合、可重复核心链路浏览器 E2E 和 15 步扩展 E2E 已闭环，课程两周 MVP 演示视频（D045）已交付，D035 的 Docker Compose 容器链路也已实测并回填；2026-12-24 已按 docs/13 第 7 节九条通过课程两周 MVP 功能验收（D046）。D050 已补验 PostgreSQL 16.16 并发、重启持久化、迁移失败重试和 30 分钟负载。保留期、覆盖/合并式还原、导入历史、自动语义对比、语音重答、真实账单对账、真实物理麦克风录音质量评估、真实 AI 质量评估、更大规模/多实例并发和其他 PostgreSQL 版本等仍待后续发布加固，不属于本次课程 MVP 的 blocker。
-- 2026-12-25 发布加固继续完成 D051（24 步 E2E、隔离 Docker/PostgreSQL API 主链路）、D052（导入与语音转写失败后的手动重试与幂等）和 D053（活动场次主动 AI 诊断、已诊断标记与复习任务补齐）；D052 的幂等记录按请求指纹区分、以同 key 重放结果，不新增自动重试、pending 租约或清理任务；D053 不自动在导入后运行诊断。
+- 2026-12-25 发布加固继续完成 D051（24 步 E2E、隔离 Docker/PostgreSQL API 主链路）、D052（导入与语音转写失败后的手动重试与幂等）和 D053（活动场次主动 AI 诊断、已诊断标记与复习任务补齐）；D052 的幂等记录按请求指纹区分、以同 key 重放结果，不新增自动重试、pending 租约或清理任务；D053 不自动在导入后运行诊断。2026-12-26 D054 新增复盘音频导入、后台分段转写、回放与逐段定位，把音频持久化权限限定在本机私有音频目录和该链路；转写清洗/AI 合理性判断留给 D055。
 
 ### Security
 
@@ -88,6 +90,7 @@
 - D051 的 Docker/PostgreSQL 主链路使用隔离 `d051verify` 数据卷和本地 ASR stub，未调用真实付费 ASR；24 步浏览器 E2E 仍只用隔离 SQLite/Mock 与合成数据，产物留在已忽略的 `backend/runtime/e2e-runs/`。收尾后已停止隔离容器、WSL 保活与本地 stub。
 - D052 的幂等记录保存请求指纹、状态、尝试次数和成功响应（反思转写结果可能包含转写文本），不保存音频本体、密钥或原始上传文件；记录应按复盘内容保护。幂等键不等于授权，未提供 key 时保持 D032 的行为；未实现自动重试或 pending 记录清理。
 - D053 的诊断记录保存场次摘要、字段级逐题发现（含题面文本）与用量，不保存模型原始提示或完整响应，也不保存音频、密钥；软删除场次/题不参与诊断，整场永久擦除会清理诊断，随本地 SQLite 数据的备份与删除边界处理。
+- D054 的复盘音频只保存在本机 Git 忽略的 `AUDIO_STORAGE_DIR`（默认 `backend/runtime/audio`），不提交仓库，不进入 JSON 导出/备份；软删除场次隐藏音频并让音频 GET 返回 404，恢复后可见，永久擦除删除音频行和对应文件。D030/D033 题内反思音频仍仅在请求内存使用、不落盘；不得把 D054 的本机持久化许可扩大到其他音频。D054 没有使用真实付费 ASR 验证，也没有新增音频备份恢复能力。
 
 ## 版本规划
 

@@ -67,10 +67,64 @@ class DefenseSession(Base):
         cascade="all, delete-orphan",
         uselist=False,
     )
+    audio: Mapped["SessionAudio | None"] = relationship(
+        back_populates="session",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
 
     @property
     def is_diagnosed(self) -> bool:
         return self.diagnosis is not None
+
+
+class SessionAudio(Base):
+    """One imported audio file and its durable, chunked transcription state."""
+
+    __tablename__ = "session_audios"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    session_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("defense_sessions.id", ondelete="CASCADE"),
+        unique=True,
+        index=True,
+    )
+    original_filename: Mapped[str] = mapped_column(String(255))
+    stored_name: Mapped[str] = mapped_column(String(255), unique=True)
+    media_type: Mapped[str] = mapped_column(String(100))
+    byte_size: Mapped[int] = mapped_column(Integer)
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(
+        String(30), default="queued", server_default="queued"
+    )
+    progress_percent: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0"
+    )
+    processed_ms: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    transcript: Mapped[str] = mapped_column(Text, default="", server_default="")
+    segments: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    provider: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    model_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    session: Mapped[DefenseSession] = relationship(back_populates="audio")
+
+    @property
+    def has_file(self) -> bool:
+        return bool(self.stored_name)
 
 
 class SessionDiagnosis(Base):

@@ -1,10 +1,24 @@
+import asyncio
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 from time import perf_counter
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
+from fastapi.responses import FileResponse
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, with_loader_criteria
@@ -21,6 +35,7 @@ from app.models.session import (
     RetryAnswer,
     ReviewEvent,
     ReviewTask,
+    SessionAudio,
     SessionDiagnosis,
     TranscriptTurn,
 )
@@ -39,6 +54,13 @@ from app.schemas.session_backup import SessionBackupImport
 from app.schemas.transcript import (
     TranscriptPreviewRequest,
     TranscriptPreviewResponse,
+)
+from app.services.audio_transcription import (
+    AudioProcessingError,
+    audio_file_path,
+    probe_audio_duration_ms,
+    transcribe_session_audio,
+    validate_audio_duration,
 )
 from app.services.idempotency import (
     IdempotencyError,
@@ -71,19 +93,45 @@ router = APIRouter(prefix="/sessions")
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
 SESSION_IMPORT_OPERATION = "session_import"
 SESSION_DIAGNOSIS_OPERATION = "session_diagnosis"
+_AUDIO_SUFFIXES = {
+    ".aac",
+    ".amr",
+    ".flac",
+    ".m4a",
+    ".mp3",
+    ".mp4",
+    ".ogg",
+    ".opus",
+    ".wav",
+    ".webm",
+}
+_AUDIO_MEDIA_TYPES = {
+    ".aac": "audio/aac",
+    ".amr": "audio/amr",
+    ".flac": "audio/flac",
+    ".m4a": "audio/mp4",
+    ".mp3": "audio/mpeg",
+    ".mp4": "audio/mp4",
+    ".ogg": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".wav": "audio/wav",
+    ".webm": "audio/webm",
+}
 
 
 def _session_load_options(include_deleted: bool = False) -> tuple:
     turn_loader = selectinload(DefenseSession.turns)
     diagnosis_loader = selectinload(DefenseSession.diagnosis)
+    audio_loader = selectinload(DefenseSession.audio)
     group_loader = selectinload(
         DefenseSession.question_groups
     ).selectinload(QuestionGroup.questions).selectinload(Question.answer)
     if include_deleted:
-        return (turn_loader, diagnosis_loader, group_loader)
+        return (turn_loader, diagnosis_loader, audio_loader, group_loader)
     return (
         turn_loader,
         diagnosis_loader,
+        audio_loader,
         with_loader_criteria(
             QuestionGroup,
             QuestionGroup.deleted_at.is_(None),
@@ -101,6 +149,7 @@ def _session_load_options(include_deleted: bool = False) -> tuple:
 def _session_full_export_load_options() -> tuple:
     return (
         selectinload(DefenseSession.diagnosis),
+        selectinload(DefenseSession.audio),
         selectinload(DefenseSession.turns),
         selectinload(DefenseSession.model_usages),
         selectinload(DefenseSession.question_groups)
@@ -314,6 +363,84 @@ async def import_session_backup(
 ) -> DefenseSession:
     session = await restore_session_backup(db, payload)
     return await _reload_session(db, session.id)
+
+
+@router.post("/import-audio", response_model=SessionResponse, status_code=201)
+async def import_audio_session(
+    background_tasks: BackgroundTasks,
+    request: Request,
+    db: DbSession,
+    file: Annotated[UploadFile, File()],
+    title: Annotated[str | None, Form()] = None,
+    session_type: Annotated[str, Form()] = "defense",
+) -> DefenseSession:
+    settings = get_settings()
+    original_filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    original_filename = original_filename[:255] or "audio"
+    suffix = Path(original_filename).suffix.lower()
+    if suffix not in _AUDIO_SUFFIXES:
+        raise HTTPException(
+            status_code=415,
+            detail="不支持的音频格式；请上传 mp3、m4a、wav、ogg、webm 等常见音频文件。",
+        )
+
+    data = await file.read(settings.audio_max_bytes + 1)
+    await file.close()
+    if not data:
+        raise HTTPException(status_code=400, detail="音频文件为空，请重新选择。")
+    if len(data) > settings.audio_max_bytes:
+        raise HTTPException(status_code=413, detail="音频文件过大，请压缩或分段后上传。")
+
+    clean_title = (title or "").strip() or Path(original_filename).stem.strip()[:200]
+    if not clean_title:
+        clean_title = "音频复盘"
+    if len(clean_title) > 200:
+        raise HTTPException(status_code=422, detail="复盘名称不能超过 200 个字符。")
+    clean_session_type = session_type.strip() or "defense"
+    if len(clean_session_type) > 50:
+        raise HTTPException(status_code=422, detail="场次类型不能超过 50 个字符。")
+
+    try:
+        await ensure_model_call_allowed(db, settings)
+    except ModelBudgetExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+    stored_name = f"{uuid4().hex}{suffix}"
+    path = audio_file_path(stored_name, settings)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    try:
+        duration_ms = await asyncio.to_thread(probe_audio_duration_ms, path)
+        validate_audio_duration(duration_ms, settings)
+    except AudioProcessingError as exc:
+        path.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    session = DefenseSession(
+        title=clean_title,
+        session_type=clean_session_type,
+        status="transcribing",
+        raw_text="",
+    )
+    session.audio = SessionAudio(
+        original_filename=original_filename,
+        stored_name=stored_name,
+        media_type=_AUDIO_MEDIA_TYPES[suffix],
+        byte_size=len(data),
+        duration_ms=duration_ms,
+        status="queued",
+    )
+    db.add(session)
+    await db.flush()
+    session_id = session.id
+    await db.commit()
+
+    background_tasks.add_task(
+        transcribe_session_audio,
+        session_id,
+        request.app.state.session_factory,
+    )
+    return await _reload_session(db, session_id)
 
 
 @router.post("/{session_id}/diagnose", response_model=SessionResponse)
@@ -568,6 +695,30 @@ async def get_session(
     return session
 
 
+@router.get("/{session_id}/audio")
+async def get_session_audio_file(
+    session_id: UUID,
+    db: DbSession,
+) -> FileResponse:
+    audio = await db.scalar(
+        select(SessionAudio)
+        .join(DefenseSession)
+        .where(
+            SessionAudio.session_id == session_id,
+            DefenseSession.deleted_at.is_(None),
+        )
+    )
+    if audio is None or not audio.has_file:
+        raise HTTPException(status_code=404, detail="这场复盘没有可播放的音频。")
+    try:
+        path = audio_file_path(audio.stored_name, get_settings())
+    except AudioProcessingError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="音频文件不存在，可能已被删除。")
+    return FileResponse(path, media_type=audio.media_type)
+
+
 @router.delete("/{session_id}", response_model=SessionResponse)
 async def delete_session(session_id: UUID, db: DbSession) -> DefenseSession:
     result = await db.execute(
@@ -666,6 +817,16 @@ async def purge_session(
     if group_ids:
         await db.execute(delete(QuestionGroup).where(QuestionGroup.id.in_(group_ids)))
 
+    audio = await db.scalar(
+        select(SessionAudio).where(SessionAudio.session_id == session_id)
+    )
+    audio_path: Path | None = None
+    if audio is not None and audio.has_file:
+        try:
+            audio_path = audio_file_path(audio.stored_name, get_settings())
+        except AudioProcessingError:
+            audio_path = None
+
     await db.execute(
         delete(TranscriptTurn).where(TranscriptTurn.session_id == session_id)
     )
@@ -677,6 +838,13 @@ async def purge_session(
     await db.execute(
         delete(SessionDiagnosis).where(SessionDiagnosis.session_id == session_id)
     )
+    await db.execute(delete(SessionAudio).where(SessionAudio.session_id == session_id))
     await db.execute(delete(DefenseSession).where(DefenseSession.id == session_id))
     await db.commit()
+    if audio_path is not None:
+        try:
+            audio_path.unlink(missing_ok=True)
+        except OSError:
+            # The database record is already gone; a failed unlink must not undo the purge.
+            pass
     return SessionPurgeResponse(session_id=session_id, purged=True)

@@ -489,6 +489,29 @@ D039 不新增字段或迁移：跨场次模型调用总览直接从 `ModelUsage
 
 诊断成功时，整场摘要、逐题发现与缺失复习任务的补齐在同一事务提交；已有复习任务、自评、复习历史与人工改过的考察方向/严重度不覆盖，软删除题不参与。每次成功或失败的 Provider 调用仍写一条 `ModelUsage`（D053 的 `task_type=diagnosis`），预算前置上限与幂等记录使用既有 D031/D052 机制。
 
+### 3.23 SessionAudio（D054）
+
+一场复盘最多导入一段长音频及其中间转写状态。音频本体不写入数据库，保存在本机 Git 忽略的 `AUDIO_STORAGE_DIR`（默认 `backend/runtime/audio`）；JSON 导出/备份不包含音频本体，也不包含本机路径。`session_id` 唯一、带索引，外键 `defense_sessions.id`，删除场次时 CASCADE；`stored_name` 是磁盘相对文件名并唯一，不是用户可访问的路径。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | UUID | 主键 |
+| session_id | UUID | 所属场次，唯一、带索引；CASCADE |
+| original_filename | varchar(255) | 上传时文件名，仅用于展示 |
+| stored_name | varchar(255) | 本机音频目录中的随机文件名，唯一 |
+| media_type | varchar(100) | 上传媒体类型；转写时用 FFmpeg 转 16kHz 单声道 PCM WAV |
+| byte_size / duration_ms | integer | 原上传字节数与音频时长（毫秒），供 100MB 上限和播放/进度使用 |
+| status | varchar(30) | queued、transcribing、completed、failed；默认 queued |
+| progress_percent / processed_ms | integer | 0–100 的转写进度与已处理音频时长（毫秒），默认 0 |
+| transcript | text | 转写全文，默认空；同时写入场次 `raw_text` |
+| segments | JSON | 段落数组 `{start_ms, end_ms, text}`；由分段转写文本按字符权重在段内估算边界，不是词级时间戳 |
+| provider / model_name | varchar(50/100) | 最近一次转写的 Provider 与模型，可空 |
+| error_message | text | 可读的失败信息，可空 |
+| created_at / updated_at | timestamptz | 创建与更新时间 |
+| started_at / completed_at | timestamptz | 开始与完成时间，可空 |
+
+转写在响应用户请求后由进程内后台任务按 200 秒、最多 4 段顺序进行；每段可独立写 ASR `ModelUsage`。成功后继续保留原始音频供回放；软删除场次隐藏音频并使音频 GET 返回 404，恢复后可再访问；整场永久擦除删除音频行及对应磁盘文件。尚未实现持久任务队列、重启恢复、取消或转写后的 AI 清洗（D055）。旧 D030/D033 的题内语音反思仍仅在请求内存中使用，不使用本表。
+
 ## 4. 首版必须建立的表
 
 - `users`，本地模式可使用固定用户。
@@ -506,6 +529,7 @@ D039 不新增字段或迁移：跨场次模型调用总览直接从 `ModelUsage
 - `model_usage`
 - `idempotency_records`（D052）
 - `session_diagnoses`（D053）
+- `session_audios`（D054）
 - `processing_jobs`
 
 第二版增加录音和 ASR 后补：
@@ -562,6 +586,7 @@ pending
 - D044 的全库 JSON 备份导入（`POST /api/v1/export/import`）只接受 `export_version=2` 的完整全库导出，顶层为 `exported_at`（可省略）、`includes_deleted_sessions`、`session_count`、`sessions`；每个场次项复用 D041 的 `SessionBackupRecord`（`session`、`transcript_turns`、`question_groups`、`model_usages`），并逐项生成独立新副本。除 D041 的字段和引用校验外，还要求计数与数组长度一致、源场次 ID 唯一、`includes_deleted_sessions=false` 时不得含已删除场次；通过校验后先在内存构造全部新 UUID 与父引用再一次提交，任何失败回滚整批。保留原时间、预算、人工标记、场次/问题子层软删状态和全部历史，不覆盖、不合并或自动恢复，`exported_at` 不入库、`ModelUsage` 作为副本历史用量参与 D031/D039 口径；空清单有效，响应含导入数量、其中已删数量和新场次 ID 列表。无新表、字段或迁移。
 - D042 复用既有 `Question.question_type` 字符串列，只允许 `main`、`follow_up`、`clarification`；人工纠错不改变父子关系或 `depth`，不新增表、字段或迁移。`is_user_edited` 也会因只修改问题类型而置真。
 - D052 的 `idempotency_records` 保存请求指纹、状态、尝试次数和成功响应（反思转写结果可能包含转写文本），不保存音频本体、密钥或原始上传文件；成功提示中的幂等重放只用于同一调用方 key，不等于授权，也不阻止服务端 D031 的调用前硬上限检查。
+- D054 的复盘音频本体保存在本机私有、Git 忽略的 `AUDIO_STORAGE_DIR`；JSON 导出/备份不包含音频本体或本机路径。场次软删除后音频不可访问（GET 404），恢复后可见；整场永久擦除删除音频行及磁盘文件。旧 D030/D033 的题内反思音频仍仅在请求内存中使用、不落盘，不得扩大该许可。
 - 公开演示数据必须人工替换为模拟项目。
 - `ModelUsage` 不应保存完整输入文本，只保存统计和任务类型。
 - AI 输出不得覆盖用户手工修改而不留痕迹。

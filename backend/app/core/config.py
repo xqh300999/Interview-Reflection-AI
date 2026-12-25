@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     asr_model: str = "qwen3-asr-flash"
     asr_timeout_seconds: float = 90.0
     asr_max_audio_bytes: int = 10_000_000
+    asr_price_per_second: Decimal = Decimal("0.00022")
+    audio_storage_dir: str = "runtime/audio"
+    audio_chunk_seconds: int = 200
+    audio_max_chunks: int = 4
+    audio_max_bytes: int = 100_000_000
     max_model_calls_per_session: int = Field(default=5, ge=0)
     max_model_cost_per_session: Decimal = Field(default=Decimal("1"), ge=0)
     total_demo_budget: Decimal = Field(default=Decimal("20"), ge=0)

@@ -83,7 +83,7 @@ def build_asr_usage(result: TranscriptionResult) -> ModelUsage:
         model_name=result.model_name,
         input_tokens=result.input_tokens,
         output_tokens=result.output_tokens,
-        estimated_cost=Decimal("0").quantize(
+        estimated_cost=result.estimated_cost.quantize(
             COST_QUANTUM,
             rounding=ROUND_HALF_UP,
         ),

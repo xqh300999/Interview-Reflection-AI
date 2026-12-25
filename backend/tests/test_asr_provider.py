@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import json
+from decimal import Decimal
 
 import httpx
 import pytest
@@ -50,7 +51,9 @@ def test_bailian_asr_provider_sends_audio_and_returns_transcript() -> None:
         _settings(),
         transport=httpx.MockTransport(handler),
     )
-    result = asyncio.run(provider.transcribe(b"fake audio bytes", "audio/webm"))
+    result = asyncio.run(
+        provider.transcribe(b"fake audio bytes", "audio/webm", audio_seconds=10)
+    )
 
     assert result.provider == "bailian"
     assert result.model_name == "qwen3-asr-flash"
@@ -58,6 +61,7 @@ def test_bailian_asr_provider_sends_audio_and_returns_transcript() -> None:
     assert result.latency_ms >= 0
     assert result.input_tokens == 321
     assert result.output_tokens == 12
+    assert result.estimated_cost == Decimal("0.002200")
 
 
 def test_bailian_asr_provider_requires_api_key() -> None:

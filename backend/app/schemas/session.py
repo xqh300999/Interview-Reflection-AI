@@ -18,6 +18,34 @@ class SessionImportRequest(BaseModel):
     language: str = "zh-CN"
 
 
+class AudioSegmentResponse(BaseModel):
+    start_ms: int
+    end_ms: int
+    text: str
+
+
+class SessionAudioResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    original_filename: str
+    media_type: str
+    byte_size: int
+    duration_ms: int
+    status: str
+    progress_percent: int
+    processed_ms: int
+    transcript: str
+    segments: list[AudioSegmentResponse]
+    provider: str | None
+    model_name: str | None
+    error_message: str | None
+    has_file: bool
+    created_at: datetime
+    started_at: datetime | None
+    completed_at: datetime | None
+
+
 class AnswerResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -147,6 +175,7 @@ class SessionResponse(BaseModel):
     deleted_at: datetime | None
     question_groups: list[QuestionGroupResponse]
     diagnosis: SessionDiagnosisResponse | None = None
+    audio: SessionAudioResponse | None = None
 
 
 class SessionListItem(BaseModel):

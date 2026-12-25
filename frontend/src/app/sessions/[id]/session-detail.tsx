@@ -15,6 +15,7 @@ import {
 import { SessionUsage } from "@/components/session-usage";
 import { DeletedQuestionGroupRow } from "./deleted-question-group-row";
 import { QuestionGroupCard } from "./question-group-card";
+import { SessionAudio } from "./session-audio";
 import { SessionDiagnosis } from "./session-diagnosis";
 
 export function SessionDetail({ sessionId }: { sessionId: string }) {
@@ -24,6 +25,7 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const audioStatus = session?.audio?.status;
 
   useEffect(() => {
     getSession(sessionId, true)
@@ -32,6 +34,28 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
         setError(requestError instanceof Error ? requestError.message : "加载失败");
       });
   }, [sessionId]);
+
+  useEffect(() => {
+    if (audioStatus !== "queued" && audioStatus !== "transcribing") {
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      getSession(sessionId, true)
+        .then((nextSession) => {
+          if (!cancelled) {
+            setSession(nextSession);
+          }
+        })
+        .catch(() => undefined);
+    }, 1200);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [audioStatus, sessionId]);
 
   if (error) {
     return <main className="p-8 text-sm text-amber-700">{error}</main>;
@@ -234,6 +258,7 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
           </p>
         )}
 
+        <SessionAudio key={session.id} session={session} />
         <SessionDiagnosis session={session} onUpdated={setSession} />
         <SessionUsage sessionId={session.id} />
 

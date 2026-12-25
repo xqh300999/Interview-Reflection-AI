@@ -51,6 +51,32 @@ const ASR_STUB_PREFIX = "E2E 本地 ASR stub 转写：我负责接口与数据�
 const RECORDED_REFLECTION_TEXT = "E2E 录音转写编辑：先说明事务边界，再说明个人贡献。";
 const UPLOADED_REFLECTION_TEXT = "E2E 上传转写编辑：先说约束，再说取舍，最后说结果。";
 
+function createSyntheticWav({ seconds = 4, sampleRate = 16_000 } = {}) {
+  const sampleCount = seconds * sampleRate;
+  const dataSize = sampleCount * 2;
+  const wav = Buffer.alloc(44 + dataSize);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + dataSize, 4);
+  wav.write("WAVE", 8);
+  wav.write("fmt ", 12);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(dataSize, 40);
+  for (let index = 0; index < sampleCount; index += 1) {
+    const sample = Math.round(
+      Math.sin((2 * Math.PI * 440 * index) / sampleRate) * 1_200,
+    );
+    wav.writeInt16LE(sample, 44 + index * 2);
+  }
+  return wav;
+}
+
 const pythonExecutable =
   process.env.E2E_PYTHON ??
   (process.platform === "win32"
@@ -69,6 +95,7 @@ let WEB_BASE;
 let stepNumber = 0;
 let asrStubServer;
 let asrStubRequests = 0;
+let asrStubDelayMs = 0;
 
 async function step(name, action) {
   stepNumber += 1;
@@ -227,6 +254,9 @@ async function startAsrStub() {
       // Consume the request body so the client can reuse its connection.
     }
     asrStubRequests += 1;
+    if (asrStubDelayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, asrStubDelayMs));
+    }
     response.writeHead(200, { "Content-Type": "application/json" });
     response.end(
       JSON.stringify({
@@ -268,6 +298,9 @@ async function startServices() {
     LLM_BASE_URL: asrBaseUrl,
     DASHSCOPE_API_KEY: "e2e-local-stub-key",
     CORS_ORIGINS: JSON.stringify([WEB_BASE, `http://localhost:${webPort}`]),
+    AUDIO_CHUNK_SECONDS: "2",
+    AUDIO_MAX_CHUNKS: "8",
+    AUDIO_STORAGE_DIR: `./runtime/e2e-runs/${path.basename(RUN_DIR)}/audio`,
     PYTHONUNBUFFERED: "1",
   };
 
@@ -1095,7 +1128,7 @@ async function main() {
 
   const experiencePages = [
     ["home", "/", "最近复盘"],
-    ["new-session", "/sessions/new", "先导入一份真实问答"],
+    ["new-session", "/sessions/new", "导入一场答辩或面试"],
     ["session-detail", `/sessions/${sessionId}`, "模型调用与估算"],
     ["review", "/review", "复习中心"],
     ["retry", `/review/${ids.questionId}`, "重答与对比"],
@@ -1119,7 +1152,7 @@ async function main() {
   await step("键盘完成新建复盘核心表单", async () => {
     await setViewport(1440, 1200);
     await page.navigate(`${WEB_BASE}/sessions/new`);
-    await page.waitForText("先导入一份真实问答");
+    await page.waitForText("导入一场答辩或面试");
     await new Promise((resolve) => setTimeout(resolve, 800));
     const keyboardTitle = `D051 键盘验收 ${runId}`;
     await page.evaluate(`document.querySelector("#session-title").focus(); true`);
@@ -1146,7 +1179,126 @@ async function main() {
     await page.screenshot(path.join(ARTIFACT_DIR, "19-keyboard-created-session.png"));
   });
 
-  console.log("\n发布加固 E2E PASS: 25 步（核心链路 + AI 诊断 + 语音反思 + 模型用量/预算 + 响应式/键盘/错误/空状态验收）");
+  await step("上传合成音频并离开页面，确认后台转写、时间标注与点击跳段", async () => {
+    await setViewport(1440, 1200);
+    const audioTitle = `D054 音频后台导入 ${runId}`;
+    const audioPath = path.join(RUN_DIR, "d054-synthetic.wav");
+    const uploadedWav = createSyntheticWav();
+    await writeFile(audioPath, uploadedWav);
+    const usageSummaryBeforeAudioImport = await api("/model-usage/summary");
+    const asrRequestsBeforeAudioImport = asrStubRequests;
+
+    asrStubDelayMs = 3_000;
+    try {
+      await page.navigate(`${WEB_BASE}/sessions/new`);
+      await page.waitForText("音频导入");
+      await page.fill("#audio-session-title", audioTitle);
+      await page.setFiles("#audio-file", [audioPath]);
+      await waitForButtonEnabled("上传音频并开始转写");
+      await page.clickText("上传音频并开始转写");
+      await page.waitFor(
+        `location.pathname.startsWith("/sessions/") && location.pathname !== "/sessions/new"`,
+        "audio session navigation",
+        30_000,
+      );
+      const audioSessionId = await page.evaluate(
+        `location.pathname.split("/").filter(Boolean).pop()`,
+      );
+      const startedSession = await api(`/sessions/${audioSessionId}`);
+      assert.equal(startedSession.title, audioTitle);
+      assert.ok(["queued", "transcribing"].includes(startedSession.audio.status));
+      assert.equal(startedSession.audio.original_filename, "d054-synthetic.wav");
+      assert.equal(startedSession.audio.has_file, true);
+
+      await page.waitForText("音频转写");
+      await page.waitForText("服务端后台正在转写，离开本页也会继续。", 20_000);
+      const progressBeforeLeaving = await page.evaluate(
+        `Number(document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") ?? -1)`,
+      );
+      assert.ok(progressBeforeLeaving >= 0 && progressBeforeLeaving < 100);
+      await page.screenshot(path.join(ARTIFACT_DIR, "20-audio-transcribing.png"));
+
+      await page.navigate(`${WEB_BASE}/`);
+      const completedSession = await waitUntil(
+        async () => {
+          const session = await api(`/sessions/${audioSessionId}`);
+          return session.audio?.status === "completed" && session.status === "ready"
+            ? session
+            : null;
+        },
+        {
+          timeoutMs: 45_000,
+          message: "background audio transcription to finish after leaving the page",
+        },
+      );
+      assert.equal(asrStubRequests, asrRequestsBeforeAudioImport + 2);
+      assert.equal(completedSession.audio.progress_percent, 100);
+      assert.equal(completedSession.audio.processed_ms, completedSession.audio.duration_ms);
+      assert.equal(completedSession.audio.segments.length, 2);
+      assert.ok(
+        completedSession.audio.segments.every(
+          (segment) =>
+            segment.text.includes(ASR_STUB_PREFIX) &&
+            segment.start_ms >= 0 &&
+            segment.end_ms <= completedSession.audio.duration_ms,
+        ),
+      );
+      assert.ok(completedSession.audio.transcript.includes(ASR_STUB_PREFIX));
+      assert.equal(completedSession.question_groups.length, 0);
+
+      const audioUsage = await api(`/sessions/${audioSessionId}/usage`);
+      assert.equal(audioUsage.call_count, 2);
+      assert.equal(audioUsage.success_count, 2);
+      assert.equal(audioUsage.failed_count, 0);
+      const usageSummaryAfterAudioImport = await api("/model-usage/summary");
+      assert.equal(
+        usageSummaryAfterAudioImport.call_count,
+        usageSummaryBeforeAudioImport.call_count + 2,
+      );
+      assert.ok(
+        Number(usageSummaryAfterAudioImport.estimated_cost) >
+          Number(usageSummaryBeforeAudioImport.estimated_cost),
+      );
+
+      const audioResponse = await fetch(
+        `${API_BASE}/sessions/${audioSessionId}/audio`,
+      );
+      assert.equal(audioResponse.status, 200);
+      const servedAudio = Buffer.from(await audioResponse.arrayBuffer());
+      assert.deepEqual(servedAudio, uploadedWav);
+
+      await page.navigate(`${WEB_BASE}/sessions/${audioSessionId}`);
+      await page.waitForText("转写完成", 20_000);
+      await page.waitForText("时间标注转写（2 段）", 20_000);
+      await page.waitFor(
+        `document.querySelectorAll('section[aria-labelledby="session-audio-heading"] ol button').length === 2`,
+        "two clickable transcript segments",
+        20_000,
+      );
+      const segmentLabel = await page.evaluate(`(() => {
+        const buttons = [...document.querySelectorAll('section[aria-labelledby="session-audio-heading"] ol button')];
+        const target = buttons[1];
+        target.click();
+        return target.getAttribute("aria-label");
+      })()`);
+      assert.ok(segmentLabel.includes("从 "));
+      await page.waitFor(
+        `(() => {
+          const audio = document.querySelector('audio[aria-label="复盘音频播放器"]');
+          return Boolean(audio && audio.currentTime >= 1.5);
+        })()`,
+        "audio jump to the second segment",
+        10_000,
+      );
+      await page.screenshot(
+        path.join(ARTIFACT_DIR, "21-audio-completed-segment-jump.png"),
+      );
+    } finally {
+      asrStubDelayMs = 0;
+    }
+  });
+
+  console.log("\n发布加固 E2E PASS: 26 步（核心链路 + AI 诊断 + 语音反思 + 音频后台导入 + 模型用量/预算 + 响应式/键盘/错误/空状态验收）");
   console.log(`Artifacts: ${ARTIFACT_DIR}`);
 }
 

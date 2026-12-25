@@ -338,14 +338,14 @@ queued
 
 ### 4.12 语音反思
 
-已实现（D030、D033），每个活动问题至多一条文字反思；D030 先支持上传本地音频文件，D033 补齐浏览器内麦克风录音、暂停/继续和重录，两者复用同一转写接口。音频不保存、不返回、不写日志。
+已实现（D030、D033），每个活动问题至多一条文字反思；D030 先支持上传本地音频文件，D033 补齐浏览器内麦克风录音、暂停/继续和重录，两者复用同一转写接口。这一题内反思链路不保存、不返回音频，也不写日志；D054 的复盘级音频另有本机持久化、回放和进度接口，见 4.26。
 
 - `GET /api/v1/questions/{question_id}/reflection`：返回反思对象或 `null`。对象包含 `id`、`question_id`、`audio_reference`（恒为 `null`）、`transcript`、`self_rating`、`key_reason`、`next_action`、`created_at`、`updated_at`。
 - `PUT /api/v1/questions/{question_id}/reflection`：JSON 保存或覆盖文字反思；`transcript` 去除首尾空白后必须非空，`self_rating` 可空且为 1–5，`key_reason`、`next_action` 可空；请求不带音频。
 - `DELETE /api/v1/questions/{question_id}/reflection`：删除文字反思，返回 204；重复删除仍为 204。
 - `POST /api/v1/questions/{question_id}/reflection/transcribe`：`multipart/form-data` 的 `audio` 字段；只接受 `audio/*` 白名单（归一化为 `audio/webm`、`audio/wav` 等），空文件 422、超过 10MB 413、不支持类型 415。返回 `{transcript, provider, model_name, latency_ms}`，不自动保存；缺少密钥或上游失败返回 502。
-- 四个接口都要求场次、问题组和问题未软删除（否则 404）；候选问题不存在也返回 404。成功转写通过百炼 OpenAI 兼容接口发送 `input_audio` Base64 Data URI 且 `stream=false`，不新增 SDK，不存音频；`reflections` 与迁移 `b97021ef319e` 的字段见 `docs/08-data-model.md` 第 3.11 节。
-- 已验证：真实合成 WAV 在隔离 SQLite 的 HTTP 路径转写 200（`qwen3-asr-flash`，1032ms），转写后 GET 仍为 `null`；D033 在 headless Edge + fake media device 下验证了浏览器录音的开始、暂停、继续、重录、停止转写和权限拒绝路径；全量后端 86 项通过，前端 lint/build 通过。尚未实现音频回放、异步任务、低置信度建议和 ASR 单价/账单对账，也未在真实物理麦克风上评估录音质量；D031 已接入调用前预算硬上限，D032 已记录进入 Provider 后的失败转写。
+- 四个接口都要求场次、问题组和问题未软删除（否则 404）；候选问题不存在也返回 404。成功转写通过百炼 OpenAI 兼容接口发送 `input_audio` Base64 Data URI 且 `stream=false`，不新增 SDK；该题内反思路径不存音频，`reflections` 与迁移 `b97021ef319e` 的字段见 `docs/08-data-model.md` 第 3.11 节。
+- 已验证：真实合成 WAV 在隔离 SQLite 的 HTTP 路径转写 200（`qwen3-asr-flash`，1032ms），转写后 GET 仍为 `null`；D033 在 headless Edge + fake media device 下验证了浏览器录音的开始、暂停、继续、重录、停止转写和权限拒绝路径；全量后端 86 项通过，前端 lint/build 通过。该题内反思链路不做音频回放或后台任务，也未实现低置信度建议、账单对账或真实物理麦克风质量评估；D054 的复盘级音频切片单独提供本机回放、后台分段转写、进度与点击定位（4.26）。
 
 ### 4.13 重答
 
@@ -466,7 +466,7 @@ queued
 - `MAX_MODEL_CALLS_PER_SESSION`（默认 5）、`MAX_MODEL_COST_PER_SESSION`（默认 1）、`TOTAL_DEMO_BUDGET`（默认 20）由 `Settings` 读取，代码默认值与用户确认值一致，不新增模型或迁移。
 - `POST /api/v1/sessions/import` 在调用问题提取 Provider 前检查全库估算费用（此时新场次还没有调用记录）；`POST /api/v1/questions/{question_id}/reflection/transcribe` 在调用 ASR 前同时检查本场已有调用次数、本场估算费用和全库估算费用。检查使用 `>=`，达到即返回 429 且不调用 Provider。全库合计包括已软删除场次的成功记录，避免通过删除场次绕过预算；不预付下一次可能把估算值推过阈值的费用。
 - `GET /api/v1/sessions/{session_id}/usage` 的六个新字段中，`model_call_limit` / `model_cost_limit` / `total_demo_budget` / `total_demo_estimated_cost` 给出当前硬上限与累计值，`next_model_call_allowed` / `next_model_call_block_reason` 给出下一次调用判断及中文原因。手动 `budget_limit` 仍只作观测阈值，不参与硬阻断。
-- 成功 ASR 调用记录为 `ModelUsage(task_type="asr_transcription")`，token 取上游 usage（缺失记 0），因尚无用户确认的 ASR 单价，估算费用为 0；本场调用次数同时包含问题提取与 ASR。D032 起，已经进入 Provider 调用后的提取/ASR 失败也写入 `failed` 记录（见下）。
+- 成功 ASR 调用记录为 `ModelUsage(task_type="asr_transcription")`，token 取上游 usage（缺失记 0）。D054 起已知音频时长的复盘分段转写按用户确认的 0.00022 元/秒估算费用；题内反思未传音频时长，仍记 0。本场调用次数同时包含问题提取与 ASR。D032 起，已经进入 Provider 调用后的提取/ASR 失败也写入 `failed` 记录（见下）。
 - D031 完成时验证：后端全量 **82 passed**（3 条既有警告，21.89 秒），`ruff` 通过；新增 `backend/tests/test_model_budget_api.py` 6 项，覆盖默认上限、达到次数/费用 429 且不调用 Provider、全库含已删除记录、成功 ASR usage；失败调用语义已由 D032 改为记录 failed usage。前端 ESLint 和 build 通过；未做独立 HTTP 预览或交互式浏览器点击。
 
 已实现（D032）：失败模型调用观测
@@ -483,7 +483,7 @@ queued
 `GET /api/v1/model-usage/summary`
 
 - 只读接口，无查询参数；聚合全部 `ModelUsage`（含已软删除场次、失败调用和 `session_id=NULL` 的未建场次失败），与 D031 全库预算、D032 全局失败列表采用同一数据范围。返回 `call_count`、`success_count`、`failed_count`、`session_count`、`input_tokens`、`output_tokens`、`estimated_cost`、`total_latency_ms`、`total_demo_budget`、`remaining_demo_budget`、`demo_budget_reached` 和 `by_task_type`。
-- `session_count` 只统计 `session_id` 非空的场次数；`by_task_type` 按 `task_type` 升序，每项返回同一口径的 `task_type`、`call_count`、`success_count`、`failed_count`、`input_tokens`、`output_tokens`、`estimated_cost`、`total_latency_ms`。估算费用汇总保留 6 位小数，余额下限为 0；`demo_budget_reached` 使用 `estimated_cost >= total_demo_budget`，与 D031 的硬上限判断同口径。费用只汇总已记录估算值，不代表供应商账单，也不推断 ASR 单价。
+- `session_count` 只统计 `session_id` 非空的场次数；`by_task_type` 按 `task_type` 升序，每项返回同一口径的 `task_type`、`call_count`、`success_count`、`failed_count`、`input_tokens`、`output_tokens`、`estimated_cost`、`total_latency_ms`。估算费用汇总保留 6 位小数，余额下限为 0；`demo_budget_reached` 使用 `estimated_cost >= total_demo_budget`，与 D031 的硬上限判断同口径。费用只汇总已记录估算值，不代表供应商账单；D054 对已知时长的 ASR 使用已确认单价估算，未传时长的旧反思仍记 0。
 - 首页 `frontend/src/components/model-usage-summary.tsx` 展示累计调用、token、估算费用、预算余额、预算进度条及按任务类型表格，并提供刷新；数据只读，不改变任何单场 budget 或失败列表。D039 验证：新增 `backend/tests/test_model_usage_summary_api.py` 3 项，全量 **99 passed, 3 warnings in 20.78s**，`ruff`、前端 ESLint 和 `next build` 通过；隔离 SQLite + Mock 的 HTTP 调用及 headless Edge DOM 渲染已确认，但不是完整点击 E2E。未修改 `backend/runtime/dev.db`，未调用真实模型。
 
 ### 4.16 删除和导出
@@ -618,6 +618,17 @@ D042 在既有 `PATCH /api/v1/question-groups/{group_id}` 的问题卡更新项�
 - 前端首页“最近复盘”为已诊断场次显示“已 AI 诊断”；场次详情页提供“开始 AI 诊断”、算法结果与逐题发现、本次新增任务数和可读错误。新增 `test_session_diagnosis_api.py` 6 项、`test_bailian_provider.py` 2 项；后端全量 **142 passed, 3 warnings in 35.28s**，`ruff`、ESLint、`next build`（Next.js 16.4.6，7 页）通过；`node e2e\run.mjs` **25/25 通过**（run `20261225152954-35928`），浏览器实际点击诊断、检查发现并验证首页标签与刷新保持。未改 `dev.db`、未调用真实付费 LLM/ASR、未读取私有样本。
 - 边界：本切片只实现活动场次的手动同步诊断；不做自动诊断、批量/后台任务、转写清洗、音频播放或逐句时间戳，后者留待后续单独设计与验证。
 
+### 4.26 复盘音频导入、后台分段转写与回放（D054）
+
+已实现 `POST /api/v1/sessions/import-audio`（201，`multipart/form-data`：`audio` 文件、可选 `title`、`session_type`）。新建复盘页“音频导入”入口接受常见音频后缀（mp3/m4a/wav/ogg/webm 等，以白名单与媒体探测为准）；空文件/不支持类型返回 422/415，超过 `AUDIO_MAX_BYTES`（默认 100MB）返回 413。提交时校验收到的音频可被 FFmpeg 识别，创建 `ready` 场次、`SessionAudio(status="queued")` 与 `raw_text` 占位后，由进程内 `BackgroundTasks` 在响应后独立会话中转写；空标题可由上传文件名生成。提交响应在完成前不含转写结果。
+
+- `GET /api/v1/sessions/{session_id}/audio`：返回已保存的原始音频（支持媒体播放器跳转）；场次或音频文件不可用、场次已软删除时 404。
+- `GET /api/v1/sessions/{session_id}`：新增 `audio` 对象（`id`、文件名/类型/字节数/时长、`status`、`progress_percent`、`processed_ms`、`transcript`、`segments[]`、`provider`、`model_name`、`error_message`、`has_file` 及时间字段）；没有音频则为 `null`。`segments` 每项含 `start_ms`、`end_ms`、`text`，前端点击段落会设置音频当前时间并高亮。
+- 转写使用 FFmpeg 把源音频转为 16kHz 单声道 PCM WAV，按 `AUDIO_CHUNK_SECONDS=200` 分段、最多 `AUDIO_MAX_CHUNKS=4` 段（约 800 秒）；超过上限的音频在提交时拒绝。后续段在上游失败时停止，保存已得全文/段落并置 `failed` 及可读错误。`queued → transcribing → completed | failed`，`progress_percent` 和 `processed_ms` 随段更新。状态保存在数据库，浏览器轮询场次详情；关闭/刷新页面不会取消服务端进程内任务。
+- 每段在调用百炼 ASR 前执行 D031 硬上限（本场已有次数、本场估算费用、全局估算费用，`>=` 即 429）；`ModelUsage(task_type="asr_transcription")` 记录成功/失败与实际 tokens/耗时；成功费用按音频秒数 × `ASR_PRICE_PER_SECOND=0.00022` 元/秒，失败记 0 且计次。服务启动后没有从数据库恢复 `queued/transcribing` 的持久队列，也不提供取消或重新转写入口；这些是后续切片。
+- 审计/隐私：原始文件保存在本机 Git 忽略的 `AUDIO_STORAGE_DIR`（默认 `backend/runtime/audio`），`SessionAudio.stored_name` 为随机名；JSON 导出与备份不含音频本体和本机路径。软删除场次后音频 GET 404、详情不返回音频；恢复后重新可见；整场永久擦除删除音频文件和数据库行。D030/D033 的题内反思音频仍只在请求内存使用。转写后的 AI 清洗/合理性与“是否进入复盘”由用户决定尚未实现（D055）。
+- 验证：新增 `test_session_audio_api.py` 7 项（导入/分段、状态进度、点击定位数据、预算/费用、软删/恢复/永久擦除、JSON 不泄露等）及迁移断言；全量 **149 passed, 3 warnings in 43.03s**，`ruff check app tests alembic`、ESLint、`next build`（Next.js 16.4.6，7 页）通过；隔离 SQLite + Mock 的 `node e2e\run.mjs` **26/26 通过**（run `20261225161047-42988`），实际选文件、轮询转写中/完成、播放与逐段点击定位已验证；截图 `20-audio-transcribing.png`、`21-audio-completed-segment-jump.png`。文档同步后最终复跑 **149 passed, 3 warnings in 50.15s**，`ruff`、ESLint、`next build`（7 页）和 `node e2e\run.mjs` **26/26 通过**（run `20261225162802-42352`）均再次通过。未改 `dev.db`、未调用真实付费 ASR、未读取私有样本。
+
 ## 5. AI 调用流程与预算
 
 ### 5.1 文字导入版本
@@ -643,6 +654,8 @@ D042 在既有 `PATCH /api/v1/question-groups/{group_id}` 的问题卡更新项�
 - 转写修正只处理低置信度、术语和数字片段。
 - 分析阶段仍然只使用问题和回答片段，不重复发送全文。
 
+D054 的“复盘音频”入口不调用文字提取 LLM：后台只调用 ASR 逐段转写并把带估算时间边界的文本写入场次 `raw_text`；后续分析仍需用户另行发起。尚未实现转写清洗/AI 合理性判断。
+
 ### 5.3 用户后续动作
 
 - 语音反思：每次 1 次转写，必要时 1 次整理。
@@ -666,6 +679,8 @@ D042 在既有 `PATCH /api/v1/question-groups/{group_id}` 的问题卡更新项�
 - 时间戳。
 - 说话人区分。
 - 词级或片段级置信度。
+
+D054 的分段结果只有由字符权重估算的段内起止时间，不是 ASR 返回的词级时间戳或置信度；详情页据此提供近似定位和回放。
 
 ### 6.2 规则和术语第二层
 
@@ -731,10 +746,13 @@ AI 输出必须包含：
 - 长音频转写使用异步任务并显示进度。
 - 前端应允许用户离开页面后回来查看状态。
 
+D054 已用响应后的进程内后台任务、数据库状态与轮询实现“离开页面继续、回来查看”，但不跨进程重启恢复，不可取消；超时/失败保留可读错误，失败后的手动重试尚未提供。
+
 ## 8. 隐私和安全
 
 - 上传使用短期签名地址。
 - 音频和原始转写默认私有。
+- D054 的导入音频只保存在本机私有且 Git 忽略的 `AUDIO_STORAGE_DIR`，通过 API 回放；JSON 备份不包含音频本体，软删除隐藏、永久擦除后删除；旧题内反思音频仍仅在请求内存使用。
 - 模型调用前移除不必要的个人身份信息。
 - 日志不记录全文和密钥。
 - 用户删除场次时执行级联清理。

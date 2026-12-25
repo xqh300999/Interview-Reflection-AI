@@ -1,5 +1,6 @@
 import base64
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 from time import perf_counter
 
 import httpx
@@ -19,6 +20,7 @@ class TranscriptionResult:
     latency_ms: int
     input_tokens: int = 0
     output_tokens: int = 0
+    estimated_cost: Decimal = Decimal("0")
 
 
 def _usage_token_count(body: object, key: str) -> int:
@@ -53,6 +55,7 @@ class BailianASRProvider:
         self._timeout = settings.asr_timeout_seconds
         self._transport = transport
         self.model_name = settings.asr_model
+        self._price_per_second = settings.asr_price_per_second
 
     def _request_body(self, audio_bytes: bytes, media_type: str) -> dict[str, object]:
         encoded = base64.b64encode(audio_bytes).decode("ascii")
@@ -78,6 +81,8 @@ class BailianASRProvider:
         self,
         audio_bytes: bytes,
         media_type: str,
+        *,
+        audio_seconds: float | None = None,
     ) -> TranscriptionResult:
         started_at = perf_counter()
         try:
@@ -117,6 +122,13 @@ class BailianASRProvider:
             latency_ms=latency_ms,
             input_tokens=_usage_token_count(body, "prompt_tokens"),
             output_tokens=_usage_token_count(body, "completion_tokens"),
+            estimated_cost=(
+                (Decimal(str(max(audio_seconds, 0))) * self._price_per_second).quantize(
+                    Decimal("0.000001"), rounding=ROUND_HALF_UP
+                )
+                if audio_seconds is not None
+                else Decimal("0")
+            ),
         )
 
 

@@ -112,6 +112,32 @@ export type SessionDiagnosisResponse = {
   review_tasks_created: number;
 };
 
+export type AudioSegmentResponse = {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+};
+
+export type SessionAudioResponse = {
+  id: string;
+  original_filename: string;
+  media_type: string;
+  byte_size: number;
+  duration_ms: number;
+  status: "queued" | "transcribing" | "completed" | "failed";
+  progress_percent: number;
+  processed_ms: number;
+  transcript: string;
+  segments: AudioSegmentResponse[];
+  provider: string | null;
+  model_name: string | null;
+  error_message: string | null;
+  has_file: boolean;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+};
+
 export type SessionResponse = {
   id: string;
   title: string;
@@ -121,6 +147,7 @@ export type SessionResponse = {
   deleted_at: string | null;
   question_groups: QuestionGroupResponse[];
   diagnosis: SessionDiagnosisResponse | null;
+  audio: SessionAudioResponse | null;
 };
 
 export type SessionListItem = Omit<SessionResponse, "question_groups">;
@@ -356,6 +383,26 @@ export async function importSessionBackup(backup: unknown): Promise<SessionRespo
   return response.json() as Promise<SessionResponse>;
 }
 
+export async function importAudioSession(
+  title: string,
+  file: File,
+): Promise<SessionResponse> {
+  const formData = new FormData();
+  formData.set("title", title);
+  formData.set("session_type", "defense");
+  formData.set("file", file);
+  const response = await fetch(`${apiBaseUrl}/sessions/import-audio`, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response, "导入音频失败"));
+  }
+
+  return response.json() as Promise<SessionResponse>;
+}
+
 export type LibraryBackupImportResponse = {
   imported_session_count: number;
   imported_deleted_session_count: number;
@@ -551,6 +598,10 @@ export function sessionExportUrl(
   format: "markdown" | "json" = "markdown",
 ): string {
   return `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}/export?format=${format}`;
+}
+
+export function sessionAudioUrl(sessionId: string): string {
+  return `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}/audio`;
 }
 
 async function readErrorDetail(response: Response, fallback: string): Promise<string> {
