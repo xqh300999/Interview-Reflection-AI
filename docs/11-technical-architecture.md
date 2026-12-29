@@ -227,7 +227,9 @@ class LLMProvider(Protocol):
 - 所有输出必须经过 Pydantic 或 JSON Schema 校验。
 - 失败时不允许直接把原始模型输出写入数据库。
 - 每次调用记录 `ModelUsage`。
+- 跨场次调用与估算费用总览只读聚合 `ModelUsage`（含失败和已软删除场次），不另建汇总表；预算余额与调用前硬上限同口径。
 - 提示词文件带版本号。
+- D055 新增 `TranscriptReviewer` Protocol 与 `build_transcript_reviewer` 工厂，输入为待审核转写文本，输出结构化审核结果（合理性与问题、可编辑清洗稿、问题组草稿）；与文字提取一样必须整包校验，失败不落半成品。审核成功/失败都写 `ModelUsage(task_type="transcript_review")` 并受 D031 调用前硬上限约束；Mock 默认实现只用于可重复验收，不能替代真实模型质量评估。审核与确认应用拆成两次用户动作，应用事务才写问题卡。
 
 ## 10. Storage 抽象
 
@@ -319,6 +321,7 @@ MAX_MODEL_COST_PER_SESSION
 5. 实现问题组列表和问题卡详情。
 6. 接入真实 LLM。
 7. 记录模型调用和成本。
+8. 提供跨场次模型调用与估算费用总览。
 
 ### Sprint 2
 
@@ -328,6 +331,17 @@ MAX_MODEL_COST_PER_SESSION
 4. 录音上传和异步转写。
 5. 转写校对和 AI 修正建议。
 6. Docker 部署、测试和演示。
+
+### Docker 启动约定（D035）
+
+- `backend/Dockerfile` 复制 Alembic 配置、迁移和 `docker-entrypoint.sh`；入口脚本先执行 `alembic upgrade head`，成功后才 `exec` 容器命令。默认迁移最多重试 30 次、每次间隔 2 秒，可由 `DB_MIGRATION_MAX_ATTEMPTS`、`DB_MIGRATION_RETRY_SECONDS` 调整。
+- `infra/docker-compose.yml` 以 PostgreSQL 健康为 API 的前置条件，以 `/api/v1/health` 健康为 Web 的前置条件；前端镜像通过 `NEXT_PUBLIC_API_URL` build arg 在构建期注入 API 地址。前后端 `.dockerignore` 排除本地 `.env*`、`*.enc` 和 `runtime`。
+- 2026-12-24 已在 WSL2 Ubuntu 26.04.1 LTS 的 Docker Engine 29.1.3 + Compose 2.40.3+ds1 上，从干净 HEAD 导出的 ext4 上下文完成 API/Web 镜像构建与 PostgreSQL 16.16、API、Web 三容器启动：空卷执行 13 个迁移到 `2f8937f32558`，健康检查、首页、Mock 导入、复习和文字重答冒烟通过。Windows 主机仍没有 Docker；直接构建 E: 目录曾因旧 `backend/.pytest_cache` 的 Windows ACL 导致 BuildKit `xattr` 失败，改用导出上下文并配置 WSL daemon 镜像源。D050 已补验并发、重启持久化、迁移失败重试与 30 分钟负载，范围仅限隔离单机 Compose / PostgreSQL 16.16 / 合成数据 / 4 个读 worker；更大规模/多实例和其他版本仍未验证。
+
+### PostgreSQL 时间列约定（D036）
+
+- 所有模型时间列显式使用 `DateTime(timezone=True)`，存储 UTC；`utc_now()` 返回带时区的 UTC。D036 在临时 PostgreSQL 16.6 上实测原 19 列为 `timestamp without time zone` 导致导入报 `can't subtract offset-naive and offset-aware datetimes`，因此新增迁移 `2f8937f32558`：PostgreSQL 用 `USING "列" AT TIME ZONE 'UTC'` 将旧值转为 `timestamp with time zone`，降级反向转回 UTC naive，SQLite 跳过。
+- 已用真实 PostgreSQL 16.6 验证空库全量升级 13 个迁移、19 列类型、mock 导入 201、复习 200 和降级/升级按 UTC 转换；随后 D035 回填在 WSL2 Docker Compose 容器内再次验证空卷迁移、健康检查、Mock 导入、复习和文字重答。D050 在隔离 PostgreSQL 16.16 Compose 环境补验 20 并发导入/复习、API 与 Compose 重启持久化、临时坏迁移重试后回滚和 30 分钟 4-worker 负载；未调用真实 LLM/ASR，未读取私有样本。
 
 ## 15. 首版不采用的方案
 
@@ -345,7 +359,7 @@ MAX_MODEL_COST_PER_SESSION
 - 任务轮询在任务量增大后需要升级。
 - 当前只支持单用户或简单账户。
 - 初始评估集只有少量样本。
-- 真实 ASR 和模型成本尚未完成实测。
+- D054 已按用户确认的 0.00022 元/秒单价估算已知时长的 ASR 费用；真实付费 ASR 调用与供应商账单对账尚未完成，D039 已补跨场次调用/估算费用总览，时间趋势、按场次明细和真实账单口径仍待后续。D054 的复盘音频使用本机私有文件目录、进程内后台任务与状态轮询，持久任务队列、重启恢复尚未实现。D055 已补用户主动的转写审核草稿与确认应用，但仍是单次最新草稿（无多轮历史、逐条 diff 或自动重试调度）；默认 Mock 的审核只验证流程，真实 LLM 审核质量及真实付费链路仍未验收。
 
 ## 17. 技术选择标准
 

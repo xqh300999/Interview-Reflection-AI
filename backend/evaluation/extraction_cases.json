@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "description": "用于评估确定性 MockQuestionExtractor 的合成答辩片段；不是真实答辩或 LLM 质量基准。",
+  "cases": [
+    {
+      "id": "campus-marketplace",
+      "title": "校园二手交易平台（合成）",
+      "transcript": "问答记录\n\nQ\n为什么选择将交易通知实现为异步任务？\n教授 · 第 1 题\n\nA\n因为高峰期消息量大，同步发送会拖慢发布流程，所以使用队列削峰，并设置了失败重试。\n\nQ\n追问\n队列消息重复时你们如何保证幂等？\n教授 · 第 1 题\n\nA\n每次事件带唯一事件编号，消费者在同一事务里记录处理结果，重复事件直接跳过。\n\nQ\n你们如何通过测试数据评估系统稳定性？\n专家 · 第 2 题\n\nA\n做了并发测试和故障恢复演练，记录了 P95 延迟、错误率和恢复时间。\n\nQ\n追问\n如果消息积压到阈值，系统怎样降级？\n专家 · 第 2 题\n\nA\n优先暂停非核心通知并记录告警，核心消息继续处理，恢复后再补发。",
+      "expected": [
+        {
+          "question_text": "为什么选择将交易通知实现为异步任务？",
+          "group_no": 1,
+          "question_type": "main",
+          "depth": 0,
+          "intent_codes": ["decision_basis"],
+          "severity": 4,
+          "answer_text": "因为高峰期消息量大，同步发送会拖慢发布流程，所以使用队列削峰，并设置了失败重试。"
+        },
+        {
+          "question_text": "队列消息重复时你们如何保证幂等？",
+          "group_no": 1,
+          "question_type": "follow_up",
+          "depth": 1,
+          "intent_codes": ["ownership"],
+          "severity": 3,
+          "answer_text": "每次事件带唯一事件编号，消费者在同一事务里记录处理结果，重复事件直接跳过。",
+          "parent_text": "为什么选择将交易通知实现为异步任务？"
+        },
+        {
+          "question_text": "你们如何通过测试数据评估系统稳定性？",
+          "group_no": 2,
+          "question_type": "main",
+          "depth": 0,
+          "intent_codes": ["evidence", "ownership"],
+          "severity": 5,
+          "answer_text": "做了并发测试和故障恢复演练，记录了 P95 延迟、错误率和恢复时间。"
+        },
+        {
+          "question_text": "如果消息积压到阈值，系统怎样降级？",
+          "group_no": 2,
+          "question_type": "follow_up",
+          "depth": 1,
+          "intent_codes": ["evidence", "failure_boundary"],
+          "severity": 5,
+          "answer_text": "优先暂停非核心通知并记录告警，核心消息继续处理，恢复后再补发。",
+          "parent_text": "你们如何通过测试数据评估系统稳定性？"
+        }
+      ]
+    },
+    {
+      "id": "lab-seat-booking",
+      "title": "实验室座位预约（合成）",
+      "transcript": "问答记录\n\nQ\n为什么把预约冲突控制放在数据库事务里？\n教授 · 第 1 题\n\nA\n因为抢同一座位的请求必须串行判断，所以把校验和占用放在同一个事务，避免超卖。\n\nQ\n追问\n如果两个请求同时锁定同一个座位，失败的那一个怎么恢复？\n教授 · 第 1 题\n\nA\n失败请求会回滚自己的事务，前端提示用户重试；不会留下半完成记录。\n\nQ\n追问\n这里的恢复机制你们做过哪些故障演练？\n教授 · 第 1 题\n\nA\n模拟了数据库重启和连接中断，确认未提交事务回滚，并验证了告警和手工补录流程。",
+      "expected": [
+        {
+          "question_text": "为什么把预约冲突控制放在数据库事务里？",
+          "group_no": 1,
+          "question_type": "main",
+          "depth": 0,
+          "intent_codes": ["decision_basis"],
+          "severity": 4,
+          "answer_text": "因为抢同一座位的请求必须串行判断，所以把校验和占用放在同一个事务，避免超卖。"
+        },
+        {
+          "question_text": "如果两个请求同时锁定同一个座位，失败的那一个怎么恢复？",
+          "group_no": 1,
+          "question_type": "follow_up",
+          "depth": 1,
+          "intent_codes": ["failure_boundary"],
+          "severity": 5,
+          "answer_text": "失败请求会回滚自己的事务，前端提示用户重试；不会留下半完成记录。",
+          "parent_text": "为什么把预约冲突控制放在数据库事务里？"
+        },
+        {
+          "question_text": "这里的恢复机制你们做过哪些故障演练？",
+          "group_no": 1,
+          "question_type": "follow_up",
+          "depth": 2,
+          "intent_codes": ["ownership", "failure_boundary"],
+          "severity": 5,
+          "answer_text": "模拟了数据库重启和连接中断，确认未提交事务回滚，并验证了告警和手工补录流程。",
+          "parent_text": "如果两个请求同时锁定同一个座位，失败的那一个怎么恢复？"
+        }
+      ]
+    },
+    {
+      "id": "course-team-sync",
+      "title": "课程项目周报助手（合成）",
+      "transcript": "用户\n我们做的是课程项目周报助手，用户可以在线填写进度。\n\n教授\n为什么选择用规则引擎生成提醒？\n\n用户\n因为提醒条件清晰、需要离线运行，规则配置也便于老师检查。\n\n教授\n这些规则有没有留下测试数据？\n\n用户\n有，我们整理了二十条周报样例和对应提醒结果。\n\n教授\n如果数据同步失败，系统怎么恢复？\n\n用户\n失败任务会进入重试队列，同时保留错误日志并提示手动恢复。",
+      "expected": [
+        {
+          "question_text": "为什么选择用规则引擎生成提醒？",
+          "group_no": 1,
+          "question_type": "main",
+          "depth": 0,
+          "intent_codes": ["decision_basis"],
+          "severity": 4,
+          "answer_text": "因为提醒条件清晰、需要离线运行，规则配置也便于老师检查。"
+        },
+        {
+          "question_text": "这些规则有没有留下测试数据？",
+          "group_no": 2,
+          "question_type": "main",
+          "depth": 0,
+          "intent_codes": ["evidence"],
+          "severity": 5,
+          "answer_text": "有，我们整理了二十条周报样例和对应提醒结果。"
+        },
+        {
+          "question_text": "如果数据同步失败，系统怎么恢复？",
+          "group_no": 3,
+          "question_type": "main",
+          "depth": 0,
+          "intent_codes": ["evidence", "failure_boundary"],
+          "severity": 5,
+          "answer_text": "失败任务会进入重试队列，同时保留错误日志并提示手动恢复。"
+        }
+      ]
+    }
+  ]
+}

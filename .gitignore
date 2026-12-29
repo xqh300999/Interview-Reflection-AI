@@ -5,6 +5,7 @@ __pycache__/
 venv/
 .pytest_cache/
 .mypy_cache/
+*.egg-info/
 
 # Node
 node_modules/
@@ -16,7 +17,7 @@ coverage/
 # Environment and secrets
 .env
 .env.*
-!.env.example
+!**/.env.example
 
 # Runtime data
 runtime/
@@ -32,3 +33,6 @@ Thumbs.db
 
 # Private reference materials
 assets/references/private/
+
+# Locally built release packages (published as GitHub Release assets)
+assets/releases/
