@@ -33,3 +33,6 @@ Thumbs.db
 
 # Private reference materials
 assets/references/private/
+
+# Locally built release packages (published as GitHub Release assets)
+assets/releases/

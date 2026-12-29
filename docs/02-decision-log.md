@@ -756,3 +756,16 @@
 - 前端：音频转写卡新增可编辑文本域、审核按钮、合理性状态与问题列表、可编辑清洗稿和问题草稿预览；草稿未应用说明审核会消耗一次模型调用，审核通过后才启用“应用草稿到问题卡”，应用后按 `review_applied_at` 显示已应用状态和 N 组/N 题。审核后修改文本需重新审核；确认应用成功后可继续编辑问题卡或走既有 AI 诊断。
 - 验证：新增 `backend/tests/test_session_audio_review_api.py` 4 项、`backend/tests/test_bailian_provider.py` 4 项审核测试，并补充迁移 head 断言；后端全量 **157 passed, 3 warnings in 72.41s**，`ruff check app tests alembic` 通过，ESLint、`next build`（7 页）通过；`node e2e\run.mjs` **27/27 通过**（run `20261225170546-19672`，步骤 27 验证编辑→审核→草稿未入卡→再确认应用；截图 `22-audio-review-draft.png`、`23-audio-review-applied.png` 已查看）。验证使用 Mock/隔离 SQLite/本地 ASR stub，未使用真实付费 LLM/ASR，未读取私有样本，未 push。
 - 边界：当前只保存一次审核结果，不保留审核历史、批量/自动审核、取消或跨会话审核；不是对真实 LLM 语义质量或账单的验证。只对尚无问题卡/发言的音频场次开放；应用后不再走转写审核，后续修改使用现有问题卡编辑；不包含低置信度、说话人分离、词级时间戳或审核后自动重新分段。
+
+## D056：MIT 开源、AI 使用说明与 v0.1.0 离线发布
+
+- 日期：2026-12-29
+- 状态：接受
+- 问题与决策：用户明确授权选择开源许可证、公开源码（push 到 `main`）并创建 `v0.1.0` GitHub Release，同时交付无需自行构建的 Docker Compose 离线部署包；并同意在文档中如实说明 AI 辅助与人工审查分工、第三方素材/协作者按实际列明。采用 **MIT**（Copyright (c) 2026 xqh300999 and contributors），公开当前开发分支到 `main` 并发布 `v0.1.0` 源码与离线包。采用独立性更强的发布配置、三镜像打包和启动脚本，而不是要求课程验收者安装 Python/Node 后重新构建；发布物不含私有样本、真实用户数据或密钥。
+- 许可与说明：新增根目录 `LICENSE`（MIT）及 `docs/16-project-summary.md`（项目总结、技术边界、AI 使用范围、协作说明、验证证据与已知限制）。早期“单人开发”是当时规划约束，实际执行以项目负责人负责范围、验收与发布，DeepSeek Harness 辅助实现和测试为准；未核实的真实姓名、贡献比例或署名不虚构，需对外列出时由项目负责人按实际补充。`AGENTS.md`、README、状态文档与交接文档同步到 v0.1.0/D056。
+- 发布配置：新增 `infra/docker-compose.release.yml`，项目名 `defense-notebook`，API/Web 仅绑定 `127.0.0.1:8000/3000`，PostgreSQL 不向宿主机暴露端口，使用 `postgres_data` 与 `audio_data` 命名卷及健康检查；Web 的 `NEXT_PUBLIC_API_URL` 仍是构建期变量。`infra/offline-release/` 提供 `start.sh`/`start.ps1`、`stop.sh`/`stop.ps1` 和包说明；脚本校验镜像加载，`stop` 保留卷，`docker compose down -v` 才删除数据。PowerShell 脚本保存为带 UTF-8 BOM 的编码以兼容 Windows PowerShell 5.1。
+- 离线包：`assets/releases/v0.1.0/defense-notebook-v0.1.0-offline-deploy.zip` 为 682,577,830 bytes，SHA-256 `88341dd6ced4e5463ad7df3523e41c400ea82547a78c2ed582a82ca5dca244d6`，同目录提供 `.zip.sha256`。包内包含 API、Web 与 `postgres:16-alpine` 三枚镜像 tar.gz、发布 Compose、启动/停止脚本、MIT LICENSE、`VERSION.txt`、`SHA256SUMS.txt` 和快速说明。镜像 tar.gz 约 682 MB 量级；二进制发布包在 `.gitignore` 中排除，只作为 GitHub Release asset 上传，不进源码提交。
+- 实测环境与构建：WSL2 Ubuntu 26.04.1、Docker Engine 29.1.3、Compose 2.40.3+ds1；从本轮发布工作树构建 `defense-notebook-api:v0.1.0` 与 `defense-notebook-web:v0.1.0`（Next.js 16.4.6，7 页），数据库为 `postgres:16-alpine`。构建日志出现 2 条 npm audit 告警（1 low、1 critical），未擅自升级应用依赖，作为已知边界保留。
+- 离线实测：删除本地发布镜像和卷后，从解压 zip 执行 `sh start.sh`，成功加载三枚镜像，空卷应用 17 个 Alembic revision 到 `f8c2d4e6a1b3`；PostgreSQL/API/Web 三容器 healthy，`/api/v1/health`、Web `/` 与 CORS 预检 HTTP 200，`sessions` 初始为空，Mock 导入成功生成 1 组且场次为 `ready`。写入音频卷的 sentinel 与 API 创建的场次在 `sh stop.sh` 后再次 `sh start.sh` 仍保留，迁移不重复执行，Web/API 再次 200。`docs/17-offline-deployment.md` 记录复现步骤、端口/镜像/数据卷清理边界。
+- 默认值与安全边界：容器默认无 `DASHSCOPE_API_KEY` 或 `API_KEY`，`.env` 不进入离线包；真实 LLM 仍默认 Mock。ASR 无本地 Mock 配置，未配置密钥时音频可能停在可读的失败状态；本轮没有调用真实付费 LLM/ASR，也没有核对供应商账单。发布 Compose 使用 `APP_ENV=development`、本地演示默认数据库口令、无登录鉴权/HTTPS/多用户，仅能绑定本机回环地址用于课程答辩或本地演示，不可直接暴露公网，不等于生产部署。
+- 自动化与验证边界：`backend/tests/test_deployment_artifacts.py` 新增 3 项部署契约断言，覆盖发布 Compose、离线脚本、许可证、项目总结/部署文档与打包文件；最终后端 **160 passed, 3 个非阻断警告**，`ruff check app tests alembic` 通过。本轮 Docker 验证是解压离线包后的 HTTP/CORS、迁移、Mock 导入、默认值与卷重启冒烟，没有在容器内重跑 27 步浏览器 E2E（该结果仍是相同应用代码的历史验证）；Windows/macOS 启动脚本也仅做过静态/语法检查，未实跑 Docker Desktop/macOS。

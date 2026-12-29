@@ -1,11 +1,13 @@
 # 软件工程 AI 面试复盘助手
 
 > 暂定产品名：答辩错题本
-> 当前阶段：Sprint 1 收尾，课程两周 MVP 已按九条验收标准通过（D046）；2026-12-25 完成智能评审历史记录读取、转换与隔离库导入验证（D047），提供可重复运行的核心链路浏览器 E2E（D048），并扩展到问题组恢复、真实下载与单场/全库导入的 15 步 E2E（D049）；同日完成隔离 PostgreSQL 16.16 Compose 环境的并发、重启持久化、迁移失败重试与 30 分钟负载验证（D050）；发布加固收尾完成 24 步 E2E 与隔离 Docker/PostgreSQL 主链路验证（D051），并为模型调用失败后的手动重试加入可选 `Idempotency-Key` 幂等（D052）；现支持活动场次用户主动 AI 诊断、首页“已 AI 诊断”标记与缺失复习任务补齐（D053）；D054 新增复盘音频导入、后台分段转写、原始音频回放与逐段定位；D055 新增用户主动的转写审核、可编辑清洗稿与问题组草稿，只有用户确认应用才写入问题卡
+> 当前阶段：**v0.1.0 已公开发布（2026-12-29，D056）**。课程两周 MVP 已按九条验收标准通过（D046），D047–D055 完成历史记录导入、浏览器 E2E、Docker/PostgreSQL 验证、失败重试幂等、主动 AI 诊断、复盘音频转写与审核；提供 MIT 源码、离线 Docker Compose 包、26 页答辩 PPT、讲稿与演示视频。
 > 当前工作区：`E:\软件工程-ai面试`
-> 执行方式：单人开发、两周 MVP
+> 执行方式：主要使用 DeepSeek Harness 辅助开发，项目负责人审查与验收；按两周 MVP 目标迭代
 
 GitHub：https://github.com/xqh300999/Interview-Reflection-AI
+
+**v0.1.0（2026-12-29）** 已公开 [MIT 许可](LICENSE) 源码，并提供 [离线部署包与 Docker Compose 启动说明](docs/17-offline-deployment.md)（见 [v0.1.0 Release](https://github.com/xqh300999/Interview-Reflection-AI/releases/tag/v0.1.0)）。建议第一次阅读 [项目总结](docs/16-project-summary.md)。
 
 ## 一句话定位
 
@@ -53,11 +55,14 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 13. `docs/11-technical-architecture.md`：技术栈、目录结构、任务系统和开发顺序。
 14. `docs/12-git-workflow.md`：本地提交、Git 身份、远程仓库和推送操作。
 15. `docs/15-user-manual.md`：第一次使用与验收手册（隔离启动、逐步操作、验收清单）。
+16. `docs/16-project-summary.md`：项目总结、技术边界、AI 使用说明和交付入口。
+17. `docs/17-offline-deployment.md`：v0.1.0 离线部署包、Docker Compose 启停与数据清理。
 
 ## 工程规范
 
 - [CONTRIBUTING.md](CONTRIBUTING.md)：分支、提交、PR 和隐私规范。
 - [CHANGELOG.md](CHANGELOG.md)：版本变更记录。
+- [LICENSE](LICENSE)：MIT 许可（覆盖本项目原创代码与文档）。
 - [.gitattributes](.gitattributes)：换行和二进制文件规则。
 
 ## 当前目录（节选）
@@ -165,7 +170,7 @@ GitHub：https://github.com/xqh300999/Interview-Reflection-AI
 
 ## 第一次使用
 
-第一次体验或验收，请从 [用户使用手册](docs/15-user-manual.md) 开始。它给出隔离 SQLite 启动命令、Mock LLM 下从新建复盘到复习、重答对比、导出恢复的逐步操作、预期页面结果和验收清单。主线不需要真实 LLM/ASR，也不读取或修改 `backend/runtime/dev.db`。
+第一次体验或验收，请从 [用户使用手册](docs/15-user-manual.md) 开始。它给出隔离 SQLite 启动命令、Mock LLM 下从新建复盘到复习、重答对比、导出恢复的逐步操作、预期页面结果和验收清单。文字导入、诊断和审核的 Mock 主线不需要真实 LLM，也不读取或修改 `backend/runtime/dev.db`。**Mock 不覆盖 ASR**：题内语音反思、复盘音频转写始终需要百炼密钥并会产生费用。
 
 ## 本地运行
 
@@ -196,9 +201,11 @@ docker compose up --build
 
 API 入口先执行 `alembic upgrade head`（默认最多重试 30 次、间隔 2 秒），迁移成功后才启动 uvicorn；Compose 等 PostgreSQL 和 API 健康后再启动 Web，Web 的 `NEXT_PUBLIC_API_URL` 在 `next build` 前通过构建参数传入。前后端 `.dockerignore` 排除 `.env*`、`*.enc` 和 `runtime`，不要提交本地密钥或运行数据库。具体命令和边界见 [`infra/README.md`](infra/README.md)。2026-12-24 已在 WSL2 Ubuntu 26.04.1 LTS 的 Docker Engine 29.1.3 + Compose 2.40.3+ds1 上完成一次三容器实测，详见 D035 回填与 `docs/13`；Windows 主机仍没有 Docker，构建使用从 HEAD 导出的 ext4 干净上下文。2026-12-25 D050 已补验并发、重启持久化、迁移失败重试和 30 分钟负载；更大规模/多实例并发与生产容量仍未验证。
 
+如果只是在本机演示，也可以不解压源码或重新构建：下载 [v0.1.0 离线部署包](https://github.com/xqh300999/Interview-Reflection-AI/releases/tag/v0.1.0)，解压后运行包内 `start.ps1` / `start.sh`。`docker compose down` 保留数据库和复盘音频，`down -v` 会永久删除两者；只在本机回环地址演示，默认不含真实密钥。完整步骤和边界见 [离线部署说明](docs/17-offline-deployment.md)。开发/重建镜像仍用上面的源码 Compose 路径（`infra/docker-compose.yml`），开发 Compose 已为 D054 复盘音频持久挂载独立命名卷 `audio_data`。
+
 ### 可选：启用真实 LLM 提取
 
-默认使用 Mock，不要求密钥也不产生费用。真实提取的开关和模型参数在本地 `backend/.env` 设置（可参考 `backend/.env.example`；`.env` 已被忽略）：
+文字 LLM 默认使用 Mock，不要求密钥也不产生 LLM 费用；语音转写始终走百炼 ASR。真实提取的开关和模型参数在本地 `backend/.env` 设置（可参考 `backend/.env.example`；`.env` 已被忽略）：
 
 ```text
 LLM_PROVIDER=bailian
@@ -209,7 +216,7 @@ LLM_INPUT_PRICE_PER_MILLION=2
 LLM_OUTPUT_PRICE_PER_MILLION=8
 ```
 
-密钥只放在本地环境，不要写进仓库或日志。默认超时 60 秒、最大输出 4096 tokens。真实 LLM 调用只覆盖文字导入的结构化提取；记录的是按配置单价估算的费用，不是供应商账单。调用前的配额与估算费用硬上限见下文，测试使用 Mock，不会因为本地有密钥而访问真实服务。
+密钥只放在本地环境，不要写进仓库或日志。默认超时 60 秒、最大输出 4096 tokens。真实 LLM 调用覆盖文字导入的结构化提取、用户主动诊断和转写审核；记录的是按配置单价估算的费用，不是供应商账单。调用前的配额与估算费用硬上限见下文，测试使用 Mock，不会因为本地有密钥而访问真实服务。
 
 ### 语音反思转写配置
 

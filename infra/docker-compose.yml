@@ -21,8 +21,11 @@ services:
     environment:
       APP_ENV: development
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/interview_reflection
+      AUDIO_STORAGE_DIR: /app/runtime/audio
     ports:
       - "8000:8000"
+    volumes:
+      - audio_data:/app/runtime/audio
     depends_on:
       db:
         condition: service_healthy
@@ -52,3 +55,4 @@ services:
 
 volumes:
   postgres_data:
+  audio_data:

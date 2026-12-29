@@ -6,6 +6,8 @@ ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
 FRONTEND = ROOT / "frontend"
 COMPOSE_FILE = ROOT / "infra" / "docker-compose.yml"
+RELEASE_COMPOSE_FILE = ROOT / "infra" / "docker-compose.release.yml"
+OFFLINE_RELEASE_DIR = ROOT / "infra" / "offline-release"
 
 
 def _compose() -> dict:
@@ -56,3 +58,42 @@ def test_dockerignore_excludes_local_secrets_and_runtime_data() -> None:
 
     assert {".env", ".env.*", "!.env.example", "*.enc", "runtime"} <= backend_patterns
     assert {".env", ".env.*", "!.env.example", "runtime"} <= frontend_patterns
+
+
+def test_release_compose_uses_prebuilt_images_and_persists_audio() -> None:
+    compose = yaml.safe_load(RELEASE_COMPOSE_FILE.read_text(encoding="utf-8"))
+    services = compose["services"]
+
+    assert services["db"]["image"] == "postgres:16-alpine"
+    assert services["api"]["image"] == "defense-notebook-api:v0.1.0"
+    assert services["web"]["image"] == "defense-notebook-web:v0.1.0"
+    assert all("build" not in service for service in services.values())
+    assert "audio_data:/app/runtime/audio" in services["api"]["volumes"]
+    assert "audio_data" in compose["volumes"]
+    assert "postgres_data" in compose["volumes"]
+
+
+def test_release_compose_only_publishes_loopback_ports() -> None:
+    services = yaml.safe_load(RELEASE_COMPOSE_FILE.read_text(encoding="utf-8"))[
+        "services"
+    ]
+
+    published = [
+        port
+        for service in services.values()
+        for port in service.get("ports", [])
+    ]
+    assert published == ["127.0.0.1:8000:8000", "127.0.0.1:3000:3000"]
+    assert "ports" not in services["db"]
+
+
+def test_offline_release_scripts_use_prebuilt_images_and_preserve_data() -> None:
+    for filename in ("README.md", "start.ps1", "stop.ps1", "start.sh", "stop.sh"):
+        assert (OFFLINE_RELEASE_DIR / filename).is_file()
+    for filename in ("start.ps1", "start.sh"):
+        script = (OFFLINE_RELEASE_DIR / filename).read_text(encoding="utf-8")
+        assert "docker load -i" in script
+        assert "docker compose up -d --pull never --wait --wait-timeout 300" in script
+    for filename in ("stop.ps1", "stop.sh"):
+        script = (OFFLINE_RELEASE_DIR / filename).read_text(encoding="utf-8")
+        assert "docker compose down" in script
