@@ -7,9 +7,15 @@
 
 ## 0. 已闭环切片
 
+### 2026-12-30 答辩演示转为可编辑 PowerPoint（非产品功能变更）
+
+- 范围与交付：按用户要求把 23 页瑞士风网页演示转成普通、可编辑的 PowerPoint，并用它覆盖 `assets/presentation/defense-notebook-presentation-v1.0.pptx`；原 26 页 PPTX 被同名文件替换，旧 35 页讲稿 DOCX/PDF 与 12-28 自测报告保留。新增 `assets/presentation/build_swiss_pptx.py`，通过 python-pptx 生成 16:9 的原生文本框、形状、直角网格和三张既有隔离 E2E 截图（不是整页截图），并把 `deck-v2` 的 23 条逐页讲稿写进每页备注。
+- 验证与排版修复：最终文件 23 页、327,246 字节、3 张图片，23 页均有备注且所有形状位于画布内；用 LibreOffice 以 120 DPI 渲染全部 23 页并逐页目视检查，未见正文越界或图注遮挡。修复首轮渲染发现的形状主题投影、页码装饰断行、卡片备注孤字、箭头缺字、重复说明及两处中英文断行问题；去掉额外重复页脚，保留“一页一个结论”的讲述节奏。`build_deck.py` 的旧 26 页输出改为 `defense-notebook-presentation-legacy-26p.pptx`，避免旧脚本意外覆盖当前交付。
+- 边界：这是演示文件格式转换与排版收口，不改产品代码、测试、迁移、API、数据库、模型或 D046 验收结论，也不新增 D 编号；网页版 `deck-v2/index.html` 和讲稿 `NOTES` 仍为事实与文案的源。
+
 ### 2026-12-30 答辩演示瑞士国际主义网页版（非产品功能变更）
 
-- 范围与交付：按用户要求使用 `guizang-ppt-skill` 重排答辩演示，新增 `assets/presentation/deck-v2/index.html`（23 页、横向翻页、IKB 单强调色、全无衬线、直角网格；支持 `P` 演讲者模式、`N` 讲稿、`ESC` 宫格与 `B` 低功耗）。`build_swiss_deck.py` 从 Swiss 模板重建，三张截图来自既有隔离 E2E；原 26 页 PPTX、讲稿 DOCX/PDF 与产品功能不改。
+- 范围与交付：按用户要求使用 `guizang-ppt-skill` 重排答辩演示，新增 `assets/presentation/deck-v2/index.html`（23 页、横向翻页、IKB 单强调色、全无衬线、直角网格；支持 `P` 演讲者模式、`N` 讲稿、`ESC` 宫格与 `B` 低功耗）。`build_swiss_deck.py` 从 Swiss 模板重建，三张截图来自既有隔离 E2E；该轮原 26 页 PPTX、讲稿 DOCX/PDF 与产品功能未改。
 - 内容与口径：按“为什么做 → 做成什么 → 怎么做 → 怎么证明”组织，每页保留可直接念出口的结论、结构和证据，并内嵌 23 条逐页讲稿（计划 35.9 分钟）。事实以 D046/D050/D055/D056 为准：**160 passed / 3 个非阻断警告、27/27 E2E（12-28 隔离套件）、17 个迁移、3/3 发布容器健康、Mock 导入生成 1 个问题组并进入 ready、发布验证未调用真实付费 LLM/ASR**；移除旧稿中无依据的“两会话、0.14 秒、原始 JPG 未进入 JSON 导出”说法，并校正复习重点口径：同一题重复标签只计一次，`pending` 与 `skipped` 合为未掌握，`completed` 计入已掌握。
 - 验证与边界：`validate-swiss-deck.mjs` 输出 “Swiss deck validation passed: 23 slide(s).”；`validate-presenter-mode.mjs` 输出 “23 slides, 23 notes, 35.9 planned minutes, 0 errors, 0 warnings.”；`check-presenter-runtime-sync.mjs` 两项 PASS。用本地 headless Chromium 以 1280×720、1280×800、1366×768、1440×900、1600×900、1920×1080、2560×1440 七种视口渲染并检查 23 页：正文内后代不越出正文槽，kicker、标题、导语、正文和页脚互不重叠，全部通过。按用户反馈修正第 14 页图片压住正文，并加固第 11、7 页的图片/双栏高度边界；另已修正第 4、19 页事实口径，目视复查第 14、11、7 页。本次未改 backend/frontend/测试/迁移，未调用模型、未读取私有材料，不改变 D046 的 MVP 验收结论；本次改版未 push。
 - 用户反馈（2026-12-30）：按用户确认，第 20 页“未验证”清单删除真实物理麦克风/口音覆盖和供应商账单核对两项（口音覆盖暂不处理，费用估算口径不变）。真实物理麦克风与账单为项目负责人口头确认的人工检查，仓库未附原始记录；“估算费用不等于供应商账单”的功能口径保持不变。
@@ -26,7 +32,7 @@
 
 ### 2026-12-28 答辩演示与自测材料（非产品功能变更）
 
-- 交付：`assets/presentation/` 下新增 26 页答辩幻灯片 `defense-notebook-presentation-v1.0.pptx`（含逐页演讲者备注）、35 页讲稿与追问准备 `defense-notebook-speaker-notes-and-qa-v1.0.pdf`（同名 DOCX 可编辑）及 `self-test-report-2026-12-28.md`。内容围绕课程项目答辩：问题、产品演示、技术与数据边界、真实调用的成本/失败处理、不足与下一步。
+- 交付：`assets/presentation/` 下新增 26 页答辩幻灯片 `defense-notebook-presentation-v1.0.pptx`（含逐页演讲者备注）、35 页讲稿与追问准备 `defense-notebook-speaker-notes-and-qa-v1.0.pdf`（同名 DOCX 可编辑）及 `self-test-report-2026-12-28.md`。内容围绕课程项目答辩：问题、产品演示、技术与数据边界、真实调用的成本/失败处理、不足与下一步。该同名 PPTX 后于 2026-12-30 由 23 页可编辑版覆盖（见本文件 `## 0` 顶部）；旧 35 页讲稿仍对应 26 页版。
 - 本轮自测（2026-12-28，被测 HEAD `42f1a9b`）：后端 **157 passed, 3 个非阻断警告, 67.03s**；浏览器 E2E **27/27 PASS**（run `20261228104634-17556`，隔离 SQLite、Mock、本地 ASR stub、合成音频）；前端 ESLint 无报错，`next build` 成功（Next.js 16.4.6，7 页）；`backend/runtime/dev.db` 的 SHA-256 与既有基线一致，未改开发库。未调用真实付费 LLM/ASR、未读取私有样本、未 push；本轮未改应用代码、测试或迁移。
 - 边界与一致性：这是演示与验证证据整理，不新增功能、D 编号或验收结论；不改变 D046 的课程两周 MVP 9/9 通过判断。演示截图取自隔离 E2E 或合成数据，E2E 的成功不能替代真实 AI 语义质量、真实付费 ASR 账单核对、真实物理麦克风质量、用户留存效果或生产容量验证；既有 Docker/PostgreSQL 与长跑证据仍引用 D050，而不是本轮新开测试。自测的 3 条 warning、未验证范围与复现命令见自测报告。
 
