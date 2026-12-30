@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
-"""Build the 26-slide defense deck (python-pptx).
+"""Build the legacy 2026-12-28 26-slide defense deck (python-pptx).
 
 Run from the repository root with any Python environment that has
 python-pptx and Pillow installed:
     python assets/presentation/build_deck.py
 
-See README.md for the offline build and PDF-export notes.
+The current submitted PPTX is the 23-slide editable Swiss version built by
+``build_swiss_pptx.py``. This older source is kept for the 26-page notes
+material and writes to a separate file so it cannot overwrite the current
+presentation. See README.md for the offline build and PDF-export notes.
 """
 from pathlib import Path
 
@@ -22,7 +25,7 @@ from deck_content import SLIDES
 
 HERE = Path(__file__).resolve().parent
 SHOTS = HERE / "screenshots"
-OUT = HERE / "defense-notebook-presentation-v1.0.pptx"
+OUT = HERE / "defense-notebook-presentation-legacy-26p.pptx"
 
 # Palette: warm paper, dark green ink, teal/mint, one orange accent.
 INK = "132F2B"

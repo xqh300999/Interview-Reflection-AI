@@ -105,4 +105,4 @@ node e2e\run.mjs
 
 - E2E 本次日志与截图：`backend/runtime/e2e-runs/20261228104634-17556/`（本地、Git 忽略）。
 - 验证来源：本次会话在 2026-12-28 晚执行并收到上述三个命令的成功结果；后端结果为 157 passed / 67.03s，前端构建为 7 页，E2E 为 27/27。
-- 演示材料同目录：幻灯片 `defense-notebook-presentation-v1.0.pptx`（26 页，含逐页演讲者备注）；可打印讲稿与 24 条追问答 `defense-notebook-speaker-notes-and-qa-v1.0.pdf` / `.docx`。
+- 演示材料同目录：幻灯片 `defense-notebook-presentation-v1.0.pptx`（当时为 26 页，含逐页演讲者备注）；可打印讲稿与 24 条追问答 `defense-notebook-speaker-notes-and-qa-v1.0.pdf` / `.docx`。2026-12-30 附注：同名 PPTX 已被 23 页可编辑版覆盖，见 [演示材料说明](README.md)；本报告的测试结果与 35 页旧讲稿仍对应 2026-12-28 的 26 页版。

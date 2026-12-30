@@ -434,7 +434,7 @@ def build():
     )
     add_para(
         doc,
-        "配套文件：defense-notebook-presentation-v1.0.pptx",
+        "配套文件：2026-12-28 版 26 页答辩 PPT（同名文件于 2026-12-30 已更新为 23 页可编辑版）",
         size=9.5,
         color=MUTED,
         after=3,

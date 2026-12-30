@@ -1,8 +1,8 @@
 # 上下文与聊天交接
 
-- 更新时间：2026-12-29（最新为第 47 节 v0.1.0 开源发布与离线部署包（D056）；上一节为 2026-12-28 的答辩演示与自测材料；更早产品切片 2026-12-26：D055 转写后的 AI 审核草稿与用户确认应用；D054 音频复盘导入、后台转写、回放与逐段定位；D053 复盘主动 AI 诊断、已诊断标记与复习任务补齐；D052 导入与语音转写失败后的手动重试/幂等；D051 24 步 E2E、响应式/可访问性/键盘与隔离 Docker/PostgreSQL 主链路；D050 PostgreSQL 并发、重启持久化、迁移失败重试与 30 分钟负载；D049 E2E 扩展到 15 步；D048 可重复核心链路浏览器 E2E；D047 智能评审历史记录读取、转换与隔离库导入验证；D046 课程两周 MVP 九条验收仍有效；当时未 push，发布见第 47 节）
+- 更新时间：2026-12-30（最新为第 49 节可编辑 PowerPoint；第 48 节为瑞士国际主义网页版；第 47 节为 2026-12-29 v0.1.0 开源发布与离线部署包（D056）；上一节为 2026-12-28 的答辩演示与自测材料；更早产品切片 2026-12-26：D055 转写后的 AI 审核草稿与用户确认应用；D054 音频复盘导入、后台转写、回放与逐段定位；D053 复盘主动 AI 诊断、已诊断标记与复习任务补齐；D052 导入与语音转写失败后的手动重试/幂等；D051 24 步 E2E、响应式/可访问性/键盘与隔离 Docker/PostgreSQL 主链路；D050 PostgreSQL 并发、重启持久化、迁移失败重试与 30 分钟负载；D049 E2E 扩展到 15 步；D048 可重复核心链路浏览器 E2E；D047 智能评审历史记录读取、转换与隔离库导入验证；D046 课程两周 MVP 九条验收仍有效；当时未 push，发布见第 47 节）
 - 当前工作区：`E:\软件工程-ai面试`
-- 当前分支：`feat/project-scaffold`
+- 当前分支：`main`
 - 当前阶段：v0.1.0 已公开发布（2026-12-29，D056）；Sprint 1 收尾，问题卡编辑、整组/单题/整场软删除与恢复、整场已软删除复盘人工永久擦除（D040）、场次 Markdown/JSON 导出、全库 JSON 备份导出、待复习队列最小版、复习历史、文字重答与用户自评对比、Mock 模型调用统计、提取规则离线评估基线、跨场次高频主题汇总、单场估算预算上限、真实 LLM 结构化提取、语音反思上传/转写、调用前配额/估算成本硬上限、失败模型调用观测、浏览器端语音录音、Docker 启动路径加固及容器链路实测（D035，2026-12-24）、PostgreSQL 时间戳兼容修复（D036）、完整 JSON 导出补全（D037）、问题卡考察方向与严重度纠错（D038）、跨场次模型调用与估算费用总览（D039）、单场 JSON 备份导入为可编辑新副本（D041）、问题卡问题类型人工纠错（D042）、跨场次复习重点聚合（D043）和全库 JSON 备份导入为独立新副本（D044）已闭环，并已交付课程两周 MVP 演示视频（D045），完成 D035 Docker Compose 容器链路实测，并于 2026-12-24 按第 7 节九条通过课程两周 MVP 验收（D046），并于 2026-12-25 完成任课教师授权范围内的智能评审历史记录读取、转换与隔离库导入验证（D047），提供可重复运行的核心链路浏览器 E2E（D048），将该套件扩展到问题组恢复、真实导出下载与单场/全库导入的 15 步 E2E（D049），并在隔离 PostgreSQL 16.16 Compose 环境完成并发导入/复习、重启持久化、迁移失败重试和 30 分钟负载验证（D050）；D051 完成 24 步 E2E、响应式/可访问性与隔离 Docker/PostgreSQL API 主链路，D052 补齐文字导入与语音转写失败后的手动重试和幂等（无自动重试），D053 增加活动场次主动 AI 诊断、首页“已 AI 诊断”标记、整场/逐题诊断持久化与缺失复习任务补齐（不自动调用），D054 新增音频复盘导入、后台分段转写、原始音频回放与逐段定位，D055 新增用户主动的转写审核草稿与确认应用（默认 Mock，真实 LLM 审核质量未验证）；新增首次使用与验收手册（`docs/15-user-manual.md`，隔离 `manual-demo.db` 的本地实操主线）
 - 当前发布：v0.1.0（2026-12-29，D056）已按用户授权以 MIT 许可公开发布；GitHub `main` 与 v0.1.0 Release、离线部署包及校验文件见下方第 47 节和 `docs/17-offline-deployment.md`。
 - 状态权威：`docs/13-project-status-and-roadmap.md`；本文记录接手环境与本轮可复现的操作方式
@@ -635,7 +635,7 @@ node e2e\run.mjs
 ## 46. 2026-12-28 答辩演示与自测材料（非产品功能变更）
 
 - 用户目标：为课程项目答辩准备约 26 页、可讲约 1 小时的 PPT，讲清楚问题与产品、核心演示、技术/数据边界、真实调用的成本与失败处理、工程取舍和不足；逐页给讲稿、时间分配与可能追问，另给可重跑测试和自测报告。
-- 交付：`assets/presentation/defense-notebook-presentation-v1.0.pptx`（26 页、含逐页演讲者备注与核验后截图）；`defense-notebook-speaker-notes-and-qa-v1.0.pdf`（35 页可打印逐页讲稿 + 24 条追问准备，同名 DOCX 可编辑）；`self-test-report-2026-12-28.md`（结果总表、3 条 warning 原文、27 步 E2E 覆盖分组、边界、复现命令）。生成脚本与合成截图在 `assets/presentation/`，该目录为新增未跟踪材料；未提交、未 push。
+- 交付：`assets/presentation/defense-notebook-presentation-v1.0.pptx`（26 页、含逐页演讲者备注与核验后截图）；`defense-notebook-speaker-notes-and-qa-v1.0.pdf`（35 页可打印逐页讲稿 + 24 条追问准备，同名 DOCX 可编辑）；`self-test-report-2026-12-28.md`（结果总表、3 条 warning 原文、27 步 E2E 覆盖分组、边界、复现命令）。生成脚本与合成截图在 `assets/presentation/`，该目录为新增未跟踪材料；未提交、未 push。该同名 PPTX 后于 2026-12-30 由 23 页可编辑版覆盖（见第 49 节）；旧 35 页讲稿仍对应 26 页版。
 - 实测结果（被测 HEAD `42f1a9b`，工作树 `feat/project-scaffold` 领先远端 76 个本地提交）：后端 **157 passed, 3 warnings in 67.03s**；前端 ESLint 无报错，`next build` 成功（Next.js 16.4.6，7 页）；`node e2e\run.mjs` **27/27 PASS**（run `20261228104634-17556`，隔离 SQLite、Mock、本地 ASR stub、合成 WAV/假麦克风）。开发库 `backend/runtime/dev.db` 的 SHA-256 与既有基线一致（未改）；本轮未调用真实付费 LLM/ASR、未读取私有样本。展示截图来自隔离 E2E 或合成数据，网页内没有真实用户/私有材料。
 - 口径：以上是答辩前重新跑出的本地验证，不替代 D046 的既有 MVP 验收，也不证明真实 AI 语义质量、真实付费 ASR 账单/质量、真实物理麦克风音质、长期用户留存或生产容量。D050 的隔离 PostgreSQL 16.16 并发/重启/迁移失败/30 分钟负载（27,043 读 + 66 写全部成功）是既有验证，引用时须如实说明不是本轮重跑。演示 PPT 备注与本文件数字一致（后端耗时已统一为 `67.03 秒`，不是旧一轮的 `64.87 秒`）。
 - 文档与一致性：同步 `docs/13-project-status-and-roadmap.md` 的 `## 0` 新节、`CHANGELOG.md` 的 Added 条与两份文档头部日期；不新增 D 编号，不改应用代码、测试、迁移或依赖，不改变 D046 结论。下一步由用户决定是否提交/推送演示材料或继续处理发布加固项。
@@ -649,3 +649,19 @@ node e2e\run.mjs
 - 实测：删除本地发布镜像和卷后，从解压 zip 运行 `sh start.sh`，加载三枚镜像，空卷应用 17 个迁移到 `f8c2d4e6a1b3`；三容器 healthy，API `/api/v1/health`、Web `/` 与 CORS 预检 HTTP 200，`sessions` 为空；Mock 导入成功生成 1 组，场次 `ready`。写入音频卷的 sentinel `/app/runtime/audio/d056-persistence-check.txt` 和 API 写入的场次在 `sh stop.sh` 后再次 `sh start.sh` 仍保留，迁移不重复执行、Web/API 再测 200。容器内无 `DASHSCOPE_API_KEY`/`API_KEY`，真实 LLM 仍默认 Mock；ASR 无 Mock 配置，未设密钥时音频会显示可读的失败状态。本轮未调用真实付费 LLM/ASR，未验证真实账单；也未在容器内重跑浏览器 E2E（27/27 仍是相同应用代码的历史结果）。
 - 验证与文档：`backend/tests/test_deployment_artifacts.py` 新增 3 项发布契约断言，后端最终 **160 passed, 3 个非阻断警告**，`ruff check app tests alembic` 通过；最终复跑 ESLint 无报错（无输出），前端 `next build` 在镜像构建中成功。本轮不改应用行为、模型、API 或数据库迁移；`docs/13`、`docs/02`、`README.md`、`AGENTS.md`、`CHANGELOG.md` 与 `docs/16/17` 已按 v0.1.0 状态同步。`backend/runtime/dev.db` 未修改；未使用真实用户数据或私有样本。
 - 发布与安全边界：MIT 许可、项目总结与 AI 使用说明、v0.1.0 GitHub Release、main 提交和离线 zip/sha256 是本轮交付。发布 Compose 使用 `APP_ENV=development`、本地演示口令、无鉴权/HTTPS/多用户，只能本机回环演示，不是生产部署；公开仓库不包含 `.env`、密钥、`backend/runtime`、`assets/references/private` 或发布二进制。tag/Release 与源码提交同步后，后续维护仍遵循 D046 的课程 MVP 验收边界，不把真实 AI 质量、供应商账单、生产容量或长期运维当成已交付证据。
+
+## 48. 2026-12-30 答辩演示瑞士国际主义网页版（非产品功能变更）
+
+- 用户目标：用 `guizang-ppt-skill` 重排答辩演示，去掉模板化的“AI 味”，但仍以课程项目汇报为主，按“对着页面就能讲清楚”的标准重做信息层级和讲述顺序。
+- 交付：保留原 `assets/presentation/` 下的 26 页 PPTX、35 页讲稿 DOCX/PDF 与 12-28 自测报告；新增 `assets/presentation/deck-v2/index.html`（23 页、IKB 单强调色、全无衬线直角网格、单文件内嵌讲稿）与可重建脚本 `build_swiss_deck.py`，图片沿用隔离 E2E 的三张截图。支持 `P` 演讲者模式、`N` 讲稿、`ESC` 宫格与 `B` 低功耗；离线可用性边界与 motion 说明写在 `assets/presentation/README.md`。
+- 内容口径：按“为什么做 → 做成什么 → 怎么做 → 怎么证明”组织；新增的 23 条逐页讲稿计划 35.9 分钟。对齐 D056：**160 passed / 3 非阻断警告、27/27 E2E（12-28 隔离套件）、17 个迁移、3/3 发布容器 healthy、Mock 导入生成 1 个问题组并进入 ready、发布验证未调用真实付费 LLM/ASR**。废弃旧稿中无依据的“两会话、0.14 秒、原始 JPG 未进入 JSON 导出”说法；复习重点口径按 D043：同一题重复标签只计一次，`pending`+`skipped` 合为未掌握，`completed` 计入已掌握。
+- 验证：Swiss validator “23 slide(s)” 通过；演讲者校验 `23 slides, 23 notes, 35.9 planned minutes, 0 errors, 0 warnings.`；runtime sync 两项 PASS；本地 headless Chromium 以 1280×720、1280×800、1366×768、1440×900、1600×900、1920×1080、2560×1440 七种视口渲染并检查 23 页，正文不越出正文槽，kicker/标题/导语/正文/页脚不重叠，全部通过。按用户反馈修第 14 页图片压字，并加固第 11、7 页边界；另修正第 4、19 页事实口径，目视复查第 14、11、7 页。未改 backend/frontend/测试/迁移，未调用模型、未读取私有材料、未改变 D046 结论；本次改版尚未 push。
+- 用户反馈（2026-12-30）：第 20 页“未验证”清单按用户确认删除真实物理麦克风/口音覆盖、供应商账单核对两项（口音覆盖暂不处理，费用估算口径不变）；项目负责人已口头确认人工实测真实物理麦克风并人工核对费用账单，原始记录未写入仓库。
+- 文档：同步 `README.md`、本文件、`docs/13-project-status-and-roadmap.md` 的 `## 0` 新节与 `CHANGELOG.md`；`assets/presentation/README.md` 记录新交付与重建命令。临时 QA 脚本、截图与 `qa-text.txt` 仅作过程材料，不随 Web 版交付提交；用户已发布 v0.1.0 的源码/Release 不变。
+
+## 49. 2026-12-30 答辩演示转为可编辑 PowerPoint（非产品功能变更）
+
+- 用户目标：把 23 页瑞士国际主义网页演示改成普通、可编辑的 PowerPoint，覆盖仓库原有 PPTX，便于提交课程作业。
+- 交付：新增 `assets/presentation/build_swiss_pptx.py`（python-pptx；`OUT = HERE / "defense-notebook-presentation-v1.0.pptx"`），重建成 23 页、327,246 字节、3 张图片的 `assets/presentation/defense-notebook-presentation-v1.0.pptx`。所有正文、标题、色块、网格、页脚均为原生可编辑框/形状，不是整页截图；把 `deck-v2/build_swiss_deck.py` 的 23 条 `NOTES` 写入对应备注，保留三张隔离 E2E 截图与源 deck-v2 的文案口径。原 26 页 PPTX 已由同名文件覆盖；旧 35 页讲稿 DOCX/PDF 与 12-28 自测报告没有重建。
+- 验证与修复：LibreOffice 以 120 DPI 渲染全部 23 页并逐页目视检查；Python-pptx 读取检查 23 页、23 条非空备注（最短 198、最长 312 字符）、3 张图片、全部形状在 13.333×7.5 英寸画布内。修复形状主题投影、页码装饰断行、第 7 页备注孤字、第 8 页缺字箭头、额外重复句/页脚、第 16/17 页断行以及页脚安全边界；未发现正文越界或图注遮挡。`build_deck.py` 是 26 页旧版源，已改为输出 `defense-notebook-presentation-legacy-26p.pptx`，避免误覆盖。
+- 边界：不改产品代码、测试、迁移、API、数据库或模型；不新增 D 编号。`assets/presentation/deck-v2/index.html` 仍是 23 页网页版，`deck-v2/build_swiss_deck.py` 的 `NOTES` 是讲稿源。临时 `_build_swiss_pptx.pptx` 与 `%TEMP%/pptx_qa` 渲染图不提交；本轮提交并推送 main，覆盖仓库原 PPTX（用户已授权）。仓库的 GitHub Release `v0.1.0` 离线部署包不变。
