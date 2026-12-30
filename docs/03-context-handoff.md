@@ -649,3 +649,11 @@ node e2e\run.mjs
 - 实测：删除本地发布镜像和卷后，从解压 zip 运行 `sh start.sh`，加载三枚镜像，空卷应用 17 个迁移到 `f8c2d4e6a1b3`；三容器 healthy，API `/api/v1/health`、Web `/` 与 CORS 预检 HTTP 200，`sessions` 为空；Mock 导入成功生成 1 组，场次 `ready`。写入音频卷的 sentinel `/app/runtime/audio/d056-persistence-check.txt` 和 API 写入的场次在 `sh stop.sh` 后再次 `sh start.sh` 仍保留，迁移不重复执行、Web/API 再测 200。容器内无 `DASHSCOPE_API_KEY`/`API_KEY`，真实 LLM 仍默认 Mock；ASR 无 Mock 配置，未设密钥时音频会显示可读的失败状态。本轮未调用真实付费 LLM/ASR，未验证真实账单；也未在容器内重跑浏览器 E2E（27/27 仍是相同应用代码的历史结果）。
 - 验证与文档：`backend/tests/test_deployment_artifacts.py` 新增 3 项发布契约断言，后端最终 **160 passed, 3 个非阻断警告**，`ruff check app tests alembic` 通过；最终复跑 ESLint 无报错（无输出），前端 `next build` 在镜像构建中成功。本轮不改应用行为、模型、API 或数据库迁移；`docs/13`、`docs/02`、`README.md`、`AGENTS.md`、`CHANGELOG.md` 与 `docs/16/17` 已按 v0.1.0 状态同步。`backend/runtime/dev.db` 未修改；未使用真实用户数据或私有样本。
 - 发布与安全边界：MIT 许可、项目总结与 AI 使用说明、v0.1.0 GitHub Release、main 提交和离线 zip/sha256 是本轮交付。发布 Compose 使用 `APP_ENV=development`、本地演示口令、无鉴权/HTTPS/多用户，只能本机回环演示，不是生产部署；公开仓库不包含 `.env`、密钥、`backend/runtime`、`assets/references/private` 或发布二进制。tag/Release 与源码提交同步后，后续维护仍遵循 D046 的课程 MVP 验收边界，不把真实 AI 质量、供应商账单、生产容量或长期运维当成已交付证据。
+
+## 48. 2026-12-30 答辩演示瑞士国际主义网页版（非产品功能变更）
+
+- 用户目标：用 `guizang-ppt-skill` 重排答辩演示，去掉模板化的“AI 味”，但仍以课程项目汇报为主，按“对着页面就能讲清楚”的标准重做信息层级和讲述顺序。
+- 交付：保留原 `assets/presentation/` 下的 26 页 PPTX、35 页讲稿 DOCX/PDF 与 12-28 自测报告；新增 `assets/presentation/deck-v2/index.html`（23 页、IKB 单强调色、全无衬线直角网格、单文件内嵌讲稿）与可重建脚本 `build_swiss_deck.py`，图片沿用隔离 E2E 的三张截图。支持 `P` 演讲者模式、`N` 讲稿、`ESC` 宫格与 `B` 低功耗；离线可用性边界与 motion 说明写在 `assets/presentation/README.md`。
+- 内容口径：按“为什么做 → 做成什么 → 怎么做 → 怎么证明”组织；新增的 23 条逐页讲稿计划 35.9 分钟。对齐 D056：**160 passed / 3 非阻断警告、27/27 E2E（12-28 隔离套件）、17 个迁移、3/3 发布容器 healthy、Mock 导入生成 1 个问题组并进入 ready、发布验证未调用真实付费 LLM/ASR**。废弃旧稿中无依据的“两会话、0.14 秒、原始 JPG 未进入 JSON 导出”说法；复习重点口径按 D043：同一题重复标签只计一次，`pending`+`skipped` 合为未掌握，`completed` 计入已掌握。
+- 验证：Swiss validator “23 slide(s)” 通过；演讲者校验 `23 slides, 23 notes, 35.9 planned minutes, 0 errors, 0 warnings.`；runtime sync 两项 PASS；本地 headless Chromium 以 1440×900 渲染 23 页并逐页查看，修正第 4、14、19 页后复查。未改 backend/frontend/测试/迁移，未调用模型、未读取私有材料、未改变 D046 结论；本次改版尚未 push。
+- 文档：同步 `README.md`、本文件、`docs/13-project-status-and-roadmap.md` 的 `## 0` 新节与 `CHANGELOG.md`；`assets/presentation/README.md` 记录新交付与重建命令。临时 QA 脚本、截图与 `qa-text.txt` 仅作过程材料，不随 Web 版交付提交；用户已发布 v0.1.0 的源码/Release 不变。

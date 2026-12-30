@@ -1,6 +1,6 @@
 # 答辩演示材料
 
-面向 2026-12-28 课程项目答辩的幻灯片、逐页讲稿与答辩前自测记录。材料只使用合成案例与隔离 E2E 截图，不含私有答辩样本、密钥或真实用户数据。
+面向课程项目答辩的幻灯片、逐页讲稿与答辩前自测记录。原有 PPTX/DOCX/PDF 为 2026-12-28 版本；2026-12-30 新增一套采用 `guizang-ppt-skill` 瑞士国际主义版式重排的 23 页网页演示（`deck-v2/`）。材料只使用合成案例与隔离 E2E 截图，不含私有答辩样本、密钥或真实用户数据。
 
 ## 交付文件
 
@@ -8,6 +8,20 @@
 - `defense-notebook-speaker-notes-and-qa-v1.0.pdf`：35 页可打印讲稿，附 24 条追问准备。
 - `defense-notebook-speaker-notes-and-qa-v1.0.docx`：可编辑讲稿，与 PDF 同源。
 - `self-test-report-2026-12-28.md`：测试结果、警告、边界与复现命令。
+
+## 2026-12-30 瑞士国际主义网页版（deck-v2）
+
+- `deck-v2/index.html`：23 页横向翻页 HTML 演示，IKB 单强调色、全无衬线、直角网格；每页只留能直接讲出口的结论、结构和证据。内嵌 23 条逐页 `SPEAKER_NOTES`（计划 35.9 分钟），按 `P` 进入演讲者模式，按 `N` 打开讲稿，按 `B` 切换低功耗静态模式，按 `ESC` 查看宫格。
+- `deck-v2/build_swiss_deck.py`：以 Swiss 模板为基础生成 `index.html` 的重建脚本；`deck-v2/images/` 是本次实际展示的三张隔离 E2E 截图，`deck-v2/assets/motion.min.js` 是本地动效兜底。分发或打开页面时要保留整个 `deck-v2/` 目录，不能只拷贝 `index.html`。
+- 在项目根目录重建（路径中的 `node`/`python` 使用能运行校验脚本和 Pillow 的运行时即可）：
+
+  ```powershell
+  python assets\presentation\deck-v2\build_swiss_deck.py
+  node <guizang-ppt-skill>\scripts\validate-swiss-deck.mjs assets\presentation\deck-v2\index.html
+  node <guizang-ppt-skill>\scripts\validate-presenter-mode.mjs assets\presentation\deck-v2\index.html
+  ```
+
+- 2026-12-30 验证：Swiss 版式校验 23 页通过，演讲者模式校验 23 slides / 23 notes / 35.9 minutes / 0 errors / 0 warnings；逐页检查 1440×900 截图，并修正了第 4、14、19 页和讲稿中的事实口径。网页版是新的演示交付，不替换原 PPTX 和 DOCX 讲稿；本次没有改产品代码、模型、API、数据库或测试。
 
 ## 源文件与重新生成
 
