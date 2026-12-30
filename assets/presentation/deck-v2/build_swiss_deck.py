@@ -173,7 +173,7 @@ CSS = r"""
 /* 07 two input paths */
 .v2-duo{display:grid;grid-template-columns:1fr 1fr;gap:min(2.1vw,3.2vh);align-items:stretch;}
 .v2-duo-panel{
-  display:flex;flex-direction:column;gap:1vh;min-height:min(30vw,53vh);min-width:0;
+  display:flex;flex-direction:column;gap:1vh;min-height:min(30vw,52vh);min-width:0;
   padding:min(2.2vw,1.8vh) min(1.75vw,1.5vh);background:var(--grey-1);
 }
 .v2-duo-panel.accent{background:var(--accent);color:var(--accent-on);}
@@ -219,7 +219,7 @@ CSS = r"""
 .v2-cap p{font-size:min(.99vw,1.75vh);line-height:1.5;color:var(--text-secondary);}
 
 /* 10 + 14 product screenshots */
-.v2-hero{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,.74fr);gap:min(2.4vw,3.4vh);align-items:center;}
+.v2-hero{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,.74fr);gap:min(2.4vw,3.4vh);align-items:center;height:100%;min-height:0;}
 .v2-shot{min-width:0;}
 .v2-shot-frame{border:1px solid var(--line);background:#fff;overflow:hidden;box-shadow:0 12px 32px rgba(10,10,10,.09);}
 .v2-shot-frame img{display:block;width:100%;height:auto;}
@@ -229,14 +229,16 @@ CSS = r"""
 .v2-hero-stat .num{font-family:var(--font-mono);font-size:min(3.45vw,6.05vh);line-height:1;letter-spacing:-.07em;color:var(--accent);}
 .v2-hero-stat .label{font-size:min(.98vw,1.72vh);line-height:1.45;color:var(--text-secondary);}
 .v2-hero-note{margin-top:1.4vh;font-size:min(.96vw,1.7vh);line-height:1.58;color:var(--text-secondary);}
+.v2-hero .v2-shot{height:100%;min-height:0;display:flex;flex-direction:column;justify-content:center;}
+.v2-hero .v2-shot-frame{flex:1 1 0;min-height:0;}
+.v2-hero .v2-shot-frame img{height:100%;width:100%;object-fit:contain;object-position:center;}
+.v2-hero .v2-shot-caption{flex:0 0 auto;}
 .v2-shot-review{justify-content:center;}
-.v2-shot-review .v2-shot-frame{max-height:62vh;}
-.v2-shot-review .v2-shot-frame img{max-height:62vh;width:100%;object-fit:contain;object-position:top;}
 
 /* 11 question-card detail */
-.v2-card-visual{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:min(2.2vw,3.3vh);align-items:center;}
-.v2-card-shot{min-width:0;}
-.v2-card-shot img{display:block;width:100%;height:auto;max-height:58vh;object-fit:contain;object-position:left top;border:1px solid var(--line);}
+.v2-card-visual{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:min(2.2vw,3.3vh);align-items:center;height:100%;min-height:0;}
+.v2-card-shot{min-width:0;height:100%;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.v2-card-shot img{display:block;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;object-position:center;border:1px solid var(--line);}
 .v2-detail-list{display:flex;flex-direction:column;border-top:2px solid var(--ink);min-width:0;}
 .v2-detail{display:grid;grid-template-columns:auto 1fr;gap:1vw;align-items:baseline;padding:1.15vh 0;border-bottom:1px solid var(--line);}
 .v2-detail:last-child{border-bottom:0;}
@@ -875,8 +877,6 @@ def build_slides() -> list[str]:
     ]
     unverified = [
         "真实 LLM 与 ASR 的语义质量、速度分布和成本偏差。",
-        "真实物理麦克风的录音质量与口音覆盖。",
-        "供应商账单核对；当前费用是本地估算值。",
         "多实例并发、长期运行、生产备份与监控。",
     ]
     board_html = '<div class="v2-bounds">' \
@@ -1155,14 +1155,14 @@ NOTES = [
             "浏览器 E2E 是 27 个场景全部通过，这个数字来自隔离 SQLite 环境、Mock 文字模型和本地 ASR stub，不是直接对发布包运行的。",
             "发布包单独做了冒烟：三容器健康，空卷执行 17 个迁移；Mock 导入生成 1 个问题组，场次进入 ready；重启后场次和测试文件仍在。数据库迁移链的最后一个是 f8c2d4e6a1b3。",
         ],
-        "transition": "但是通过项不等于全部，下面看不待验证的部分。",
+        "transition": "但是通过项不等于全部，下面看还没有验证的部分。",
     },
     {
         "id": "verification-boundaries", "title": "验证边界", "minutes": 1.6,
         "purpose": "诚实地列出已验证与未验证的内容。",
         "talk": [
             "左边是已经可以复核的：课程 MVP 九条标准全部通过；离线包能启动并保留数据；空卷迁移 17 步；隔离 PostgreSQL 下完成过并发、重启、迁移失败和负载验证。",
-            "右边还没有证明：真实模型和 ASR 的语义质量、物理麦克风质量、供应商账单和长期生产运行。容器内的浏览器 E2E 也没有在发布验证里重跑。",
+            "右边还没有证明：真实模型和 ASR 的语义质量、长期生产运行。容器内的浏览器 E2E 也没有在发布验证里重跑。",
             "所以我把它定义为课程 MVP 交付，不把它说成生产级 SaaS。未验证项也是后续工作的边界。",
         ],
         "transition": "回头看，这四周里哪些节点让项目一步步走到这里？",

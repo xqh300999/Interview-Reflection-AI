@@ -21,7 +21,7 @@
   node <guizang-ppt-skill>\scripts\validate-presenter-mode.mjs assets\presentation\deck-v2\index.html
   ```
 
-- 2026-12-30 验证：Swiss 版式校验 23 页通过，演讲者模式校验 23 slides / 23 notes / 35.9 minutes / 0 errors / 0 warnings；逐页检查 1440×900 截图，并修正了第 4、14、19 页和讲稿中的事实口径。网页版是新的演示交付，不替换原 PPTX 和 DOCX 讲稿；本次没有改产品代码、模型、API、数据库或测试。
+- 2026-12-30 验证：Swiss 版式校验 23 页通过，演讲者模式校验 23 slides / 23 notes / 35.9 minutes / 0 errors / 0 warnings；用本地 headless Chromium 以 1280×720、1280×800、1366×768、1440×900、1600×900、1920×1080、2560×1440 七种视口检查 23 页内容边界，全部通过。按用户反馈修第 14 页图片压字，并加固第 11、7 页边界；另修正第 4、19 页与讲稿中的事实口径。第 20 页“未验证”按用户确认删除真实物理麦克风/口音覆盖、供应商账单核对两项（口音覆盖暂不处理）。网页版是新的演示交付，不替换原 PPTX 和 DOCX 讲稿；本次没有改产品代码、模型、API、数据库或测试。
 
 ## 源文件与重新生成
 
